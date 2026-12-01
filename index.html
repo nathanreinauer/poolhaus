@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Poolhaus</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- the physics engine, loaded before the game -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+</head>
+<body>
+<template id="mod-card-template">
+  <div class="mod-card">
+    <div class="mod-card-badge"></div>
+    <div class="mod-ttl-badge"><span class="mod-ttl"></span></div>
+    <div class="mod-card-title"></div>
+    <div class="mod-card-tip"></div>
+  </div>
+</template>
+<div id="game-container">
+  <div id="table-row">
+    <div id="hud-left" class="hud-rail" aria-live="polite"></div>
+    <canvas id="billiards"></canvas>
+    <div id="hud-right" class="hud-rail" aria-live="polite"></div>
+  </div>
+  <div id="ui-container">
+    <div id="top-action-row">
+      <div class="area-label" id="new-card-label">NEW CARD</div>
+      <div id="new-mod-slot"></div>
+
+
+      <div class="area-label" id="action-label">ACTION BUTTONS</div>
+      <div id="action-column">
+        <button
+          id="lock-btn"
+          class="action-btn"
+         
+        >
+          ← Take this
+        </button>
+        <button
+          id="ban-btn"
+          class="action-btn"
+         
+        >
+          ← Ban this ($6)
+        </button>
+        <button
+          id="shuffle-btn"
+          class="action-btn"
+         
+        >
+          Shuffle
+        </button>
+      </div>
+
+      <div class="area-label" id="stash-label">BONUS</div>
+      <div id="hold-slot"></div>
+
+    </div>
+
+    <div id="bottom-hand-area">
+      <div class="area-label" id="hand-label">HAND</div>
+      <div id="hand-back-row"></div>
+
+
+      <div id="hand-front-row"></div>
+    </div>
+  </div>
+</div>
+<div id="dev-mod-menu">
+  <div class="dev-menu-header">
+    <h3>Select Card (Dev)</h3>
+    <button id="dev-close-btn">X</button>
+  </div>
+  <div id="dev-mod-list"></div>
+</div>
+<div id="decision-warning">
+  <div class="dev-menu-header">
+    <h3>Skip this card?</h3>
+  </div>
+  <div style="padding: 15px; text-align: center; color: var(--ink); font-size: 14px">
+    Choose Take/Ban below, or Skip to continue
+  </div>
+  <div style="padding: 10px">
+    <button id="decision-continue-btn">Skip this card</button>
+  </div>
+</div>
+<div id="ban-confirm">
+  <div class="dev-menu-header">
+    <h3>Are you sure?</h3>
+  </div>
+  <div style="padding: 15px; text-align: center; color: var(--ink); font-size: 14px">
+    Banning this card will reset the table back to its starting point. Cash banked on this table will be lost.
+  </div>
+  <div style="padding: 10px; display: flex; gap: 10px">
+    <button id="ban-confirm-cancel">Cancel</button>
+    <button id="ban-confirm-yes">Ban &amp; reset</button>
+  </div>
+</div>
+<div id="action-mod-menu">
+  <div class="dev-menu-header">
+    <h3 id="action-menu-title">Table Setup</h3>
+    <button id="action-close-btn">X</button>
+  </div>
+  <div id="action-new-mod-section"></div>
+  <div id="action-mod-list"></div>
+  <div style="padding: 10px">
+    <button id="action-play-btn">PLAY</button>
+  </div>
+</div>
+<div id="orientation-warning">Please rotate your device to portrait mode.</div>
+<!-- the game itself, last, once everything above exists -->
+<script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,1455 @@
+@import url("https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;900&display=swap");
+
+/* ---- THEME (Bauhaus): the colors are defined once, in THEME in script.js, which sets them on the page as these
+   variables when it starts: --ink (outlines, pockets, text), --paper (the page, panels), --white (cards), --red, --blue,
+   --yellow, --green, --grey (small text), --stone (disabled things), --red-dark / --blue-dark / --ink-soft (pressed
+   buttons) and --ink-rgb (for a see-through ink: rgba(var(--ink-rgb), 0.3)). This file has no colors of its own. */
+
+body {
+  margin: 0;
+  background: var(--paper);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100dvh;
+  touch-action: none;
+  overflow: hidden;
+  font-family: "Archivo", sans-serif;
+  color: var(--ink);
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#game-container {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  max-width: 400px;
+  height: 100dvh;
+}
+
+/* ---- The table and the rails beside it (see HUD RAILS in script.js). The row carries the table's size values, so
+   the rails can be exactly as tall as the table (the numbers in them never make the page taller). */
+#table-row {
+  /* ---- Table sizing ----
+     The table's drawing area is always exactly 1 : 1.66, the same ratio as the
+     520 x 863 game canvas, so it can never look stretched or squished. Width and
+     height both come from the single --table-w value below, so they can't drift.
+     --table-w is the smaller of:
+       - what the screen WIDTH allows (the frame keeps --table-side-gap free), and
+       - what the screen HEIGHT allows after leaving --ui-reserve for the cards.
+     On a short screen the whole table therefore shrinks evenly. --table-min-scale
+     stops it shrinking below that fraction of its full width; past that point the
+     cards get clipped a little instead.
+     The frame is a fixed 12px border (the game code relies on that number). */
+  --table-ratio: 1.66;
+  --table-side-gap: 80px; /* space left around the frame; raise it for a smaller table */
+  --table-min-scale: 0.7;
+  --ui-reserve: calc(min(120vw, 460px) - 62px); /* height the 5-card hand area needs */
+  --table-w-by-width: calc(min(100vw, 400px) - var(--table-side-gap) - 24px);
+  --table-w-by-height: calc((100dvh - var(--ui-reserve) - 24px) / var(--table-ratio));
+  --table-w: max(
+    min(var(--table-w-by-width), var(--table-w-by-height)),
+    calc(var(--table-w-by-width) * var(--table-min-scale))
+  );
+
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+}
+canvas {
+  /* (ink behind the table's drawing: where the drawing's edge falls between screen pixels it blends into black,
+     instead of showing a thin light line of the page between the frame and the bumpers) */
+  background: var(--ink);
+  border: 12px solid var(--ink);
+  box-sizing: content-box;
+  width: var(--table-w);
+  height: calc(var(--table-w) * var(--table-ratio));
+  flex-shrink: 0;
+}
+#table-row.hud-hidden .hud-rail {
+  visibility: hidden; /* (the end screens fill the table; the rails would show stale numbers) */
+}
+.hud-rail {
+  flex: 1 1 0;
+  min-width: 0;
+  height: calc(var(--table-w) * var(--table-ratio) + 24px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 2px;
+  box-sizing: border-box;
+  font-family: "Archivo", sans-serif;
+  color: var(--ink);
+}
+.hud-label {
+  margin-top: 5px;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--grey);
+}
+.hud-tier {
+  width: 36px;
+  height: 36px;
+  box-sizing: border-box;
+  border: 3px solid var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21px;
+  font-weight: 900;
+}
+.hud-big {
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1;
+}
+.hud-mid {
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1;
+}
+.hud-small {
+  font-size: 11px;
+  font-weight: 700;
+}
+.hud-tag {
+  background: var(--ink);
+  color: var(--white);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 4px;
+}
+.hud-cash {
+  width: 46px;
+  box-sizing: border-box;
+  background: var(--green);
+  border: 2px solid var(--ink);
+  text-align: center;
+  font-size: 13px;
+  font-weight: 900;
+  padding: 3px 0;
+}
+.hud-fill {
+  flex: 1 1 auto;
+}
+/* (the hazards in effect, each on a red strip with its name running up the strip; long names wrap into a second
+   column) */
+.hud-hazards {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.hud-hazards.is-several {
+  flex: 1 1 0;
+}
+.hud-hazards.is-several .hud-hazard {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.hud-hazards.is-several .hud-hazard span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-height: 100%;
+}
+.hud-hazard {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 0;
+  flex: 0 1 auto;
+  min-height: 50px;
+  width: 36px;
+  box-sizing: border-box;
+  background: var(--red);
+  border: 2px solid var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 0;
+  overflow: hidden;
+}
+.hud-hazard span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  max-height: 180px;
+  color: var(--white);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+  text-transform: uppercase;
+}
+/* (a hazard ignored on this table, banned, or soaked up by The Sponge: grey, its status, then its name struck through) */
+.hud-hazard.is-ignored,
+.hud-hazard.is-banned,
+.hud-hazard.is-soaked {
+  background: var(--stone);
+}
+.hud-hazard.is-ignored span,
+.hud-hazard.is-banned span,
+.hud-hazard.is-soaked span {
+  color: var(--grey);
+}
+.hud-hazard b {
+  color: var(--ink);
+}
+.hud-trick {
+  /* (only shown after a winning trick shot) */
+  width: 26px;
+  height: 26px;
+  background: var(--ink);
+  color: var(--white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hud-ff {
+  background: var(--ink);
+  color: var(--white);
+  padding: 6px 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 10px;
+  font-weight: 900;
+}
+@keyframes hud-bump {
+  0% { transform: translateY(0); }
+  40% { transform: translateY(-5px); }
+  100% { transform: translateY(0); }
+}
+.hud-bump {
+  animation: hud-bump 0.2s ease-out;
+}
+
+#ui-container {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 12px 0 12px;
+  gap: 12px;
+  background: var(--paper);
+  border-top: 3px solid var(--ink);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+#top-action-row {
+  /* Two rows: a thin label bar above each area, then the areas themselves
+     (new card | action buttons | stash) */
+  --top-card-w: min(calc(30vw * 0.85), calc(115px * 0.85)); /* same as the 0.85-scale card */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px minmax(0, 1fr);
+  column-gap: 8px;
+  row-gap: 2px;
+  flex-shrink: 0;
+  
+  /* Add distinct background and spacing */
+  background: var(--paper);
+  margin: -12px -12px -6px -12px; /* Pull it to the edges of the parent container */
+  padding: 5px 8px 8px 8px;
+  border-bottom: 3px solid var(--ink);
+  z-index: 5; /* Ensures the shadow sits on top of the hand cards */
+}
+
+/* Row 1: the label bars (the two card labels are as wide as the cards).
+   Row 2: the areas. */
+#new-card-label {
+  grid-area: 1 / 1;
+  justify-self: center;
+  width: var(--top-card-w);
+}
+#action-label {
+  grid-area: 1 / 2;
+}
+#stash-label {
+  grid-area: 1 / 3;
+  justify-self: center;
+  width: var(--top-card-w);
+}
+#new-mod-slot {
+  grid-area: 2 / 1;
+}
+#action-column {
+  grid-area: 2 / 2;
+}
+#hold-slot {
+  grid-area: 2 / 3;
+}
+
+#new-mod-slot,
+#hold-slot {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+#hold-slot {
+  position: relative;
+}
+
+/* (the bonus slot's sleeve: the pocket the slot card peeks out of, with the ability's name on it. Tapping it explains
+   the ability: see renderBonusSlot and showBonusSlotInfo in script.js) */
+.bonus-sleeve {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+
+  /* (a little wider than the card, so none of its edges show around the pocket) */
+  width: calc((30vw * 0.85) + 12px);
+  max-width: calc((115px * 0.85) + 12px);
+  height: 55%;
+
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+  box-sizing: border-box;
+  padding: 0 6px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-bottom: none;
+  border-radius: 0;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  text-align: center;
+  font-family: "Archivo", sans-serif;
+  color: var(--ink);
+  cursor: pointer;
+  z-index: 5;
+}
+.bonus-sleeve:active {
+  background: var(--stone);
+}
+.bonus-sleeve-name {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+.bonus-sleeve-note {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  color: var(--grey);
+}
+
+#action-column {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+}
+
+#action-column .action-btn {
+  width: 100%;
+  margin: 0;
+  padding: 6px;
+  text-align: center;
+  font-size: 13px;
+  border-radius: 0;
+  border: none;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+  font-family: "Archivo", sans-serif;
+}
+
+#hand-back-row {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start; /* Add this */
+  gap: 8px;
+  position: relative;
+}
+
+#hand-front-row {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start; /* Add this */
+  gap: 15px;
+  position: relative;
+  /* how far the back row's cards cover this row (the row may run off the bottom of the screen); the locks in this
+     row's empty slots sit just below it, see .hand-slot-lock */
+  --hand-overlap: 70px;
+  margin-top: calc(-1 * var(--hand-overlap));
+  --card-scale: 1.1; /* front-row cards (and their slot outlines) are a little larger than the back row's */
+}
+
+/* (a zoomed card is the same size whichever row it came from) */
+#hand-front-row .mod-card.expanded {
+  --card-scale: 1;
+}
+
+/* Hand slots: all 5 hand slots are always outlined (see renderUI, "Empty hand slots"). Empty unlocked slots are a
+   dashed outline; slots not unlocked yet are greyed with a lock. The outlines sit BEHIND the cards: the front row of
+   the fanned hand overlaps the back row, so an outline never covers a card (front cards still sit over back cards). */
+#hand-back-row .mod-card {
+  z-index: 2;
+}
+#hand-front-row .mod-card {
+  z-index: 3;
+}
+.hand-slot {
+  --card-w: calc(min(30vw, 115px) * var(--card-scale, 1));
+  --u: calc(var(--card-w) / 115);
+  width: var(--card-w);
+  aspect-ratio: 5 / 7;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 1;
+  border: 2px dashed rgba(var(--ink-rgb), 0.3);
+  display: flex;
+  align-items: flex-start; /* (the lock sits near the top, which stays on screen in both rows) */
+  justify-content: center;
+  pointer-events: none;
+}
+.hand-slot-locked {
+  border-color: rgba(var(--ink-rgb), 0.2);
+  background: rgba(var(--ink-rgb), 0.06);
+}
+/* The stash slot before its ability is chosen (Tier 3): greyed and locked, sized like the card that will sit there */
+.stash-slot-locked {
+  --card-scale: 0.85;
+  --card-w: calc(min(30vw, 115px) * var(--card-scale, 1));
+  --u: calc(var(--card-w) / 115);
+  width: var(--card-w);
+  aspect-ratio: 5 / 7;
+  box-sizing: border-box;
+  border: 2px dashed rgba(var(--ink-rgb), 0.2);
+  background: rgba(var(--ink-rgb), 0.06);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: calc(16 * var(--u)); /* (the lock sits in the top part, above the slot's pocket) */
+}
+
+/* (at the bottom of the slot: the part that shows below the back row) */
+.hand-slot-lock {
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+  opacity: 0.45;
+  /* (in the front row: just below the band the back row's cards cover; in the back row: near the top) */
+  margin-top: calc(var(--hand-overlap, 0px) + 10px);
+}
+
+/* Scoot the front card to the right if it's the only one in the row */
+#hand-front-row .mod-card:only-child {
+  margin-left: 45px; 
+}
+
+#top-action-row .mod-card {
+  --card-scale: 0.85; /* Sets these cards to be 30% smaller */
+  margin: 0 auto; /* Keeps the smaller cards horizontally centered in their flex slots */
+}
+
+#bottom-hand-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* Thin label bars above each area of the card UI */
+.area-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: "Archivo", sans-serif;
+  font-weight: 900;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  color: var(--ink);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The hand label is a full-width bar above the hand cards */
+#hand-label {
+  flex-shrink: 0;
+  margin-bottom: 3px;
+}
+
+/* While a card is zoomed, lift the whole card UI above the canvas and make sure
+   its container can't clip the zoomed card (the game adds card-zoom-open to the
+   body whenever a card is expanded) */
+body.card-zoom-open #ui-container {
+  position: relative;
+  z-index: 10005;
+  overflow: visible;
+}
+
+/* Center the card and physically zoom it */
+.mod-card.expanded {
+  position: fixed !important;
+  top: 50% !important;
+  left: 50% !important;
+  /* Scale the exact card layout by 1.35x like holding it closer to your face */
+  transform: translate(-50%, -50%) scale(1.5) !important;
+  z-index: 10005 !important;
+  margin: 0 !important;
+  /* Keep the normal card shape when the browser puts it in the top layer */
+  right: auto !important;
+  bottom: auto !important;
+  /* Same layout and text size as the small card, but it may grow taller so a long description is never cut off */
+  height: auto !important;
+  aspect-ratio: auto !important;
+  min-height: calc(var(--card-w) * 1.4) !important;
+  
+  /* Reset any inline filters, opacity, or wiggle animations applied by JS */
+  filter: none !important;
+  opacity: 1 !important;
+  animation: none !important; 
+  
+  /* Enhance shadow for the modal effect */
+  box-shadow: 8px 8px 0 var(--ink) !important;
+}
+
+/* The zoomed card shows the whole description */
+.mod-card.expanded .mod-card-tip {
+  display: block !important;
+  flex: none;
+  overflow: visible;
+}
+
+.mod-card {
+  background: var(--white);
+  border: 2px solid var(--ink);
+  padding: 0 calc(7 * var(--u)) calc(6 * var(--u));
+  display: flex;
+  flex-direction: column;
+  /* The card's width, and the unit everything inside it is measured in: 1 unit = 1/115 of the card's width
+     (so at the normal 115px hand size, 1 unit = 1px). Text, padding, badges and borders all scale together. */
+  --card-w: calc(min(30vw, 115px) * var(--card-scale, 1));
+  --u: calc(var(--card-w) / 115);
+  width: var(--card-w);
+  aspect-ratio: 5 / 7;
+  box-sizing: border-box;
+  position: relative;
+    flex-shrink: 0;
+  transition: transform 0.2s ease, z-index 0s;
+  overflow: hidden;
+}
+
+.mod-card-badge {
+  /* The category band across the top of the card: its color, its shape and its name (the duration sits at the
+     band's right end) */
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(20 * var(--u));
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: calc(4 * var(--u));
+  padding: 0 calc(24 * var(--u)) 0 calc(6 * var(--u));
+  background: var(--mod-theme);
+  color: var(--badge-text);
+  border-bottom: 2px solid var(--ink);
+  font-size: calc(8 * var(--u));
+  font-weight: 900;
+  text-transform: uppercase;
+  z-index: 2;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  overflow: hidden;
+  line-height: 1;
+}
+
+.mod-ttl-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: calc(20 * var(--u));
+  min-width: calc(20 * var(--u));
+  box-sizing: border-box;
+  background: var(--ink);
+  color: var(--white);
+  padding: 0 calc(4 * var(--u));
+  z-index: 3;
+  text-align: center;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.mod-ttl {
+  font-size: calc(12 * var(--u));
+  font-weight: 900;
+  line-height: 1;
+  display: inline-block;
+  transform-origin: center;
+}
+
+.mod-card-title {
+  color: var(--ink);
+  /* --title-fit is set per card by the game (1 = normal size). It's worked out once at a fixed reference size,
+     so a card's title looks the same at every card size. */
+  font-size: calc(11.5 * var(--u) * var(--title-fit, 1));
+  font-weight: 700;
+  line-height: 1.18;
+  display: block;
+  /* The title is never squeezed or cut off: the description gives up space instead */
+  flex-shrink: 0;
+  overflow: visible;
+  margin-top: calc(26 * var(--u)); /* (below the category band) */
+}
+
+.mod-card-tip {
+  color: var(--grey);
+  /* Cards show only their title; the tip shows when a card is tapped (.expanded) and on the table setup screen */
+  display: none;
+  font-size: calc(8.5 * var(--u) * var(--desc-fit, 1));
+  margin-top: calc(6 * var(--u));
+  /* Takes whatever space the title leaves. If a very long description still doesn't fit, it is clipped here;
+     the zoomed card grows taller so the whole thing can be read. */
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#lock-btn {
+  flex: 1;
+  background: var(--ink);
+  color: var(--white);
+  border: none;
+  border-radius: 0;
+  padding: 10px 10px;
+  font-weight: 900;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+#ban-btn {
+  background: var(--red);
+  color: var(--white);
+  border: none;
+  border-radius: 0;
+  padding: 10px 10px;
+  font-weight: 900;
+  cursor: pointer;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+#ban-btn:active {
+  background: var(--red-dark);
+}
+
+#ban-btn:disabled {
+  background: var(--stone);
+  color: var(--grey);
+  cursor: not-allowed;
+}
+
+#lock-btn:active {
+  background: var(--ink-soft);
+}
+
+#lock-btn:disabled {
+  background: var(--stone);
+  color: var(--grey);
+  cursor: not-allowed;
+}
+
+#action-mod-menu {
+  display: none;
+  position: absolute;
+  /* (centered vertically within the screen's safe area; its list scrolls if it's taller than the screen) */
+  top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2);
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 320px;
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 40px);
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  flex-direction: column;
+  z-index: 9999;
+  box-shadow: 8px 8px 0 var(--ink);
+}
+
+#action-new-mod-section {
+  padding: 10px 15px;
+  border-bottom: 3px solid var(--ink);
+  background: var(--paper);
+}
+
+/* The setup screen's New Card, drawn as a whole real card (the hand cards below are one-line rows) */
+.setup-new-card {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start; /* (the card keeps its full height and is cut off, rather than squashed to fit) */
+  --card-scale: 0.75; /* (smaller than in the New Card slot, to leave room for the list) */
+  flex-shrink: 0;
+}
+
+/* ---- The New Card stamps down as the table setup box opens, and the box shakes as it lands (see playSetupStamp in
+   script.js). Only when the box opens: moving cards around inside it doesn't replay it. */
+@keyframes setup-stamp {
+  0% { transform: scale(1.8) rotate(-10deg); opacity: 0; }
+  55% { transform: scale(0.92) rotate(1deg); opacity: 1; }
+  75% { transform: scale(1.03); }
+  100% { transform: none; opacity: 1; }
+}
+.setup-new-card.is-stamping {
+  animation: setup-stamp 0.5s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+/* (the box is centred by its transform, so the shake moves it around that centre, starting as the card lands) */
+@keyframes setup-shake {
+  0%, 50% { transform: translate(-50%, -50%); }
+  60% { transform: translate(calc(-50% - 3px), calc(-50% + 2px)); }
+  70% { transform: translate(calc(-50% + 3px), calc(-50% - 1px)); }
+  80% { transform: translate(calc(-50% - 2px), calc(-50% + 1px)); }
+  90% { transform: translate(calc(-50% + 1px), -50%); }
+  100% { transform: translate(-50%, -50%); }
+}
+#action-mod-menu.is-shaking {
+  animation: setup-shake 0.6s linear both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .setup-new-card.is-stamping,
+  #action-mod-menu.is-shaking {
+    animation: none;
+  }
+}
+/* The card on the left, "New card:" with its title and tip on the right, top-aligned */
+.setup-new-card-row {
+  display: flex;
+  align-items: flex-start; /* (the label lines up with the top of the card) */
+  justify-content: center;
+  gap: 14px;
+}
+.setup-new-card-text {
+  flex: 1;
+  min-width: 0;
+}
+/* (the New Card's tip, spelled out on the setup screen) */
+.setup-new-card-tip {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--grey);
+}
+.setup-new-card-label {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.2;
+  margin-top: 4px;
+}
+.setup-new-card-eyebrow {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+
+#action-mod-list {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  min-height: 0; /* (lets the list shrink and scroll on short screens, so the Play button stays on screen) */
+  padding: 10px;
+  gap: 6px;
+}
+
+.action-btn {
+  background: var(--white);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  padding: 5px 9px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  font-family: "Archivo", sans-serif;
+  font-size: 10.5px;
+}
+
+.action-btn:active {
+  background: var(--ink);
+  color: var(--white);
+}
+
+#action-play-btn {
+  width: 100%;
+  background: var(--ink);
+  color: var(--white);
+  border: none;
+  border-radius: 0;
+  padding: 13px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  font-size: 16px;
+  font-family: "Archivo", sans-serif;
+}
+
+#action-play-btn:active {
+  background: var(--ink-soft);
+}
+
+.combo-popup {
+  margin-left: 8px;
+  color: var(--green);
+  font-weight: 900;
+  display: inline-block;
+  pointer-events: none;
+  animation: floatFade 4s ease-out forwards;
+}
+
+#dev-mod-menu {
+  display: none;
+  position: absolute;
+  top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2); /* (centered vertically) */
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 320px;
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 40px);
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  flex-direction: column;
+  z-index: 9999;
+  box-shadow: 8px 8px 0 var(--ink);
+}
+
+.dev-menu-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  background: var(--ink);
+}
+
+.dev-menu-header h3 {
+  margin: 0;
+  color: var(--white);
+  font-size: 14px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+#dev-close-btn,
+#action-close-btn {
+  background: var(--red);
+  color: var(--white);
+  border: none;
+  border-radius: 0;
+  cursor: pointer;
+  font-weight: 900;
+  padding: 6px 12px;
+}
+
+#dev-close-btn:active,
+#action-close-btn:active {
+  background: var(--red-dark);
+}
+
+#dev-mod-list {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 10px;
+  gap: 6px;
+}
+
+.dev-mod-item {
+  background: var(--white);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  padding: 10px 12px;
+  cursor: pointer;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 700;
+  transition: background 0.1s;
+}
+
+.dev-mod-item:hover {
+  background: var(--stone);
+}
+
+#orientation-warning {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100dvh;
+  background: var(--paper);
+  color: var(--ink);
+  z-index: 10000;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  font-size: 18px;
+  font-weight: bold;
+  padding: 20px;
+  box-sizing: border-box;
+}
+
+.mod-wiggle {
+  animation: modNervousShake 0.15s infinite;
+  transform-origin: center left;
+}
+
+#shuffle-btn {
+  background: var(--blue);
+  color: var(--white);
+  border: none;
+  border-radius: 0;
+  padding: 10px 10px;
+  font-weight: 900;
+  cursor: pointer;
+  font-size: 14px;
+  width: 60px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+#shuffle-btn:active {
+  background: var(--blue-dark);
+}
+#shuffle-btn:disabled {
+  background: var(--stone);
+  color: var(--grey);
+  cursor: not-allowed;
+}
+
+@keyframes modTextPop {
+  0% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  20% {
+    transform: scale(1.15);
+    filter: brightness(1.5);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+.mod-pop {
+  animation: modTextPop 0.35s ease-out forwards;
+  transform-origin: center left;
+  display: inline-block;
+}
+
+#decision-warning,
+#ban-confirm {
+  display: none;
+  position: absolute;
+  top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2); /* (centered vertically; the skip box overrides this, below) */
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 320px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  flex-direction: column;
+  z-index: 10001;
+  box-shadow: 8px 8px 0 var(--ink);
+}
+
+/* "Skip this card?" says "Choose Take/Ban below", so it stays high on the screen, clear of the Take and Ban buttons
+   under the table, instead of centered like the other boxes */
+#decision-warning {
+  top: max(130px, env(safe-area-inset-top) + 90px);
+  transform: translateX(-50%);
+}
+
+/* The Skip button: blue with white text. With the "Skipped cards are destroyed" hazard it's red instead
+   (the game adds is-remove, see requestStageAdvancement in script.js). Pressed: the darker shade, like Ban and
+   Shuffle. */
+#decision-continue-btn {
+  width: 100%;
+  background: var(--blue);
+  color: var(--white);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  padding: 12px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  font-size: 15px;
+  font-family: "Archivo", sans-serif;
+}
+
+#decision-continue-btn:active {
+  background: var(--blue-dark);
+}
+#decision-continue-btn.is-remove {
+  background: var(--red);
+}
+#decision-continue-btn.is-remove:active {
+  background: var(--red-dark);
+}
+
+/* "Are you sure?" before a ban: two buttons side by side, styled like the Skip box's button (they used to set only
+   their colors, so they showed as plain browser buttons in the system font) */
+#ban-confirm-yes,
+#ban-confirm-cancel {
+  flex: 1;
+  min-height: 44px;
+  padding: 12px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  font-family: "Archivo", sans-serif;
+  font-weight: 900;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  background: var(--white);
+  color: var(--ink);
+}
+#ban-confirm-yes {
+  background: var(--red);
+  color: var(--white);
+}
+#ban-confirm-yes:active {
+  background: var(--red-dark);
+}
+#ban-confirm-cancel {
+  background: var(--white);
+  color: var(--ink);
+}
+#ban-confirm-cancel:active {
+  background: var(--ink);
+  color: var(--white);
+}
+@media screen and (orientation: landscape) and (max-height: 600px) {
+  #game-container,
+  #dev-mod-menu {
+    display: none !important;
+  }
+  #orientation-warning {
+    display: flex;
+  }
+}
+
+@keyframes floatFade {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-15px);
+  }
+}
+
+@keyframes modNervousShake {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+  20% {
+    transform: translate(-1px, 1px) rotate(-0.25deg);
+  }
+  40% {
+    transform: translate(1px, -1px) rotate(0.25deg);
+  }
+  60% {
+    transform: translate(-2px, 0) rotate(-0.25deg);
+  }
+  80% {
+    transform: translate(2px, 1px) rotate(0.25deg);
+  }
+}
+
+/* Empty Card Placeholder */
+.mod-card.empty-slot {
+  background: transparent;
+  border: 2px dashed rgba(var(--ink-rgb), 0.3);
+  justify-content: center;
+  align-items: center;
+  color: var(--grey);
+  font-weight: bold;
+  font-size: calc(16 * var(--u));
+  box-shadow: none;
+}
+
+/* Diagonal Status Banner for Kept/Banned */
+.mod-status-banner {
+  position: absolute;
+  top: 35%;
+  left: -10%;
+  width: 120%;
+  text-align: center;
+  font-weight: 900;
+  font-size: calc(14 * var(--u));
+  text-transform: uppercase;
+  padding: calc(4 * var(--u)) 0;
+  transform: rotate(-15deg);
+  border-top: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  z-index: 5;
+  letter-spacing: 1px;
+}
+
+.banner-kept {
+  background: var(--ink);
+  color: var(--white);
+}
+
+.banner-banned {
+  background: var(--red);
+  color: var(--white);
+}
+
+.banner-recharging {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+/* Specific positioning for the recharging banner so it is visible in the hand rows */
+.mod-card .banner-recharging {
+  top: 15%; 
+}
+
+#hold-slot .mod-status-banner {
+  top: 25%; /* Decrease this number to move the banner higher up the card */
+}
+
+/* ---- Category shapes: each card's band shows its category as a shape as well as a color, so categories can be told
+   apart without relying on color. The colors and shapes come from CARD CATEGORIES in script.js (--mod-theme,
+   --badge-text, --shape on each .cat-* class). */
+.mod-card-badge::before {
+  content: "";
+  flex-shrink: 0;
+  width: calc(8 * var(--u));
+  height: calc(8 * var(--u));
+  background: currentColor;
+  clip-path: var(--shape); /* (the category's shape: see CARD CATEGORIES in script.js) */
+}
+/* Ban Me cards are white: faint stripes mark their band */
+.cat-ban_me .mod-card-badge {
+  background-image: repeating-linear-gradient(-45deg, transparent 0 5px, rgba(var(--ink-rgb), 0.16) 5px 7px);
+}
+
+/* ---- The tier screen (see openTierScreen): the tier's number in a square of its table color, the news as ruled
+   lines, the hazard as a block with a red strip, and each offer as a white block with a colored strip naming its kind */
+.tier-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tier-num {
+  width: 60px;
+  height: 60px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  border: 3px solid var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 38px;
+  font-weight: 900;
+  color: var(--ink);
+}
+.tier-eyebrow {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.tier-title {
+  font-size: 26px;
+  font-weight: 900;
+  text-transform: uppercase;
+  line-height: 1.05;
+}
+.tier-news {
+  margin-top: 12px;
+}
+.tier-news-line {
+  padding: 5px 0;
+  border-top: 1px solid var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.tier-hazard {
+  margin-top: 12px;
+  border: 2px solid var(--ink);
+  background: var(--white);
+}
+.tier-hazard-head {
+  background: var(--red);
+  color: var(--white);
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.tier-hazard-body {
+  padding: 8px 10px;
+}
+.tier-hazard-name {
+  font-size: 14px;
+  font-weight: 900;
+}
+.tier-hazard-tip {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--grey);
+  line-height: 1.35;
+}
+.tier-pick-heading {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.tier-offer {
+  flex: 1 1 0;
+  min-width: 0;
+  /* (a column from the top: a button otherwise centers its contents, so the block with less text had its strip
+     lower than the other's) */
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  padding: 0;
+  text-align: left;
+  background: var(--white);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  cursor: pointer;
+  font-family: "Archivo", sans-serif;
+}
+.tier-offer:active {
+  transform: translate(2px, 2px);
+}
+.tier-offer-head {
+  padding: 5px 9px;
+  border-bottom: 2px solid var(--ink);
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.tier-offer-body {
+  padding: 9px;
+}
+.tier-offer-name {
+  font-size: 15px;
+  font-weight: 900;
+}
+.tier-offer-tip {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--grey);
+}
+
+/* ---- Choosing a card (the next card, the 8 ball's card, the tier pick's card): real cards, three across, each with
+   its tip under it (see openCardMenu) */
+#dev-mod-list.card-choices {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 10px 8px;
+}
+.card-choice {
+  width: 30%;
+  min-width: 86px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-family: "Archivo", sans-serif;
+  color: var(--ink);
+}
+.card-choice .mod-card {
+  --card-scale: 0.82;
+}
+.card-choice:active .mod-card {
+  transform: translate(2px, 2px);
+}
+.card-choice-tip {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--grey);
+  text-align: center;
+}
+
+/* ---- The setup screen's hand rows (see renderList): a ruled line, a chip in the category's color with its shape, the
+   title, the duration in a black square, then the buttons */
+.dev-mod-item.setup-row {
+  display: flex;
+  align-items: flex-start; /* (the chip lines up with the title's first line) */
+  gap: 8px;
+  padding: 8px 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  background: transparent;
+  border: none;
+  border-top: 2px solid var(--ink);
+  color: var(--ink);
+  cursor: default;
+}
+.setup-chip {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  border: 2px solid var(--ink);
+  background: var(--mod-theme);
+  color: var(--badge-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cat-ban_me .setup-chip {
+  background-image: repeating-linear-gradient(-45deg, transparent 0 3px, rgba(var(--ink-rgb), 0.16) 3px 4px);
+}
+.setup-chip::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  background: currentColor;
+  clip-path: var(--shape); /* (the category's shape: see CARD CATEGORIES in script.js) */
+}
+.setup-row-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.setup-row-note {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--grey);
+}
+.setup-ttl {
+  min-width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding: 0 4px;
+  background: var(--ink);
+  color: var(--white);
+  font-size: 11px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---- Money flyers (see drawCurrencyFlyers): page elements on a layer over the whole screen, so they can leave the
+   table and land on the cash box in the right rail */
+#flyer-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  overflow: hidden;
+}
+.money-flyer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-family: "Archivo", sans-serif;
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--ink);
+  white-space: nowrap;
+  text-shadow:
+    2px 0 0 var(--white),
+    -2px 0 0 var(--white),
+    0 2px 0 var(--white),
+    0 -2px 0 var(--white),
+    2px 2px 0 var(--white),
+    -2px -2px 0 var(--white),
+    2px -2px 0 var(--white),
+    -2px 2px 0 var(--white);
+  will-change: transform, opacity;
+}
+
+/* ---- A destroyed card rips in half (see playCardRip in script.js): two copies of the card, cut along the same jagged
+   tear, fall apart and fade, over everything else on the screen */
+#rip-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10010;
+  overflow: hidden;
+}
+.card-rip-half {
+  position: fixed;
+  transform-origin: 50% 0;
+}
+.card-rip-half.is-left {
+  clip-path: polygon(0 0, 52% 0, 46% 12%, 54% 25%, 45% 38%, 53% 50%, 44% 63%, 54% 76%, 46% 88%, 52% 100%, 0 100%);
+  animation: card-rip-left 0.9s cubic-bezier(0.5, 0, 0.75, 0.6) forwards;
+}
+.card-rip-half.is-right {
+  clip-path: polygon(52% 0, 100% 0, 100% 100%, 52% 100%, 46% 88%, 54% 76%, 44% 63%, 53% 50%, 45% 38%, 54% 25%, 46% 12%);
+  animation: card-rip-right 0.9s cubic-bezier(0.5, 0, 0.75, 0.6) forwards;
+}
+@keyframes card-rip-left {
+  0% { transform: none; opacity: 1; }
+  20% { transform: translateX(-4px) rotate(-3deg); opacity: 1; }
+  100% { transform: translate(-30px, 70px) rotate(-20deg); opacity: 0; }
+}
+@keyframes card-rip-right {
+  0% { transform: none; opacity: 1; }
+  20% { transform: translateX(4px) rotate(3deg); opacity: 1; }
+  100% { transform: translate(30px, 70px) rotate(20deg); opacity: 0; }
+}
+@keyframes card-rip-fade {
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-rip-half.is-left,
+  .card-rip-half.is-right {
+    animation: card-rip-fade 0.4s linear forwards;
+  }
+}
