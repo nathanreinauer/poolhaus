@@ -3039,6 +3039,7 @@ const UIState = {
   newCardSkippedBeforeReload: false, // a won table's New Card was skipped before the game closed (don't ask again)
   lastInputTime: 0, // the last touch or key press (see RUN TIME)
   tableTextBottom: 0, // where the table's hazard lines end this frame (see drawOverlayText)
+  nextHazardLineY: 0, // where the "Next hazard" line was drawn this frame, or 0 (see drawTutorial)
   isDrawingDarkTable: false, // drawing the table under "blue balls are invisible in the dark" (see captureLitScene)
   frameScale: 1, // how many 60Hz frames the current screen frame stands for (see draw)
   lastDrawTime: 0,
@@ -15106,6 +15107,7 @@ function drawGameStats(zs, baseY) {
       }
       let nextHazardText = `Next hazard${nextHazardStr.includes(" & ") ? "s" : ""}: ${nextHazardStr}`;
       ctx.fillText(nextHazardText, WIDTH / 2, hazardY);
+      UIState.nextHazardLineY = hazardY; // (the tutorial starts below it)
     }
   }
   UIState.tableTextBottom = hazardY; // (where the hazard lines end, see drawOverlayText)
@@ -15282,56 +15284,86 @@ function tableTextMaxWidth(zs, margins) {
   return Math.min(WIDTH - margins * zs, WIDTH - 2 * (reach + 8 * zs));
 }
 
+// The opening "how to play" (tables 1 to 5) uses the whole height of the table: from just under the pockets at the
+// top (or under the "Next hazard" line, when that's showing) to just above the pockets at the bottom. It's set at the
+// largest size that fits (TUTORIAL_PX, down to its smallest), the room left over is shared out between the
+// paragraphs (up to a line's height more each), and the whole block is centred in that height. It's table text, so the
+// balls roll over it.
+const TUTORIAL_PX = { largest: 18, smallest: 13 }; // (times zs)
+const TUTORIAL_PARAGRAPHS = [
+  "- Drag anywhere to shoot the white cue ball. Pocket the red target ball to win, and avoid pocketing the blue penalty balls.",
+  "- Each table comes with a new card that changes the rules of the game. Press the Take button to use it with more tables.",
+  "- Each card has a random duration, which is the number of tables it will stay in your hand before it leaves.",
+  "- Lots of cards can destroy blue balls, which will earn cash to be spent in the shop.",
+  "- If you take a shot that doesn't pocket a target ball or destroy a blue ball, it will consume one of your Spare Shots. If you run out, game over.",
+  "- Win by beating Table 50. This tutorial will disappear after you complete Table 5."
+];
 function drawTutorial(zs, baseY) {
   if (RuleState.currentStage > 5 || RuleState.isShowInfoActive) return;
+
+  let tutX = 40 * zs;
+  let maxWidth = tableTextMaxWidth(zs, 80);
+
+  // The room: clear of the pockets along the top and bottom rails that reach over the text's width (side pockets are
+  // already kept clear of by its width, see tableTextMaxWidth), and of the "Next hazard" line
+  let top = 30 * zs;
+  let bottom = HEIGHT - 30 * zs;
+  PhysicsState.activePockets.forEach((p) => {
+    let r = getPocketRadius(p) + 10 * zs;
+    if (p.x + r < tutX || p.x - r > tutX + maxWidth) return;
+    if (p.y < HEIGHT * 0.25) top = Math.max(top, p.y + r);
+    else if (p.y > HEIGHT * 0.75) bottom = Math.min(bottom, p.y - r);
+  });
+  if (UIState.nextHazardLineY) top = Math.max(top, UIState.nextHazardLineY + 16 * zs);
+  let room = bottom - top;
 
   ctx.save();
   ctx.fillStyle = withAlpha(THEME.ink, 0.85);
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.font = "bold " + Math.floor(14 * zs) + "px 'Archivo', sans-serif";
 
-  let tutX = 40 * zs;
-  let tutY = Math.max(baseY + 80 * zs, (UIState.tableTextBottom || 0) + 22 * zs); // (below the hazard lines)
+  // (each paragraph's lines at a size: wrapped to the width, the lines after the first indented under the dash)
+  const wrapAt = (px) => {
+    ctx.font = "bold " + px + "px 'Archivo', sans-serif";
+    return TUTORIAL_PARAGRAPHS.map((p) => {
+      let words = p.split(" ");
+      let lines = [];
+      let line = "";
+      words.forEach((word, n) => {
+        let testLine = line + word + " ";
+        if (ctx.measureText(testLine).width > maxWidth && n > 0) {
+          lines.push(line);
+          line = "  " + word + " ";
+        } else {
+          line = testLine;
+        }
+      });
+      lines.push(line);
+      return lines;
+    });
+  };
+  const heightAt = (px, paragraphs) => {
+    let lineCount = paragraphs.reduce((sum, lines) => sum + lines.length, 0);
+    return lineCount * px * 1.2 + (paragraphs.length - 1) * px * 0.5;
+  };
+  let px = TUTORIAL_PX.largest * zs;
+  let paragraphs = wrapAt(px);
+  while (px > TUTORIAL_PX.smallest * zs && heightAt(px, paragraphs) > room) {
+    px -= 0.5 * zs;
+    paragraphs = wrapAt(px);
+  }
+  let lineHeight = px * 1.2;
+  let spare = Math.max(0, room - heightAt(px, paragraphs));
+  let gap = px * 0.5 + Math.min(spare / (paragraphs.length - 1), lineHeight);
+  let blockHeight = heightAt(px, paragraphs) + (gap - px * 0.5) * (paragraphs.length - 1);
+  let tutY = top + Math.max(0, (room - blockHeight) / 2);
 
-  /*
-  let tutHeading = "How to play";
-  ctx.fillText(tutHeading, tutX, tutY);
-  let headingWidth = ctx.measureText(tutHeading).width;
-  ctx.fillRect(tutX, tutY + 18 * zs, headingWidth, 2 * zs);
-  */
-
-  tutY += 32 * zs;
-
-  ctx.font = "bold " + Math.floor(15 * zs) + "px 'Archivo', sans-serif";
-  let exactParagraphs = [
-    "- Drag anywhere to shoot the white cue ball. Pocket the red target ball to win, and avoid pocketing the blue penalty balls.",
-    "- Each table comes with a new card that changes the rules of the game. Press the Take button to use it with more tables.",
-    "- Each card has a random duration, which is the number of tables it will stay in your hand before it leaves.",
-    "- Lots of cards can destroy blue balls, which will earn cash to be spent in the shop.",
-    "- If you take a shot that doesn't pocket a target ball or destroy a blue ball, it will consume one of your Spare Shots. If you run out, game over.",
-    "- Win by beating Table 50. This tutorial will disappear after you complete Table 5."
-  ];
-
-  let maxWidth = tableTextMaxWidth(zs, 80);
-  let lineHeight = 17 * zs;
-
-  exactParagraphs.forEach((p) => {
-    let words = p.split(" ");
-    let line = "";
-    for (let n = 0; n < words.length; n++) {
-      let testLine = line + words[n] + " ";
-      let metrics = ctx.measureText(testLine);
-      if (metrics.width > maxWidth && n > 0) {
-        ctx.fillText(line, tutX, tutY);
-        line = "  " + words[n] + " ";
-        tutY += lineHeight;
-      } else {
-        line = testLine;
-      }
-    }
-    ctx.fillText(line, tutX, tutY);
-    tutY += lineHeight + 6 * zs;
+  paragraphs.forEach((lines) => {
+    lines.forEach((line) => {
+      ctx.fillText(line, tutX, tutY);
+      tutY += lineHeight;
+    });
+    tutY += gap;
   });
   ctx.restore();
 }
@@ -15800,6 +15832,7 @@ function drawOverlayText() {
   let zs = PhysicsState.zoomScale || 1.0;
   // (set by drawGameStats to where the hazard lines end this frame; the tutorial, tip and shot hint go below it)
   UIState.tableTextBottom = 0;
+  UIState.nextHazardLineY = 0; // (set by drawGameStats when it draws the "Next hazard" line)
 
   let baseY = HEIGHT / 3 - 40 * zs;
   if (RuleState.isShowInfoActive) {
