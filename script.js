@@ -932,8 +932,8 @@ const BaseConfig = {
 };
 
 // ---- CARD CATEGORIES: each one's color, name and shape (shown on the card's band, the setup screen's chips and the
-// shop's labels). This is the only place they're defined: the page's .cat-* rules are generated from it (see
-// applyCategoryStyles) and the canvas chips read it (see drawCategoryChip).
+// shop's cards). This is the only place they're defined: the page's .cat-* rules are generated from it (see
+// applyCategoryStyles) and the shop's cards on the canvas read it (see SHOP CARDS).
 const CategoryConfig = {
   meta: { color: THEME.red, class: "cat-meta", name: "Meta", shape: "square" },
   utility: { color: THEME.yellow, class: "cat-utility", name: "Utility", shape: "triangle" },
@@ -941,28 +941,52 @@ const CategoryConfig = {
   anti_blue: { color: THEME.blue, class: "cat-anti_blue", name: "Destructive", shape: "diamond" },
   ban_me: { color: THEME.white, class: "cat-ban_me", name: "Ban Me", shape: "cross" }
 };
-// ---- THE SHOP's layout: the exit at the top, then four rows of two pockets, one against each side wall:
-//   Recharge | Sell
-//   +1 spare shot | +1 ban slot
-//   Red card (Meta) | Blue card (Destructive)
-//   Yellow card (Utility) | Green card (Money)
+// ---- THE SHOP's layout (the "dealt cards" design): the exit at the top, with its label beside it; then the four
+// services in two rows, their pockets facing each other across the table against the side walls, each label beside
+// its pocket towards the middle (name, small note, price on a yellow tag); then the cue ball's spot; then the four
+// cards for sale, two rows of two, lying on the felt slightly tilted like dealt cards (see SHOP CARDS), each with its
+// pocket over its outer bottom corner and its price tag on its inner bottom corner; then the hazards and banned cards,
+// listed below the cards.
+//   Exit
+//   Recharge                  Sell
+//   +1 spare shot             +1 ban slot
+//              (cue ball)
+//   Red card (Meta)           Blue card (Destructive)
+//   Yellow card (Utility)     Green card (Money)
+//   Hazards so far / banned cards
 // The shop sells one card of each color but white (Ban Me cards are never sold): CardState.shopMods holds them in
-// SHOP_CARD_CATEGORIES order, card pocket shop_mod_1 is the first of them, and so on (see setUpShop). Each wall
-// pocket's label sits beside it, towards the middle of the table (see drawShopOverlays). The cue ball waits in the
-// middle, in the gap between the second and third rows (SHOP_CUE_Y), and the hazards and banned cards are listed below
-// the last row.
+// SHOP_CARD_CATEGORIES order, card pocket shop_mod_1 is the first of them, and so on (see setUpShop).
+// Every position is in the shop table's units at its usual size (520 x 863.2, BaseConfig.BASE_WIDTH x BASE_HEIGHT),
+// and scaled with the table (see shopUnit). The labels and tags are sized to these spacings: a service's label is at
+// most 3 lines and stays on its own side of the middle, and every card's whole title fits on its card at
+// SHOP_CARD_TITLE_PX.
 const SHOP_CARD_CATEGORIES = Object.keys(CategoryConfig).filter((c) => c !== "ban_me");
 const shopCardPocketType = (category) => "shop_mod_" + (SHOP_CARD_CATEGORIES.indexOf(category) + 1);
-const SHOP_ROWS = [
-  ["shop_top_up", "shop_scrap"],
-  ["shop_spare", "shop_ban"],
-  [shopCardPocketType("meta"), shopCardPocketType("anti_blue")],
-  [shopCardPocketType("utility"), shopCardPocketType("money")]
-];
-const SHOP_ROW_Y = [0.255, 0.361, 0.498, 0.605]; // (the rows, as fractions of the table's height)
-const SHOP_WALL_X = 0.12; // (how far the pockets sit from the side walls, as a fraction of the table's width)
-const SHOP_CUE_Y = 0.425; // (the cue ball's spot, on the middle line)
-const SHOP_LIST_Y = 0.675; // (where the hazards and banned cards list starts)
+const SHOP_LAYOUT = {
+  exit: { x: 260, y: 70 },
+  // (pockets on the left wall have their label to their right, and those on the right wall to their left; each
+  // price tag is tilted a little, a different way each, like stickers)
+  services: [
+    { type: "shop_top_up", x: 62, y: 160, tagTilt: -3 },
+    { type: "shop_scrap", x: 458, y: 160, tagTilt: 2.5 },
+    { type: "shop_spare", x: 62, y: 252, tagTilt: 2 },
+    { type: "shop_ban", x: 458, y: 252, tagTilt: -3.5 }
+  ],
+  cue: { x: 260, y: 302 }, // (in the gap between the two top cards' tops, clear of every label)
+  // each card's centre and tilt (degrees, clockwise), its pocket, and its price tag's centre and tilt
+  cards: [
+    { category: "meta", x: 160, y: 420, tilt: -4, pocket: { x: 96, y: 485 }, tag: { x: 218, y: 506, tilt: -8 } },
+    { category: "anti_blue", x: 360, y: 420, tilt: 3, pocket: { x: 424, y: 485 }, tag: { x: 302, y: 506, tilt: 6 } },
+    { category: "utility", x: 160, y: 638, tilt: 2.5, pocket: { x: 96, y: 703 }, tag: { x: 218, y: 724, tilt: -6 } },
+    { category: "money", x: 360, y: 638, tilt: -3.5, pocket: { x: 424, y: 703 }, tag: { x: 302, y: 724, tilt: 7 } }
+  ],
+  cardScale: 140 / 115, // (a card on the table is 140 units wide: see SHOP CARDS)
+  listY: 754 // (where the hazards and banned cards list starts)
+};
+// A distance in the shop's layout units, on the table as it is now (it's larger with "The table is larger")
+function shopUnit(v) {
+  return (v * WIDTH) / BaseConfig.BASE_WIDTH;
+}
 // (each shape as a CSS clip-path, for the page)
 const CATEGORY_SHAPE_CLIPS = {
   square: "inset(0)",
@@ -2885,6 +2909,7 @@ const RuleState = {
   // roles are the marks inside the balls (see drawRoleMark), never their color.
   penaltyRoles: ["blue"],
   trickShotRewardedThisStage: false,
+  trickShotReasons: [], // (what made the winning shot a trick shot, named under the HUD's trick badge: see TRICK SHOT NAMES)
   winType: null,
   currentTip: null,
 
@@ -4329,12 +4354,13 @@ function applyCardEffects() {
     canvas.style.boxShadow = "";
     UIState.isBorderDarkened = false;
 
-    // (see THE SHOP's layout: the exit at the top, then the rows, one pocket against each side wall)
-    PhysicsState.activePockets = [{ x: WIDTH * 0.5, y: HEIGHT * 0.17, type: "shop_exit" }];
-    SHOP_ROWS.forEach(([leftType, rightType], row) => {
-      PhysicsState.activePockets.push({ x: WIDTH * SHOP_WALL_X, y: HEIGHT * SHOP_ROW_Y[row], type: leftType, side: "left" });
-      PhysicsState.activePockets.push({ x: WIDTH * (1 - SHOP_WALL_X), y: HEIGHT * SHOP_ROW_Y[row], type: rightType, side: "right" });
-    });
+    // (see THE SHOP's layout)
+    const at = (spot, type) => ({ x: shopUnit(spot.x), y: shopUnit(spot.y), type: type });
+    PhysicsState.activePockets = [
+      at(SHOP_LAYOUT.exit, "shop_exit"),
+      ...SHOP_LAYOUT.services.map((service) => at(service, service.type)),
+      ...SHOP_LAYOUT.cards.map((card) => at(card.pocket, shopCardPocketType(card.category)))
+    ];
 
     RuleState.playerRoles = ["white"];
     RuleState.targetRoles = ["red"];
@@ -5754,7 +5780,7 @@ function spawnBullet(startX, startY, dirX, dirY, strokeId, silent = false) {
 
 // ---- Split walls and bullets: with "Walls split balls into babies", a bullet that bounces off a wall comes off it as
 // two bullets of the same size (bullets never shrink, unlike balls), angled a little apart. Both keep the bounces the
-// bullet had left, so a bullet with no bounces left flies off without splitting (normally every bullet has one bounce:
+// bullet had left, so a bullet with no bounces left stops at the wall without splitting (normally every bullet has one bounce:
 // it becomes at most two). With the bullet bounce card a bullet could double eleven times, so splitting stops while
 // BaseConfig.MAX_SPLIT_BULLETS or more bullets are on the table (they still bounce).
 function splitBulletOffWall(bullet) {
@@ -6919,6 +6945,7 @@ function generateStage() {
   }
 
   GameState.trickShotRewardedThisStage = false;
+  GameState.trickShotReasons = [];
   GameState.winType = null;
   RuleState.bankedCurrency = 0;
   RuleState.stageBluesDestroyed = 0;
@@ -7259,8 +7286,8 @@ async function setupStagePhase2(isRestoring) {
   if (RuleState.isShopActive) {
     baseConfig.push({
       id: "cue",
-      x: WIDTH / 2,
-      y: HEIGHT * SHOP_CUE_Y, // (see THE SHOP's layout)
+      x: shopUnit(SHOP_LAYOUT.cue.x), // (see THE SHOP's layout)
+      y: shopUnit(SHOP_LAYOUT.cue.y),
       label: "white",
       color: THEME.white
     });
@@ -7526,6 +7553,7 @@ function resetStage(opts = {}) {
   });
 
   GameState.trickShotRewardedThisStage = false;
+  GameState.trickShotReasons = [];
 
   applyCardEffects();
   buildTableGeometry();
@@ -9343,8 +9371,9 @@ function handleBulletImpacts(
     let isOtherWall = isABullet ? isBWall : isAWall;
 
     if (isOtherWall) {
-      // Bullets bounce once, plus extra bounces from the bullet bounce card. After their last bounce they fly off
-      // through the wall and are cleaned up off-table. (Pockets never catch bullets: see bounceBulletsOffPockets.)
+      // Bullets bounce once, plus extra bounces from the bullet bounce card. A bullet with no bounces left stops where
+      // it hits the cushion (or blue wall), in a little puff: it never flies on through it (see stopBulletAtWall).
+      // (Pockets never catch bullets: see bounceBulletsOffPockets.)
       let hasBonusBounces = PhysicsState.isBulletBounceBonus;
       // Point the wall's normal toward the bullet (the wall's centre is deep inside the wall). A bullet already
       // moving away from this wall isn't bounced again: two contacts in the same frame (e.g. a rail and the corner
@@ -9361,6 +9390,10 @@ function handleBulletImpacts(
       }
       let dot = bullet.velocity.x * nx + bullet.velocity.y * ny;
       if (dot >= 0) return true;
+      // How far the bullet got past the cushion's face in this step. Bullets move 18 units a step, so by the time the
+      // contact is seen one is often well into the 15-unit cushion (it was out of it a step ago, so never further in
+      // than it came along the normal).
+      let pastFace = Math.min(Math.max(0, collision.depth || 0), -dot);
       if ((bullet.bounceCount || 0) < getMaxBulletBounces()) {
         bullet.bounceCount = (bullet.bounceCount || 0) + 1;
         bullet.hasBounced = true;
@@ -9379,13 +9412,18 @@ function handleBulletImpacts(
           y: newVy
         });
 
+        // Turned at the cushion's face: put back where it would be had it bounced right there, as far in front of the
+        // face as it got past it. (It used to be moved back only half a step, so it was drawn up to 9 units into the
+        // cushion on the bounce, as if it had gone through it and bounced off the rail behind.)
         Body.setPosition(bullet, {
-          x: bullet.position.x + newVx * 0.5,
-          y: bullet.position.y + newVy * 0.5
+          x: bullet.position.x + nx * 2 * pastFace,
+          y: bullet.position.y + ny * 2 * pastFace
         });
 
         AudioSys.playSFX("wall_bump", 0.2);
         splitBulletOffWall(bullet); // (split walls: see splitBulletOffWall)
+      } else {
+        stopBulletAtWall(bullet, nx, ny, pastFace);
       }
       return true;
     }
@@ -10123,8 +10161,9 @@ function collectPocketingEvents(props) {
         b.position.y < -props.ballRadius ||
         b.position.y > HEIGHT + props.ballRadius);
 
-    // Pockets never catch bullets (they bounce off the rim instead, see bounceBulletsOffPockets); a bullet only
-    // leaves play by flying off the table after its last bounce
+    // Pockets never catch bullets (they bounce off the rim instead, see bounceBulletsOffPockets); a bullet leaves
+    // play by stopping at a cushion after its last bounce (see stopBulletAtWall), or by flying over a pocket off the
+    // table
     if (b.isWeaponBullet && !isOOB) continue;
     if (!isOOB) {
       if (RuleState.ghostRoles.includes(b.label)) continue;
@@ -10181,7 +10220,8 @@ function collectPocketingEvents(props) {
           PlayLog.event("shop", p.type.slice(5) + "@$" + RuleState.blueCurrency);
         }
         if (p && p.type === "shop_scrap") {
-          AudioSys.buttonPress();          engine.timing.timeScale = 0;
+          AudioSys.buttonPress();
+          engine.timing.timeScale = 0;
           UIState.isTableFrozen = true;
           openActionMenu("shop_scrap", () => {
             engine.timing.timeScale = 1;
@@ -10189,7 +10229,8 @@ function collectPocketingEvents(props) {
             renderUI();
           });
         } else if (p && p.type === "shop_top_up") {
-          AudioSys.buttonPress();          engine.timing.timeScale = 0;
+          AudioSys.buttonPress();
+          engine.timing.timeScale = 0;
           UIState.isTableFrozen = true;
           openActionMenu("shop_top_up", () => {
             engine.timing.timeScale = 1;
@@ -10209,7 +10250,8 @@ function collectPocketingEvents(props) {
             saveGlobalStats();
             CardState.shopMods[i] = null;
             PlayLog.event("pick", "shop:" + modToBuy.id);
-            AudioSys.buttonPress();            applyCardEffects();
+            AudioSys.buttonPress();
+            applyCardEffects();
             buildTableGeometry();
           } else {
             AudioSys.playSFX("wall_bump");
@@ -10219,18 +10261,21 @@ function collectPocketingEvents(props) {
           RuleState.shotsRemaining += 1;
           UIState.spareShotsAnimStart = performance.now();
           addNotification("+1 spare shot");
-          AudioSys.buttonPress();          renderUI();
+          AudioSys.buttonPress();
+          renderUI();
         } else if (p && p.type === "shop_ban" && RuleState.blueCurrency >= pricing.banSlotCost) {
           RuleState.blueCurrency -= pricing.banSlotCost;
           RuleState.extraBanSlots = (RuleState.extraBanSlots || 0) + 1; // (saved with the run, see saveProgress)
           addNotification(`Ban limit raised to ${getMaxBans()}`);
-          AudioSys.buttonPress();          renderUI();
+          AudioSys.buttonPress();
+          renderUI();
         } else {
           AudioSys.playSFX("wall_bump");
         }
         Body.setVelocity(b, { x: 0, y: 0 });
         Body.setAngularVelocity(b, 0);
-        Body.setPosition(b, { x: WIDTH / 2, y: HEIGHT * SHOP_CUE_Y }); // (back to its spot, see THE SHOP's layout)
+        // (back to its spot, see THE SHOP's layout)
+        Body.setPosition(b, { x: shopUnit(SHOP_LAYOUT.cue.x), y: shopUnit(SHOP_LAYOUT.cue.y) });
         continue;
       }
 
@@ -11003,6 +11048,7 @@ function evaluateTrickShot(
 ) {
   let redTrickShot = false;
   let blueTrickShot = false;
+  let reasons = []; // (names only, for the HUD: see TRICK SHOT NAMES)
 
   if (targetSunk && !altWinAchieved) {
     if (winningTargetBody) {
@@ -11045,7 +11091,7 @@ function evaluateTrickShot(
       let cueIsTarget = RuleState.playerRoles.includes(winningTargetBody.label);
       let isLongDistance = isLongDistanceShot(winningTargetBody, winningPocket);
 
-      redTrickShot = decideRedTrickShot({
+      const facts = {
         cueIsTarget,
         directContact,
         isLongDistance,
@@ -11053,7 +11099,9 @@ function evaluateTrickShot(
         penaltyInvolved,
         specialForceInvolved,
         wallInvolved
-      });
+      };
+      redTrickShot = decideRedTrickShot(facts);
+      if (redTrickShot) reasons = nameTrickShotReasons(facts);
 
       if (redTrickShot) {
         let starLog = PhysicsState.impactLog.find(
@@ -11070,6 +11118,7 @@ function evaluateTrickShot(
   } else if (altWinAchieved) {
     if (PhysicsState.bluesPocketedThisShot > 1) {
       blueTrickShot = true;
+      reasons = ["Multi"]; // (Alt Win Multi-Kill)
     }
     PhysicsState.impactLog.forEach((l) => {
       if (l.type === "blue_x" || l.type === "moving_star") {
@@ -11078,7 +11127,7 @@ function evaluateTrickShot(
     });
   }
 
-  return { redTrickShot, blueTrickShot };
+  return { redTrickShot, blueTrickShot, reasons };
 }
 
 // The bodies that count as the winning target: the target ball and the balls it split from (see evaluateTrickShot)
@@ -11249,6 +11298,28 @@ function isLongDistanceShot(winningTargetBody, winningPocket) {
   return isLongDistance;
 }
 
+// ---- TRICK SHOT NAMES: the HUD names what made a winning shot a trick shot, under its trick badge (see updateHudRails):
+// every rule above that the shot met, in this order: Combo (an intermediary collision: another ball, a penalty ball
+// included, between the cue and the target), No touch (pushed in by a force, never touched: Force / Indirect Contact),
+// Bank (a wall), Long (Long Distance), Multi (Multi-Ball, or Alt Win Multi-Kill). Naming them never changes whether
+// it's a trick shot: that's decideRedTrickShot alone, and this is only asked once it has said yes, from the same facts.
+function nameTrickShotReasons(f) {
+  const { cueIsTarget, directContact, isLongDistance, penaltyInvolved, specialForceInvolved, wallInvolved } = f;
+  let names = [];
+  const add = (name) => {
+    if (!names.includes(name)) names.push(name);
+  };
+  if (penaltyInvolved) add("Combo");
+  if (cueIsTarget) {
+    if (specialForceInvolved) add("No touch");
+  } else if (!directContact) {
+    add(specialForceInvolved ? "No touch" : "Combo");
+  }
+  if (wallInvolved) add("Bank");
+  if (isLongDistance) add("Long");
+  return names;
+}
+
 // The trick-shot rule itself, from the facts gathered about the shot (see evaluateTrickShot)
 function decideRedTrickShot(f) {
   const { cueIsTarget, directContact, isLongDistance, kineticChainIntact, penaltyInvolved, specialForceInvolved, wallInvolved } = f;
@@ -11303,7 +11374,7 @@ function resolveStageTransition(outcome, trickShots) {
     winningPocket,
     failReason
   } = outcome;
-  let { redTrickShot, blueTrickShot } = trickShots;
+  let { redTrickShot, blueTrickShot, reasons } = trickShots;
 
   // (A shot that sinks a target ball AND scratches or sinks a penalty ball is a penalty, whichever target ball it
   // was: the 8 ball gets no exception. See offerEightBallRewardIfWon.)
@@ -11313,7 +11384,7 @@ function resolveStageTransition(outcome, trickShots) {
   }
 
   if (targetSunk && !UIState.isTransitioning) {
-    resolveWinningShot(winningPocket, altWinAchieved, redTrickShot, blueTrickShot);
+    resolveWinningShot(winningPocket, altWinAchieved, redTrickShot, blueTrickShot, reasons);
   }
 }
 
@@ -11396,7 +11467,7 @@ function resolvePenaltyShot(failReason, penaltySunk, playerSunk) {
 
 // A shot that sank a target ball: trivia and Monty Hall prizes, banked cash, the trick shot, then the table plays out
 // and moves on (see resolveStageTransition)
-function resolveWinningShot(winningPocket, altWinAchieved, redTrickShot, blueTrickShot) {
+function resolveWinningShot(winningPocket, altWinAchieved, redTrickShot, blueTrickShot, trickReasons = []) {
   UIState.isTransitioning = true;
 
   awardTriviaPick(winningPocket);
@@ -11462,6 +11533,7 @@ function resolveWinningShot(winningPocket, altWinAchieved, redTrickShot, blueTri
     }
     if (!rewardPos) rewardPos = { x: WIDTH / 2, y: HEIGHT / 2 };
 
+    RuleState.trickShotReasons = trickReasons || []; // (named under the HUD's trick badge: see TRICK SHOT NAMES)
     applyTrickShotRewards(rewardPos);
     spawnWinRingsForShot(winningPocket, altWinAchieved, true); // (the trick shot's bigger flood: see WIN RINGS)
 
@@ -12578,6 +12650,7 @@ function awardMultiBallIfEarned() {
     alpha: 0
   });
   let winningPocket = PhysicsState.multiBallPocket;
+  RuleState.trickShotReasons = ["Multi"]; // (see TRICK SHOT NAMES)
   applyTrickShotRewards(winningPocket || { x: WIDTH / 2, y: HEIGHT / 2 });
   if (winningPocket) spawnWinRings(winningPocket, true); // (a second, trick-shot flood, chasing the win's own)
 }
@@ -12792,6 +12865,20 @@ function isFastForwardActive() {
 }
 function getMaxBulletBounces() {
   return 1 + (PhysicsState.isBulletBounceBonus ? BaseConfig.BULLET_BONUS_BOUNCES : 0);
+}
+// A bullet out of bounces that hits a cushion (or a blue wall) ends there: it's put back on the cushion's face, along the
+// wall's normal (nx, ny: pointing out of the wall) by how far it got past it (pastFace), and goes in a small puff.
+// (Bullets used to fly on through the cushion after their last bounce and off the table, which looked like passing
+// through it.) It's stopped there too, so it isn't drawn inside the cushion before it's cleared away.
+function stopBulletAtWall(bullet, nx, ny, pastFace) {
+  if (bullet.toDestroy) return;
+  let x = bullet.position.x + nx * pastFace;
+  let y = bullet.position.y + ny * pastFace;
+  Body.setPosition(bullet, { x, y });
+  Body.setVelocity(bullet, { x: 0, y: 0 });
+  spawnDyingBall(bullet, x, y, "pocket"); // (a silent puff)
+  bullet.toDestroy = true;
+  AudioSys.playSFX("wall_bump", 0.1);
 }
 // ---- Pockets never catch bullets. Near a pocket, a bullet with bounces left that's heading out past the cushion
 // line bounces off it as if the pocket's mouth were closed (that uses up one of its bounces). Checked one frame ahead,
@@ -14701,38 +14788,27 @@ function drawCurrencyFlyers() {
   }
 }
 
-// A card's category as a chip on the canvas, matching the cards: a square in the category's color with a black edge,
-// and the category's shape inside (see CARD CATEGORIES)
-function drawCategoryChip(category, cx, cy, size) {
-  const cat = CategoryConfig[category] || CategoryConfig.ban_me;
-  const bg = cat.color;
-  const h = size / 2;
-  const g = size * 0.28;
-  ctx.save();
-  ctx.fillStyle = bg;
-  ctx.fillRect(cx - h, cy - h, size, size);
-  ctx.strokeStyle = THEME.ink;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(cx - h, cy - h, size, size);
-  ctx.fillStyle = themeTextOn(bg);
-  ctx.strokeStyle = ctx.fillStyle;
+// A category's shape (see CARD CATEGORIES) as a path, filled (or, for the cross, stroked) around (cx, cy), g from the
+// middle to its edge
+function fillCategoryShape(shape, cx, cy, g) {
   ctx.beginPath();
-  if (cat.shape === "triangle") {
+  if (shape === "triangle") {
     ctx.moveTo(cx, cy - g);
     ctx.lineTo(cx + g, cy + g);
     ctx.lineTo(cx - g, cy + g);
     ctx.fill();
-  } else if (cat.shape === "circle") {
+  } else if (shape === "circle") {
     ctx.arc(cx, cy, g, 0, Math.PI * 2);
     ctx.fill();
-  } else if (cat.shape === "diamond") {
+  } else if (shape === "diamond") {
     ctx.moveTo(cx, cy - g);
     ctx.lineTo(cx + g, cy);
     ctx.lineTo(cx, cy + g);
     ctx.lineTo(cx - g, cy);
     ctx.fill();
-  } else if (cat.shape === "cross") {
-    ctx.lineWidth = 2;
+  } else if (shape === "cross") {
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineWidth = g * 0.5;
     ctx.moveTo(cx - g, cy - g);
     ctx.lineTo(cx + g, cy + g);
     ctx.moveTo(cx + g, cy - g);
@@ -14741,32 +14817,198 @@ function drawCategoryChip(category, cx, cy, size) {
   } else {
     ctx.fillRect(cx - g, cy - g, g * 2, g * 2);
   }
+}
+
+// ---- SHOP CARDS: the cards for sale lie on the shop's table, each drawn like a card in the hand (see createCardDOM
+// and .mod-card in style.css: white with an ink border, the category band with its shape and name, the duration in
+// the band's corner, the title), only bigger, tilted and with a hard ink shadow, as if dealt onto the felt (see THE
+// SHOP's layout). They're table text, under the pockets and balls (see TABLE LAYERS).
+// Only these cards set their title larger than a hand card's (SHOP_CARD_TITLE_PX against 11.5), all at the same size,
+// to fill the card: they never show a description, and every title in the game fits at this size. Cards anywhere else
+// keep their usual look.
+// Drawn in a hand card's own units (SHOP_CARD_W x SHOP_CARD_H: 1 unit = 1 px of a full-size hand card) and scaled up
+// to the table. A sold card leaves an empty dashed slot, like an empty hand slot, and its pocket is crossed out.
+const SHOP_CARD_W = 115;
+const SHOP_CARD_H = 161;
+const SHOP_CARD_TITLE_PX = 13;
+function drawShopCard(modState, category, cx, cy, tiltDeg, scale) {
+  const cat = CategoryConfig[category] || CategoryConfig.meta;
+  const modDef = modState && CardLibrary.find((m) => m.id === modState.id);
+  const w = SHOP_CARD_W;
+  const h = SHOP_CARD_H;
+  const left = -w / 2;
+  const top = -h / 2;
+  const edge = 3; // (the border: about 2 screen px at the shop's usual size, like a hand card's)
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate((tiltDeg * Math.PI) / 180);
+  ctx.scale(scale, scale);
+  if (!modDef) {
+    ctx.strokeStyle = withAlpha(THEME.white, 0.6);
+    ctx.lineWidth = edge;
+    ctx.setLineDash([8, 6]);
+    ctx.strokeRect(left + edge / 2, top + edge / 2, w - edge, h - edge);
+    ctx.restore();
+    return;
+  }
+  ctx.fillStyle = THEME.ink;
+  ctx.fillRect(left + 6.5, top + 6.5, w, h); // (the hard shadow)
+  ctx.fillRect(left, top, w, h); // (the border, around the white)
+  ctx.fillStyle = THEME.white;
+  ctx.fillRect(left + edge, top + edge, w - 2 * edge, h - 2 * edge);
+
+  // the band: the category's color, with an ink edge below it, its shape and its name; the duration in an ink box at
+  // its right end
+  const x0 = left + edge;
+  const y0 = top + edge;
+  const innerW = w - 2 * edge;
+  const bandH = 20;
+  ctx.fillStyle = cat.color;
+  ctx.fillRect(x0, y0, innerW, bandH - edge);
+  ctx.fillStyle = THEME.ink;
+  ctx.fillRect(x0, y0 + bandH - edge, innerW, edge);
+  const bandMid = y0 + (bandH - edge) / 2;
+  ctx.fillStyle = themeTextOn(cat.color);
+  fillCategoryShape(cat.shape, x0 + 10, bandMid, 4);
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.font = "900 8px 'Archivo', sans-serif";
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0.5px";
+  ctx.fillText(cat.name.toUpperCase(), x0 + 18, bandMid + 0.5);
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  ctx.font = "900 12px 'Archivo', sans-serif";
+  const ttl = String(modState.ttl);
+  const ttlW = Math.max(20, ctx.measureText(ttl).width + 8);
+  ctx.fillStyle = THEME.ink;
+  ctx.fillRect(x0 + innerW - ttlW, y0, ttlW, bandH);
+  ctx.fillStyle = THEME.white;
+  ctx.textAlign = "center";
+  ctx.fillText(ttl, x0 + innerW - ttlW / 2, y0 + bandH / 2 + 0.5);
+
+  // the title, wrapped to the card's width below the band (cut short only if it somehow doesn't fit)
+  const padX = 7;
+  const lineH = SHOP_CARD_TITLE_PX * 1.12;
+  const maxW = innerW - 2 * padX;
+  const titleTop = y0 + 26;
+  const maxLines = Math.floor((top + h - edge - 6 - titleTop) / lineH);
+  ctx.font = "bold " + SHOP_CARD_TITLE_PX + "px 'Archivo', sans-serif";
+  let lines = [];
+  let line = "";
+  parseCardTextPlain(modDef.title, modState)
+    .split(" ")
+    .forEach((word) => {
+      let tryLine = line ? line + " " + word : word;
+      if (line && ctx.measureText(tryLine).width > maxW) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = tryLine;
+      }
+    });
+  if (line) lines.push(line);
+  if (lines.length > maxLines) {
+    lines = lines.slice(0, maxLines);
+    let last = lines[maxLines - 1];
+    while (last.length > 1 && ctx.measureText(last + "...").width > maxW) last = last.slice(0, -1);
+    lines[maxLines - 1] = last.trimEnd() + "...";
+  }
+  ctx.fillStyle = THEME.ink;
+  ctx.textAlign = "left";
+  lines.forEach((text, k) => ctx.fillText(text, x0 + padX, titleTop + lineH * (k + 0.5)));
   ctx.restore();
 }
 
+// A price on a yellow tag with an ink edge, like a sticker: centred on (cx, cy), tilted tiltDeg (degrees, clockwise),
+// at size 1 for the shop's usual table. Returns the tag's width.
+function drawShopTag(text, cx, cy, tiltDeg, size) {
+  const px = 16 * size;
+  const edge = 2.6 * size;
+  ctx.save();
+  ctx.font = "900 " + px + "px 'Archivo', sans-serif";
+  const w = ctx.measureText(text).width + 18 * size + 2 * edge;
+  const h = px * 1.3 + 2 * size + 2 * edge;
+  ctx.translate(cx, cy);
+  ctx.rotate((tiltDeg * Math.PI) / 180);
+  ctx.fillStyle = THEME.ink;
+  ctx.fillRect(-w / 2, -h / 2, w, h);
+  ctx.fillStyle = THEME.yellow;
+  ctx.fillRect(-w / 2 + edge, -h / 2 + edge, w - 2 * edge, h - 2 * edge);
+  ctx.fillStyle = THEME.ink;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 0, 1 * size);
+  ctx.restore();
+  return w;
+}
+
+// The shop's table text (see THE SHOP's layout): the cards for sale, every pocket's label and price, and the hazards
+// and banned cards list. Everything is placed and sized in the layout's units (shopUnit), not by zs.
 function drawShopOverlays(zs) {
-  // (each pocket's labels sit above it, lifted clear of its top edge whatever its size: pockets are drawn over the
-  // table text, see TABLE LAYERS)
-  const above = (pocket, offset) => pocket.y - offset * zs - Math.max(0, getPocketRadius(pocket) - 11 * zs);
   ctx.textBaseline = "alphabetic";
   if (!RuleState.isShopActive) return;
 
   const pricing = DerivedState.getShopPricing();
-  const topUpCost = pricing.topUpCost;
-  const randomModCost = pricing.randomModCost;
   const scrapReward = DerivedState.getScrapReward(true);
-  const currentMaxTtl = getCurrentMaxTtl();
+  const size = shopUnit(1);
+  const u = shopUnit;
+  const font = (px, weight = "bold") => weight + " " + px * size + "px 'Archivo', sans-serif";
 
   ctx.save();
-  ctx.font = "bold " + Math.floor(14 * zs) + "px 'Archivo', sans-serif";
-  ctx.fillStyle = THEME.white;
 
-  // Wall pockets (see THE SHOP's layout): each label sits beside its pocket, towards the middle of the table, its lines
-  // centered on the pocket's height. Left-wall labels read from the pocket rightwards, right-wall ones end at it.
-  const font = (px, weight = "bold") => weight + " " + Math.floor(px * zs) + "px 'Archivo', sans-serif";
-  const besideX = (p) => (p.side === "left" ? p.x + getPocketRadius(p) + 10 * zs : p.x - getPocketRadius(p) - 10 * zs);
-  const besideWidth = (p) => Math.abs(WIDTH / 2 - besideX(p)) - 6 * zs; // (each side keeps to its half of the table)
-  const wrap = (text, maxWidth, keepAll = false) => {
+  // The cards, then their price tags over them
+  SHOP_LAYOUT.cards.forEach((card) => {
+    const modState = CardState.shopMods[SHOP_CARD_CATEGORIES.indexOf(card.category)];
+    drawShopCard(modState, card.category, u(card.x), u(card.y), card.tilt, SHOP_LAYOUT.cardScale * size);
+  });
+  SHOP_LAYOUT.cards.forEach((card) => {
+    const modState = CardState.shopMods[SHOP_CARD_CATEGORIES.indexOf(card.category)];
+    drawShopTag(modState ? `$${pricing.randomModCost}` : "Sold out", u(card.tag.x), u(card.tag.y), card.tag.tilt, size);
+  });
+
+  // The exit's label, beside it
+  ctx.fillStyle = THEME.white;
+  ctx.font = font(16);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText("Exit", u(SHOP_LAYOUT.exit.x + 48), u(SHOP_LAYOUT.exit.y));
+
+  // Each service's label, beside its pocket towards the middle, its lines centred on the pocket's height: the name,
+  // a small note under some, and the price on a tag
+  const labels = {
+    shop_top_up: ["Recharge a card", `(to ${getCurrentMaxTtl()})`, `$${pricing.topUpCost}`],
+    shop_scrap: ["Sell a card", null, `+$${scrapReward}`],
+    shop_spare: ["+1 spare shot", null, `$${pricing.spareCost}`],
+    shop_ban: ["+1 ban slot", `(${RuleState.bannedCards.length} of ${getMaxBans()} used)`, `$${pricing.banSlotCost}`]
+  };
+  const NAME_LINE = 19.5;
+  const NOTE_LINE = 16;
+  const TAG_ROW = 33; // (a little gap, then the tag)
+  SHOP_LAYOUT.services.forEach((service) => {
+    const [name, note, price] = labels[service.type];
+    const isLeft = service.x < BaseConfig.BASE_WIDTH / 2;
+    const x = u(service.x + (isLeft ? 44 : -44)); // (the label's near edge, just clear of the pocket)
+    let y = u(service.y) - u(NAME_LINE + (note ? NOTE_LINE : 0) + TAG_ROW) / 2;
+    ctx.textAlign = isLeft ? "left" : "right";
+    ctx.fillStyle = THEME.white;
+    ctx.font = font(16);
+    ctx.fillText(name, x, y + u(NAME_LINE / 2));
+    y += u(NAME_LINE);
+    if (note) {
+      ctx.fillStyle = withAlpha(THEME.white, 0.85);
+      ctx.font = font(13, "normal");
+      ctx.fillText(note, x, y + u(NOTE_LINE / 2));
+      y += u(NOTE_LINE);
+    }
+    // (the tag lines up with the label's near edge)
+    ctx.font = "900 " + 16 * size + "px 'Archivo', sans-serif";
+    const tagW = ctx.measureText(price).width + u(18 + 5.2);
+    drawShopTag(price, x + (isLeft ? tagW / 2 : -tagW / 2), y + u(5 + 14), service.tagTilt, size);
+  });
+
+  // The hazards seen this run (banned ones stay on the list, marked "(banned)") and the banned cards, listed below the
+  // cards: one centred column of hazards, or, with banned cards too, the two lists side by side, each wrapped to its
+  // half of the table. A list too long for the room left is drawn smaller, so it always ends above the bottom cushion.
+  const wrap = (text, maxWidth) => {
     let words = text.split(" ");
     let lines = [];
     let line = words[0] || "";
@@ -14778,80 +15020,8 @@ function drawShopOverlays(zs) {
       }
     }
     if (line) lines.push(line);
-    if (!keepAll && lines.length > 3) lines = [...lines.slice(0, 2), lines[2] + "..."];
     return lines;
   };
-  // rows: [{ text, color, px, weight, chip }] drawn top to bottom; a row with chip starts with that category's chip
-  const drawBeside = (p, rows) => {
-    const x = besideX(p);
-    ctx.textAlign = p.side === "left" ? "left" : "right";
-    const heights = rows.map((r) => (r.px + 3) * zs);
-    let y = p.y - heights.reduce((a, b) => a + b, 0) / 2;
-    rows.forEach((r, k) => {
-      let tx = x;
-      if (r.chip) {
-        // (the card's color chip leads the line, next to the pocket; the text follows it)
-        const size = 14 * zs;
-        const dir = p.side === "left" ? 1 : -1;
-        drawCategoryChip(r.chip, x + (dir * size) / 2, y + (r.px * zs) / 2 + 1 * zs, size);
-        tx = x + dir * (size + 6 * zs);
-      }
-      ctx.font = font(r.px, r.weight);
-      ctx.fillStyle = r.color;
-      ctx.fillText(r.text, tx, y + r.px * zs);
-      y += heights[k];
-    });
-  };
-  const priceRow = (text) => ({ text, color: THEME.yellow, px: 14 }); // (prices)
-  const noteRow = (text) => ({ text, color: withAlpha(THEME.white, 0.75), px: 11, weight: "normal" });
-
-  PhysicsState.activePockets.forEach((p) => {
-    let i = shopCardIndex(p);
-    if (i >= 0) {
-      let modState = CardState.shopMods[i];
-      let modDef = modState && CardLibrary.find((m) => m.id === modState.id);
-      if (!modDef) {
-        drawBeside(p, [{ chip: SHOP_CARD_CATEGORIES[i], text: "Sold out", color: withAlpha(THEME.white, 0.6), px: 13 }]);
-        return;
-      }
-      // (a long name is set a little smaller so it fits in three lines, rather than being cut off)
-      let title = parseCardTextPlain(modDef.title, modState);
-      let px = 11;
-      let lines;
-      for (px of [11, 10, 9]) {
-        ctx.font = font(px);
-        lines = wrap(title, besideWidth(p), true);
-        if (lines.length <= 3) break;
-      }
-      if (lines.length > 3) lines = [...lines.slice(0, 2), lines[2] + "..."];
-      drawBeside(p, [
-        ...lines.map((l) => ({ text: l, color: THEME.white, px: px })),
-        Object.assign(priceRow(`$${randomModCost}`), { chip: modDef.category })
-      ]);
-    } else if (p.type === "shop_top_up") {
-      drawBeside(p, [{ text: "Recharge a card", color: THEME.white, px: 14 }, noteRow(`(to ${currentMaxTtl})`), priceRow(`$${topUpCost}`)]);
-    } else if (p.type === "shop_scrap") {
-      drawBeside(p, [{ text: "Sell a card", color: THEME.white, px: 14 }, priceRow(`+$${scrapReward}`)]);
-    } else if (p.type === "shop_spare") {
-      drawBeside(p, [{ text: "+1 spare shot", color: THEME.white, px: 14 }, priceRow(`$${pricing.spareCost}`)]);
-    } else if (p.type === "shop_ban") {
-      drawBeside(p, [
-        { text: "+1 ban slot", color: THEME.white, px: 14 },
-        noteRow(`(${RuleState.bannedCards.length} of ${getMaxBans()} used)`),
-        priceRow(`$${pricing.banSlotCost}`)
-      ]);
-    } else if (p.type === "shop_exit") {
-      ctx.textAlign = "center";
-      ctx.fillStyle = THEME.white;
-      ctx.font = font(14);
-      ctx.fillText("Exit", p.x, above(p, 35));
-    }
-  });
-
-  // The hazards seen this run (banned ones stay on the list, marked "(banned)") and the banned cards, listed below the
-  // last row of pockets. A long list (extra ban slots make room for more banned cards) is drawn smaller, so it always
-  // ends above the table's bottom edge.
-  let listRows = [{ text: "Hazards so far:", head: true }];
   let shopHazardList = [
     ...RuleState.runHazards,
     ...RuleState.bannedHazards.filter((id) => !RuleState.runHazards.includes(id))
@@ -14860,7 +15030,6 @@ function drawShopOverlays(zs) {
     .map((id) => HazardLibrary.find((m) => m.id === id))
     .filter(Boolean)
     .map((h) => "• " + h.title + (RuleState.bannedHazards.includes(h.id) ? " (banned)" : ""));
-  (hazardLines.length ? hazardLines : ["N/A"]).forEach((text) => listRows.push({ text }));
   let bannedLines = RuleState.bannedCards
     .map((id) => {
       let modDef = CardLibrary.find((m) => m.id === id);
@@ -14870,36 +15039,47 @@ function drawShopOverlays(zs) {
       return "• " + parseCardTextPlain(modDef.title, paid !== undefined ? { banPaid: paid } : null);
     })
     .filter(Boolean);
-  if (bannedLines.length) {
-    listRows.push({ gap: true }, { text: "Banned cards:", head: true });
-    bannedLines.forEach((text) => listRows.push({ text }));
+  let sections = [{ head: "Hazards so far:", items: hazardLines.length ? hazardLines : ["N/A"] }];
+  if (bannedLines.length) sections.push({ head: "Banned cards:", items: bannedLines });
+  const margin = u(30);
+  const gutter = u(18);
+  const colWidth = (WIDTH - 2 * margin - gutter * (sections.length - 1)) / sections.length;
+  const listTop = u(SHOP_LAYOUT.listY);
+  const room = HEIGHT - u(15 + 6) - listTop; // (clear of the bottom cushion)
+  const HEAD_LINE = 21;
+  const ITEM_LINE = 18;
+  // (each column's lines at a given size: its heading, then each item wrapped to the column's width)
+  const layOut = (fit) =>
+    sections.map((sec) => {
+      ctx.font = font(13 * fit, "normal");
+      let lines = [];
+      sec.items.forEach((item) => wrap(item, colWidth).forEach((text) => lines.push(text)));
+      return { head: sec.head, lines: lines, height: u(HEAD_LINE + lines.length * ITEM_LINE) * fit };
+    });
+  let fit = 1;
+  let columns = layOut(fit);
+  while (fit > 0.5 && Math.max(...columns.map((c) => c.height)) > room) {
+    fit -= 0.05;
+    columns = layOut(fit);
   }
-  const rowHeight = (r) => (r.gap ? 10 : r.head ? 20 : 18) * zs;
-  let textY = HEIGHT * SHOP_LIST_Y;
-  let needed = listRows.reduce((sum, r) => sum + rowHeight(r), 0);
-  let room = HEIGHT - 30 * zs - textY; // (clear of the bottom edge)
-  let fit = Math.min(1, room / needed);
-  let maxWidth = WIDTH - 40 * zs;
-  let currentY = textY;
   ctx.textAlign = "center";
-  listRows.forEach((r) => {
-    if (!r.gap) {
-      ctx.fillStyle = r.head ? THEME.white : withAlpha(THEME.white, 0.85);
-      ctx.font = (r.head ? "bold " : "normal ") + Math.floor((r.head ? 14 : 13) * zs * fit) + "px 'Archivo', sans-serif";
-      let textWidth = ctx.measureText(r.text).width;
-      if (textWidth > maxWidth) {
-        ctx.save();
-        ctx.translate(WIDTH / 2, currentY);
-        ctx.scale(maxWidth / textWidth, maxWidth / textWidth);
-        ctx.fillText(r.text, 0, 0);
-        ctx.restore();
-      } else {
-        ctx.fillText(r.text, WIDTH / 2, currentY);
-      }
-    }
-    currentY += rowHeight(r) * fit;
+  ctx.textBaseline = "middle";
+  columns.forEach((c, k) => {
+    const cx = margin + colWidth / 2 + k * (colWidth + gutter);
+    let y = listTop;
+    ctx.fillStyle = THEME.white;
+    ctx.font = font(14 * fit);
+    ctx.fillText(c.head, cx, y + (u(HEAD_LINE - 4) * fit) / 2);
+    y += u(HEAD_LINE) * fit;
+    ctx.fillStyle = withAlpha(THEME.white, 0.85);
+    ctx.font = font(13 * fit, "normal");
+    c.lines.forEach((text) => {
+      ctx.fillText(text, cx, y + (u(ITEM_LINE - 3) * fit) / 2);
+      y += u(ITEM_LINE) * fit;
+    });
   });
   ctx.restore();
+  ctx.textBaseline = "alphabetic";
 }
 
 function drawGameStats(zs, baseY) {
@@ -15333,7 +15513,8 @@ function drawShotHint(zs, baseY) {
 // effect as vertical strips (a slot emptied by a ban shows struck through). Right: cash (with cash banked on this table
 // and any income multiplier), bans, blue balls left (the destroy-all-blues card), the trick-shot badge (only after a
 // trick shot) and fast-forward. Checked every frame, rebuilt only when something shown changes. What stays on the
-// table: notifications, the tip and tutorial, the shot hint, "Next hazard", prompts, trivia, shop labels, and the
+// table: notifications, the tip and tutorial, the shot hint, "Next hazard", prompts, trivia, the shop's cards and
+// labels, and the
 // crystal with its value (see THE CRYSTAL).
 let hudRailsKey = "";
 // Tapping a hazard strip opens it in full, like tapping a card: its name, what it does, and whether it's ignored or
@@ -15471,6 +15652,7 @@ function updateHudRails() {
         ? PhysicsState.balls.filter((b) => b.configId && b.configId.startsWith("blue")).length
         : null,
     trick: !!(UIState.isTransitioning && RuleState.trickShotRewardedThisStage),
+    trickWhy: UIState.isTransitioning && RuleState.trickShotRewardedThisStage ? RuleState.trickShotReasons || [] : [],
     ff: isFastForwardActive(),
     cashBump: now - (UIState.currencyAnimStart || -1e9) < 220,
     spareBump: now - (UIState.spareShotsAnimStart || -1e9) < 220
@@ -15524,7 +15706,9 @@ function updateHudRails() {
     (state.trick
       ? label("Trick") +
         `<div class="hud-trick" title="Trick shot">` +
-        `<svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><path d="M1 6 L5 10 L13 1" stroke="${THEME.white}" stroke-width="2.4" fill="none"></path></svg></div>`
+        `<svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><path d="M1 6 L5 10 L13 1" stroke="${THEME.white}" stroke-width="2.4" fill="none"></path></svg></div>` +
+        // (what made it a trick shot: Combo, No touch, Bank, Long, Multi, see TRICK SHOT NAMES)
+        state.trickWhy.map((name) => `<div class="hud-trick-why">${esc(name)}</div>`).join("")
       : "") +
     `<div class="hud-fill"></div>` +
     (state.ff
@@ -17230,7 +17414,7 @@ function draw() {
   const lightsOut = isLightsOutActive();
   const lightningFlash = UIState.flashAlpha; // drawFelt fades it as it draws
 
-  // ---- TABLE LAYERS. The TABLE TEXT (the tip, tutorial, "Next hazard", the shot hint, shop labels, the crystal,
+  // ---- TABLE LAYERS. The TABLE TEXT (the tip, tutorial, "Next hazard", the shot hint, the shop's cards and labels, the crystal,
   // trivia: drawOverlayText and drawTrivia) is the BOTTOM layer: drawn straight onto the felt, before pockets, holes,
   // effects and balls, so they always cover it. NEVER draw table text later in the frame than this: anything drawn
   // after it lands on top of it, and table text must never cover a ball or anything else on the table. On the dark
