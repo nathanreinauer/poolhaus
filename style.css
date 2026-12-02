@@ -213,6 +213,20 @@ canvas {
   align-items: center;
   justify-content: center;
 }
+/* (what made it a trick shot, one name to a line under the badge: "Combo", "No touch", "Bank", "Long", "Multi". See
+   TRICK SHOT NAMES in script.js. Lettered like the rails' labels (.hud-label), a size smaller, in ink) */
+.hud-trick-why {
+  max-width: 100%;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  line-height: 1.3;
+  text-align: center;
+  text-transform: uppercase;
+}
+.hud-trick + .hud-trick-why {
+  margin-top: 3px;
+}
 .hud-ff {
   background: var(--ink);
   color: var(--white);
