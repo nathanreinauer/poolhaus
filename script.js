@@ -2983,17 +2983,7 @@ const UIState = {
   isTableFrozen: true,
   isTransitioning: false,
   isCallingShot: false,
-  confettiPool: Array.from({ length: 150 }, () => ({
-    active: false,
-    x: 0,
-    y: 0,
-    vx: 0,
-    vy: 0,
-    size: 0,
-    color: THEME.white,
-    life: 0,
-    decay: 0
-  })),
+  winRings: [], // the bands rippling out of a won table's pocket (see WIN RINGS)
   firePool: Array.from({ length: 1000 }, () => ({
     active: false,
     x: 0,
@@ -5584,26 +5574,84 @@ function startTtlShuffleAnimation() {
   }, 50);
 }
 
-function spawnConfetti(x, y) {
-  let zs = PhysicsState.zoomScale || 1.0;
-  const colors = [THEME.yellow, THEME.red, THEME.blue, THEME.ink, THEME.white];
-  let spawned = 0;
-
-  for (let i = 0; i < GameState.confettiPool.length && spawned < 60; i++) {
-    let p = GameState.confettiPool[i];
-    if (!p.active) {
-      p.active = true;
-      p.x = x;
-      p.y = y;
-      p.vx = (Math.random() - 0.5) * 15 * zs;
-      p.vy = (Math.random() - 0.5) * 15 * zs;
-      p.size = (Math.random() * 5 + 3) * zs;
-      p.color = colors[Math.floor(Math.random() * colors.length)];
-      p.life = 1.0;
-      p.decay = Math.random() * 0.02 + 0.01;
-      spawned++;
-    }
+// ---- WIN RINGS ("Flood"): when a table is won, broad bands of colour ripple out across the felt from the pocket the
+// winning ball went into, and are squeezed to nothing as they reach the edge of their spread. They're part of the felt:
+// drawn straight onto it (see drawFelt), under everything else on the table: the table text, pockets, cushions and
+// balls all sit on top of them. Flat colour with ink edges, never see-through. A trick shot floods further, in more
+// colours. A colour that matches the table's felt (yellow on Tier 1) is swapped out so no band vanishes into it. Timed on
+// the real clock, like the explosion shockwaves. (They replaced the confetti, which didn't suit the flat Bauhaus look.)
+const WIN_RINGS = {
+  normal: { colors: [THEME.yellow, THEME.red], reach: 0.6, gap: 150, duration: 950 },
+  trick: { colors: [THEME.yellow, THEME.red, THEME.blue, THEME.white], reach: 0.95, gap: 110, duration: 1250 },
+  edge: 2.5 // (the ink line along each band's edges: as thick as a ball's outline)
+};
+// pos: where they start (a pocket's centre, or a spot on the table when the win had no pocket). startRadius: the size
+// of what they come out of, so the first band leaves its rim; left out, it's the pocket's at pos (or a ball's).
+// reach: how far the bands spread, as a share of the table's height. gap: ms between one band's front and the next.
+function spawnWinRings(pos, isTrick = false, startRadius = null) {
+  if (!pos) return;
+  const spec = isTrick ? WIN_RINGS.trick : WIN_RINGS.normal;
+  let r0 = startRadius;
+  if (r0 === null) {
+    const pocket = PhysicsState.activePockets.find((p) => Math.abs(p.x - pos.x) < 1 && Math.abs(p.y - pos.y) < 1);
+    r0 = pocket ? getPocketRadius(pocket) : getDynamicProperties().ballRadius;
   }
+  const alt = spec.colors.includes(THEME.blue) ? THEME.ink : THEME.blue;
+  UIState.winRings.push({
+    x: pos.x,
+    y: pos.y,
+    r0: r0,
+    maxR: HEIGHT * spec.reach,
+    colors: spec.colors.map((c) => (c === PhysicsState.tableColor ? alt : c)),
+    gap: spec.gap,
+    duration: spec.duration,
+    start: performance.now()
+  });
+}
+// The rings that come with a won table: from the winning pocket, or (all blue balls destroyed, so no pocket) from under
+// the cue ball
+function spawnWinRingsForShot(winningPocket, altWinAchieved, isTrick) {
+  if (winningPocket) {
+    spawnWinRings(winningPocket, isTrick);
+  } else if (altWinAchieved) {
+    let cueBall = PhysicsState.balls.find((b) => RuleState.playerRoles.includes(b.label));
+    if (cueBall) spawnWinRings(cueBall.position, isTrick, cueBall.customRadius);
+  }
+}
+// Each band's outer edge is a front sweeping out from the pocket, and its inner edge is the next band's front (after the
+// last band: the felt coming back). The fronts start a gap apart and all slow to a stop at the same reach, so each band
+// widens, then narrows to nothing there.
+function drawWinRings() {
+  if (!UIState.winRings || UIState.winRings.length === 0) return;
+  const now = performance.now();
+  UIState.winRings = UIState.winRings.filter((w) => now - w.start < w.colors.length * w.gap + w.duration);
+  ctx.save();
+  ctx.lineWidth = WIN_RINGS.edge;
+  ctx.strokeStyle = THEME.ink;
+  UIState.winRings.forEach((w) => {
+    const t = now - w.start;
+    const front = (k) => {
+      const p = Math.max(0, Math.min(1, (t - k * w.gap) / w.duration));
+      return w.r0 + (w.maxR - w.r0) * (1 - Math.pow(1 - p, 3));
+    };
+    for (let k = w.colors.length - 1; k >= 0; k--) {
+      const outer = front(k);
+      const inner = front(k + 1);
+      if (outer - inner <= 0.2) continue;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, outer, 0, Math.PI * 2);
+      ctx.arc(w.x, w.y, inner, 0, Math.PI * 2, true);
+      ctx.fillStyle = w.colors[k];
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, outer, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, inner, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  });
+  ctx.restore();
 }
 
 function createPRNG(seed) {
@@ -5642,11 +5690,6 @@ function withStableRandom(purpose, fn) {
   }
 }
 
-function triggerConfettiBurst(x, y) {
-  spawnConfetti(x, y);
-  setTimeout(() => spawnConfetti(x, y), 150);
-  setTimeout(() => spawnConfetti(x, y), 300);
-}
 
 function spawnCurrencyFlyer(x, y, amount = 1) {
   UIState.currencyFlyers.push({
@@ -6863,6 +6906,7 @@ function generateStage() {
   UIState.isPostWinPlayout = false;
   UIState.isFastForwarding = false;
   UIState.lightningScorches = [];
+  UIState.winRings = []; // (a new table starts without the last one's win rings)
   // This table was won but the game closed before moving on: keep the win and move straight on (checked before any
   // restore, since a won table's save no longer has its target ball and would otherwise be rebuilt and replayed)
   if (resumePendingWin()) return;
@@ -10137,9 +10181,7 @@ function collectPocketingEvents(props) {
           PlayLog.event("shop", p.type.slice(5) + "@$" + RuleState.blueCurrency);
         }
         if (p && p.type === "shop_scrap") {
-          AudioSys.buttonPress();
-          spawnConfetti(p.x, p.y);
-          engine.timing.timeScale = 0;
+          AudioSys.buttonPress();          engine.timing.timeScale = 0;
           UIState.isTableFrozen = true;
           openActionMenu("shop_scrap", () => {
             engine.timing.timeScale = 1;
@@ -10147,9 +10189,7 @@ function collectPocketingEvents(props) {
             renderUI();
           });
         } else if (p && p.type === "shop_top_up") {
-          AudioSys.buttonPress();
-          spawnConfetti(p.x, p.y);
-          engine.timing.timeScale = 0;
+          AudioSys.buttonPress();          engine.timing.timeScale = 0;
           UIState.isTableFrozen = true;
           openActionMenu("shop_top_up", () => {
             engine.timing.timeScale = 1;
@@ -10169,9 +10209,7 @@ function collectPocketingEvents(props) {
             saveGlobalStats();
             CardState.shopMods[i] = null;
             PlayLog.event("pick", "shop:" + modToBuy.id);
-            AudioSys.buttonPress();
-            spawnConfetti(p.x, p.y);
-            applyCardEffects();
+            AudioSys.buttonPress();            applyCardEffects();
             buildTableGeometry();
           } else {
             AudioSys.playSFX("wall_bump");
@@ -10181,16 +10219,12 @@ function collectPocketingEvents(props) {
           RuleState.shotsRemaining += 1;
           UIState.spareShotsAnimStart = performance.now();
           addNotification("+1 spare shot");
-          AudioSys.buttonPress();
-          spawnConfetti(p.x, p.y);
-          renderUI();
+          AudioSys.buttonPress();          renderUI();
         } else if (p && p.type === "shop_ban" && RuleState.blueCurrency >= pricing.banSlotCost) {
           RuleState.blueCurrency -= pricing.banSlotCost;
           RuleState.extraBanSlots = (RuleState.extraBanSlots || 0) + 1; // (saved with the run, see saveProgress)
           addNotification(`Ban limit raised to ${getMaxBans()}`);
-          AudioSys.buttonPress();
-          spawnConfetti(p.x, p.y);
-          renderUI();
+          AudioSys.buttonPress();          renderUI();
         } else {
           AudioSys.playSFX("wall_bump");
         }
@@ -10365,7 +10399,6 @@ function processExplosion(originBody, props) {
     startTime: performance.now()
   });
 
-  spawnConfetti(originBody.position.x, originBody.position.y);
   AudioSys.playSFX("explosion");
   triggerScreenShake(300);
 
@@ -11430,30 +11463,14 @@ function resolveWinningShot(winningPocket, altWinAchieved, redTrickShot, blueTri
     if (!rewardPos) rewardPos = { x: WIDTH / 2, y: HEIGHT / 2 };
 
     applyTrickShotRewards(rewardPos);
-
-    if (winningPocket) {
-      triggerConfettiBurst(winningPocket.x, winningPocket.y);
-    } else if (altWinAchieved) {
-      let cueBall = PhysicsState.balls.find((b) =>
-        RuleState.playerRoles.includes(b.label)
-      );
-      if (cueBall) {
-        triggerConfettiBurst(cueBall.position.x, cueBall.position.y);
-      }
-    }
+    spawnWinRingsForShot(winningPocket, altWinAchieved, true); // (the trick shot's bigger flood: see WIN RINGS)
 
     setTimeout(() => advanceWhenTableSettles(), 2500);
   } else {
     AudioSys.win();
 
-    if (winningPocket) {
-      spawnConfetti(winningPocket.x, winningPocket.y);
-    } else if (altWinAchieved) {
-      let cueBall = PhysicsState.balls.find((b) =>
-        RuleState.playerRoles.includes(b.label)
-      );
-      if (cueBall) spawnConfetti(cueBall.position.x, cueBall.position.y);
-    }
+    // (not when leaving the shop: its exit isn't a won table)
+    if (!RuleState.isShopActive) spawnWinRingsForShot(winningPocket, altWinAchieved, false);
 
     PhysicsState.multiBallPocket = winningPocket;
     setTimeout(() => {
@@ -11569,9 +11586,7 @@ function debugForceWin() {
   let cueBall = PhysicsState.balls.find((b) =>
     RuleState.playerRoles.includes(b.label)
   );
-  if (cueBall) {
-    triggerConfettiBurst(cueBall.position.x, cueBall.position.y);
-  }
+  if (cueBall) spawnWinRings(cueBall.position, false, cueBall.customRadius); // (a forced win has no pocket)
 
   setTimeout(() => requestStageAdvancement(true), 2500);
 }
@@ -12564,7 +12579,7 @@ function awardMultiBallIfEarned() {
   });
   let winningPocket = PhysicsState.multiBallPocket;
   applyTrickShotRewards(winningPocket || { x: WIDTH / 2, y: HEIGHT / 2 });
-  if (winningPocket) spawnConfetti(winningPocket.x, winningPocket.y);
+  if (winningPocket) spawnWinRings(winningPocket, true); // (a second, trick-shot flood, chasing the win's own)
 }
 // ---- Earthquake walls: the walls glow while the card is in play (it triggers on every bounce, see WALL CARDS)
 function isEarthquakeReady() {
@@ -14488,6 +14503,7 @@ function drawClothesline() {
 function drawFelt() {
   ctx.fillStyle = PhysicsState.tableColor;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  drawWinRings(); // (right on the felt, under everything else on the table: see WIN RINGS)
 
   if (UIState.flashAlpha > 0) {
     ctx.fillStyle = withAlpha(THEME.white, UIState.flashAlpha);
@@ -16926,32 +16942,6 @@ function drawRedHints() {
   ctx.restore();
 }
 
-function drawConfetti() {
-  for (let i = 0; i < UIState.confettiPool.length; i++) {
-    let p = UIState.confettiPool[i];
-    if (!p.active) continue;
-
-    // Remove gravity (p.vy += 0.15)
-    // Keep a slight dampening (0.95) to make the explosion feel organic
-    let fs = frameScale();
-    p.x += p.vx * fs;
-    p.y += p.vy * fs;
-    p.vx *= Math.pow(0.95, fs);
-    p.vy *= Math.pow(0.95, fs);
-
-    p.life -= p.decay * fs;
-
-    if (p.life <= 0) {
-      p.active = false;
-    } else {
-      ctx.globalAlpha = Math.max(0, p.life);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(p.x, p.y, p.size, p.size);
-    }
-  }
-  ctx.globalAlpha = 1.0;
-}
-
 // Notifications sit just below the band at the top of the table (cash, the trick-shot badge and its icons, the
 // fast-forward badge), so they never cover it, and at most NOTIFICATIONS_SHOWN are on screen at once (the rest wait
 // their turn), so the stack never reaches the table's title and hazard lines.
@@ -17248,6 +17238,8 @@ function draw() {
   // of the table (balls over text) go back on top of that (see captureLitScene / drawLitScene). Page-level overlays
   // (notifications, the "Tap..." prompts, the end screens) are not table text: they go on top, at the end.
   // tLayers.js checks this, by the pixels, on a normal and a dark table.
+  // The only things under the table text are part of the felt itself (drawFelt): the win rings (see WIN RINGS), which
+  // ripple across the felt under everything on the table, and the lightning footprints.
   drawFelt();
   drawOverlayText();
   drawTrivia();
@@ -17270,10 +17262,7 @@ function draw() {
   UIState.isDrawingDarkTable = false;
   drawBrakeFlashes();
   drawClothesline();
-  if (!lightsOut) {
-    drawShockwaves();
-    drawConfetti();
-  }
+  if (!lightsOut) drawShockwaves();
   drawRain();
 
   if (lightsOut) {
@@ -17286,7 +17275,6 @@ function draw() {
     drawLightning();
     drawFire();
     drawShockwaves();
-    drawConfetti();
     drawDragVector();
     drawRedHints();
   }
