@@ -189,7 +189,24 @@ canvas {
   line-height: 1.15;
   text-transform: uppercase;
 }
-/* (a hazard ignored on this table, banned, or soaked up by The Sponge: grey, its status, then its name struck through) */
+/* (the icon at the start of a hazard's strip, below its name since the name reads upwards: shuffled in, ignored,
+   banned or soaked up. See hazardStateIcon in script.js) */
+.hud-hazard {
+  flex-direction: column;
+  gap: 4px;
+}
+.hud-hazard-icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: var(--white);
+}
+.hud-hazard.is-ignored .hud-hazard-icon,
+.hud-hazard.is-banned .hud-hazard-icon,
+.hud-hazard.is-soaked .hud-hazard-icon {
+  color: var(--ink);
+}
+/* (a hazard ignored on this table, banned, or soaked up by The Sponge: grey, its icon, then its name struck through) */
 .hud-hazard.is-ignored,
 .hud-hazard.is-banned,
 .hud-hazard.is-soaked {
