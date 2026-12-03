@@ -81,7 +81,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 16;
+const GAME_VERSION = 17;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -98,7 +98,8 @@ const GAME_CHANGELOG = [
   "v13: Ball-on-ball hits follow the true line between the two balls' centers, as the aim lines predict (the physics engine's many-sided balls, and hits noticed only once the balls overlapped, bent them by up to ~7 degrees). The tier pick's spare shots reward is +1 (was +5). Wall bullets fire away from the wall (they could start inside it and fly off the table). The rail diamonds are gone.",
   "v14: Tier 3 has two picks: a bonus slot ability, and a reward drawn like any other tier's (so +1 hand slot is offered by Tier 3 at the latest). Spare shots: 12 to start (was 9), then +2 at the start of each later tier (was +6, +3, +2, +1). The bonus slot's label always says BONUS; its ability's name is on the slot's sleeve, which explains the ability when tapped.",
   "v15: The tier reward bag holds 7 rewards: 2 hand slots, 2 duration cap raises, and 1 each of spare shots, a card and cash. Each pick's two offers come out of it (never two of the same), both leave it taken or not, and it's refilled when it can't fill a pair. Passing on one hand slot no longer all but rules out reaching 5 slots.",
-  "v16: Tier 1 can offer spare shots too: every tier's reward pick draws from the same five rewards."
+  "v16: Tier 1 can offer spare shots too: every tier's reward pick draws from the same five rewards.",
+  "v17: The Breaker: its card counts down 1 a table like a hand card (trick shots don't add to it) and leaves safely when it runs out; covering a lost spare shot destroys it (gone from the run). The sticky cue ball never sticks to a mine or anything fixed in place (touching a mine made the cue ball vanish), and every explosion knocks loose what's stuck in its blast. A blue ball resurrected as the cue ball carries on the shot, so a target knocked in by what the shot still sets moving (the destroyed blue's bullets) can be a trick shot. Choose where the cue ball starts: one of the 3 spots is always where it would have started (the centre under 'White ball starts in the center'). Blue balls invisible in the dark: the dark is fully dark. Bullets out of bounces stop at the cushion (they flew through it and off the table). New shop layout: the cards for sale lie on the table, each with its pocket at its corner."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -766,6 +767,30 @@ const THEME = {
 };
 // (white text on the dark colors, ink text on the light ones)
 // The lock icon (locked hand and bonus slots, a Vault card's duration corner), in any color
+// The small icon at the start of a hazard's strip in the rails (see updateHudRails), saying what's become of it, in
+// place of a word: shuffled (swapped in by the hazard shuffle: two crossing arrows), ignored (its slot left empty by
+// the shuffle: a circle struck through), banned (an X), soaked (switched off by The Sponge: a drop). Plain strokes
+// and shapes, in the strip's text color (currentColor).
+const HAZARD_STATE_ICONS = {
+  shuffled: {
+    label: "Shuffled in",
+    svg:
+      '<path d="M0.5 3H2.6L7.2 9H8.6M0.5 9H2.6L7.2 3H8.6" stroke-width="1.5" stroke-linecap="butt"></path>' +
+      '<path d="M8.4 0.9 11.8 3 8.4 5.1ZM8.4 6.9 11.8 9 8.4 11.1Z" fill="currentColor" stroke="none"></path>'
+  },
+  ignored: { label: "Ignored", svg: '<circle cx="6" cy="6" r="4.4"></circle><path d="M2.9 9.1 9.1 2.9"></path>' },
+  banned: { label: "Banned", svg: '<path d="M2 2 10 10M10 2 2 10"></path>' },
+  soaked: { label: "Soaked up", svg: '<path d="M6 1 9.2 6.2A3.6 3.6 0 1 1 2.8 6.2Z" fill="currentColor" stroke="none"></path>' }
+};
+function hazardStateIcon(state) {
+  const icon = HAZARD_STATE_ICONS[state];
+  if (!icon) return "";
+  return (
+    `<svg class="hud-hazard-icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" ` +
+    `stroke-linecap="square" role="img" aria-label="${icon.label}"><title>${icon.label}</title>${icon.svg}</svg>`
+  );
+}
+
 function lockIcon(color, attrs = "") {
   return (
     `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.4" ${attrs}>` +
@@ -1811,7 +1836,7 @@ const STASH_ABILITY_DEFS = {
   },
   insurance: {
     name: "The Breaker",
-    rule: "The card in here does nothing. If you'd lose a spare shot, it burns up instead and you keep the spare."
+    rule: "The card in here does nothing, but counts down. If you'd lose a spare shot, it's destroyed instead and you keep the spare."
   },
   pawn_shop: {
     name: "The Scale",
@@ -1884,14 +1909,16 @@ function spinSlotMachine() {
   delete card.targetCategory;
   PlayLog.event("slot_machine", next.id);
 }
-// Insurance: when a spare shot would be lost, the slot card burns up instead (true if it did). It's as if no spare
-// was lost: nothing that comes with losing one happens, and nothing the card does when removed triggers.
+// Insurance (The Breaker): when a spare shot would be lost, the slot card is destroyed instead (true if it was), ripping
+// in its slot (see DESTROYED CARDS). It's as if no spare was lost: nothing that comes with losing one happens, and
+// nothing the card does when removed triggers. Otherwise the card counts down like a hand card (see countDownBreaker).
 function useInsuranceInsteadOfSpare() {
   if (getStashAbility() !== "insurance" || !CardState.heldCard) return false;
   let card = CardState.heldCard;
   let def = CardLibrary.find((d) => d.id === card.id);
+  destroyCard(card, document.querySelector("#hold-slot .mod-card"));
   CardState.heldCard = null;
-  addNotification(`${STASH_ABILITY_DEFS.insurance.name}: "${def ? parseCardTextPlain(def.title, card) : card.id}" burned up instead of a spare shot`, "bad");
+  addNotification(`${STASH_ABILITY_DEFS.insurance.name}: "${def ? parseCardTextPlain(def.title, card) : card.id}" destroyed instead of a spare shot`, "bad");
   PlayLog.event("insurance", card.id);
   renderUI();
   return true;
@@ -2041,6 +2068,19 @@ function soakSponge() {
 function countDownHourglass() {
   if (getStashAbility() !== "hourglass" || !CardState.heldCard || RuleState.isShopActive) return;
   CardState.heldCard.ttl = Math.max(0, (CardState.heldCard.ttl || 0) - 1);
+}
+// The Breaker: the card in here loses 1 duration as each table ends, like a hand card (trick shots don't add to it:
+// they never touch the slot card). When it runs out it leaves the slot safely, like any card that runs out (its
+// removal effects happen; it isn't destroyed). Only covering a lost spare shot destroys it (useInsuranceInsteadOfSpare).
+function countDownBreaker() {
+  if (getStashAbility() !== "insurance" || !CardState.heldCard || RuleState.isShopActive) return;
+  let card = CardState.heldCard;
+  card.ttl = Math.max(0, (card.ttl || 0) - 1);
+  if (card.ttl > 0) return;
+  let def = CardLibrary.find((d) => d.id === card.id);
+  CardState.heldCard = null;
+  handleCardRemoval(card, false, true); // (it ran out, like any card: not destroyed)
+  addNotification(`${STASH_ABILITY_DEFS.insurance.name}: "${def ? parseCardTextPlain(def.title, card) : card.id}" ran out`);
 }
 function getHourglassPrizes() {
   let pool = [
@@ -4058,7 +4098,7 @@ const CardLibrary = [
     id: "ball_in_hand",
     category: "utility",
     title: "Choose where the cue ball starts",
-    description: `Before your first shot, tap one of the ${BaseConfig.BALL_IN_HAND_SPOTS} marked spots to start the cue ball there. Once it's placed, it stays.`,
+    description: `Before your first shot, tap one of the ${BaseConfig.BALL_IN_HAND_SPOTS} marked spots to start the cue ball there. One is where it would have started anyway. Once it's placed, it stays.`,
     execute: () => (RuleState.isBallInHand = true)
   },
   {
@@ -4715,7 +4755,8 @@ function tickActiveCards(isStageAdvance) {
   const freezeActive = DerivedState.isFreezeActive();
 
   // A recharging stash card gains duration each table like a recharging hand card. (A stash card never counts down
-  // otherwise: it does nothing while it waits. See getScrappableCards.)
+  // here: it does nothing while it waits. The abilities whose card counts down, The Sponge, The Hourglass and The
+  // Breaker, do it themselves as the table ends: see STASH ABILITIES. See getScrappableCards.)
   // A Charger slot charges its card the same way, every table (see STASH ABILITIES). (Never past the cap, and never
   // down: a card already above the cap, say under the "2 lower" hazard, keeps its duration.)
   if (
@@ -9569,6 +9610,10 @@ function appendImpactLog(bodyA, bodyB, isAWall, isBWall, props) {
   });
 }
 
+// ---- STICKY CUE BALL: whatever the cue ball touches sticks to it (made nearly weightless, colliding with nothing, and
+// carried along: see updateStickyBalls), except walls, which just stop it. Never a mine or anything else fixed in place:
+// those can't be carried (making a fixed body weightless broke the physics, and the cue ball vanished). A mine touched
+// still goes off, and every explosion knocks loose whatever is stuck in its blast (see unstickBall).
 function processStickyCollision(bodyA, bodyB, isAWall, isBWall) {
   const isAAlive =
     PhysicsState.balls.includes(bodyA) || PhysicsState.walls.includes(bodyA);
@@ -9593,6 +9638,8 @@ function processStickyCollision(bodyA, bodyB, isAWall, isBWall) {
   ) {
     let playerBody = isAPlayer ? bodyA : bodyB;
     let otherBody = isAPlayer ? bodyB : bodyA;
+    if (otherBody.isStatic || otherBody.label === "mine") return; // (see STICKY CUE BALL)
+    if (otherBody.noStickUntil && simNow() < otherBody.noStickUntil) return; // (just knocked loose: see unstickBall)
 
     playerBody.stuckTo = playerBody.stuckTo || new Set();
 
@@ -9623,9 +9670,45 @@ function processStickyCollision(bodyA, bodyB, isAWall, isBWall) {
       bodyA.collisionFilter.group = -1;
       bodyB.collisionFilter.group = -1;
 
+      otherBody.maskBeforeSticking = otherBody.collisionFilter.mask; // (given back when it's knocked loose)
       otherBody.collisionFilter.mask = 0;
     }
   }
+}
+
+// An explosion knocks loose everything stuck to (or stuck on) this ball: each ball let go gets its own weight and
+// collisions back, is nudged away from the ball it was stuck to, and can't stick again for STICKY_RELEASE_MS (or the
+// still sticky cue ball, touching it, would pick it straight back up). The cue ball collides normally again once
+// nothing is stuck to it.
+const STICKY_RELEASE_MS = 600;
+const STICKY_RELEASE_NUDGE = 2.5;
+function unstickBall(b) {
+  if (!b.stuckTo || b.stuckTo.size === 0) return;
+  [...b.stuckTo].forEach((other) => {
+    b.stuckTo.delete(other);
+    if (other.stuckTo) other.stuckTo.delete(b);
+    // (of the two, the one that was carried has a sticky offset; the other is the cue ball)
+    if (other.stickyOffset) releaseStuckBall(other, b);
+    else if (b.stickyOffset) releaseStuckBall(b, other);
+    [b, other].forEach((ball) => {
+      if (!ball.stuckTo || ball.stuckTo.size === 0) ball.collisionFilter.group = 0;
+    });
+  });
+}
+function releaseStuckBall(ball, holder) {
+  if (ball.originalMass) Body.setMass(ball, ball.originalMass);
+  delete ball.originalMass;
+  delete ball.stickyOffset;
+  if (ball.maskBeforeSticking !== undefined) ball.collisionFilter.mask = ball.maskBeforeSticking;
+  delete ball.maskBeforeSticking;
+  let dx = ball.position.x - holder.position.x;
+  let dy = ball.position.y - holder.position.y;
+  let dist = Math.hypot(dx, dy) || 1;
+  Body.setVelocity(ball, {
+    x: ball.velocity.x + (dx / dist) * STICKY_RELEASE_NUDGE,
+    y: ball.velocity.y + (dy / dist) * STICKY_RELEASE_NUDGE
+  });
+  ball.noStickUntil = simNow() + STICKY_RELEASE_MS;
 }
 
 function processStageAdvancement(isDevWin = false) {
@@ -9756,6 +9839,7 @@ function processStageAdvancement(isDevWin = false) {
     // (after the table's hazards are recorded: a Sponge running out now didn't let them through on this table)
     soakSponge();
     countDownHourglass();
+    countDownBreaker();
     RuleState.currentStage++;
   } else {
     RuleState.isShopActive = false;
@@ -10447,6 +10531,7 @@ function processExplosion(originBody, props) {
 
   AudioSys.playSFX("explosion");
   triggerScreenShake(300);
+  unstickBall(originBody); // (see STICKY CUE BALL: the blast knocks loose what's stuck, here and in its reach)
 
   for (let i = PhysicsState.balls.length - 1; i >= 0; i--) {
     let b = PhysicsState.balls[i];
@@ -10458,6 +10543,7 @@ function processExplosion(originBody, props) {
     let dist = Math.hypot(dx, dy);
 
     if (dist < pushRadius) {
+      unstickBall(b);
       let isTarget = RuleState.targetRoles.includes(b.label);
       let isBaseBlue = b.configId && b.configId.startsWith("blue");
 
@@ -10664,6 +10750,11 @@ function applyWhiteResurrection(events) {
         oldBlue.label = e.body.label;
         oldBlue.color = THEME.white;
         oldBlue.configId = e.body.configId;
+        // It carries on the shot the cue ball was on (its stroke): whatever that shot still sets moving, like the bullets
+        // the destroyed blue ball can burst into, is still part of it, and a target it knocks in can be a trick shot
+        // (see TRICK SHOT EVALUATION RULES: the target's stroke must match the cue ball's). Kept a blue ball's own, it
+        // broke that chain.
+        if (e.body.strokeId) oldBlue.strokeId = e.body.strokeId;
 
         // Set up like any cue ball (see createEntity): bullets hit it (unless the white is a turret), Fire White lights
         // it, and nothing that was coming for the blue ball (a missile, a bounty mark) follows it to the cue ball
@@ -13499,8 +13590,10 @@ function drawLightsOut(flashStrength = 0) {
   const lc = lightsOutCtx;
   lc.globalCompositeOperation = "source-over";
   lc.clearRect(0, 0, lightsOutCanvas.width, lightsOutCanvas.height);
-  // A lightning strike's flash lifts the darkness while it fades
-  const darkness = 0.94 * (1 - Math.min(1, Math.max(0, flashStrength || 0)));
+  // Fully dark outside the lit spots: nothing under it shows through at all (at 94% a dim table showed, and with it
+  // anything blue still drawn under the darkness: blue walls, blue balls fading out). A lightning strike's flash lifts
+  // the darkness while it fades.
+  const darkness = 1 - Math.min(1, Math.max(0, flashStrength || 0));
   lc.fillStyle = withAlpha(THEME.ink, darkness);
   lc.fillRect(0, 0, lightsOutCanvas.width, lightsOutCanvas.height);
 
@@ -13559,19 +13652,29 @@ function isCuePlacementPending() {
   return isBallInHandAvailable() && !RuleState.cueBallPlacedThisStage;
 }
 
+// The marked spots: one is always where the cue ball was dealt, the spot it would have started on without the card
+// (the centre, under "White ball starts in the center"; it waits there, unseen, until a spot is picked). The others
+// are random, clear of every other ball, of each other and of holes.
 function getBallInHandSpots() {
   if (UIState.ballInHandSpots) return UIState.ballInHandSpots;
   const MAX_ATTEMPTS = 500;
-  let occupied = PhysicsState.balls.map((b) => ({
-    x: b.position.x,
-    y: b.position.y,
-    label: b.label
-  }));
+  let cue = getBallInHandCue();
+  let cueLabel = (cue || { label: "white" }).label;
+  let occupied = PhysicsState.balls
+    .filter((b) => b !== cue)
+    .map((b) => ({
+      x: b.position.x,
+      y: b.position.y,
+      label: b.label
+    }));
   let spots = [];
-  for (let i = 0; i < BaseConfig.BALL_IN_HAND_SPOTS; i++) {
+  if (cue) {
+    spots.push({ x: cue.position.x, y: cue.position.y });
+    occupied.push({ x: cue.position.x, y: cue.position.y, label: cueLabel });
+  }
+  for (let i = spots.length; i < BaseConfig.BALL_IN_HAND_SPOTS; i++) {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       let c = getRandomPosition();
-      let cueLabel = (getBallInHandCue() || { label: "white" }).label;
       // (never a spot on a hole: see BLUE HOLES)
       if (!isConfigOverlapping(c.x, c.y, occupied, cueLabel) && !isSpotInHole(c.x, c.y, getDynamicProperties().ballRadius * 1.5)) {
         spots.push({ x: c.x, y: c.y });
@@ -15656,9 +15759,9 @@ function updateHudRails() {
   if (!shop) {
     let rolled = getRolledHazards();
     let now = RuleState.isHazardShuffled ? getHazardShuffle() : rolled;
-    let soaked = isSpongeSoaking(); // (The Sponge: shown greyed, "Ignored", like a shuffled-away hazard)
+    let soaked = isSpongeSoaking(); // (The Sponge: shown greyed and struck through, like a shuffled-away hazard)
     rolled.forEach((id, i) => {
-      // (a hazard the shuffle swapped in says so: "Shuffled:" before its name, see below)
+      // (a hazard the shuffle swapped in says so, with the shuffle icon before its name: see hazardStateIcon)
       if (now[i]) hazards.push({ id: now[i], state: soaked ? "soaked" : "active", from: now[i] !== id ? id : null });
       else if (id) hazards.push({ id, state: "ignored" });
     });
@@ -15720,8 +15823,8 @@ function updateHudRails() {
               (h.from ? `data-from="${h.from}" ` : "") +
               `aria-label="Hazard: ${h.from ? "shuffled: " : ""}${esc(hazardTitle(h.id))} (${h.state === "active" ? "tap to read" : h.state})">` +
               (h.state === "active"
-                ? `<span>${h.from ? "<b>Shuffled:</b> " : ""}${esc(hazardTitle(h.id))}</span>`
-                : `<span><b>${{ ignored: "Ignored", banned: "Banned", soaked: "Ignored" }[h.state]}</b> <s>${esc(hazardTitle(h.id))}</s></span>`) +
+                ? `<span>${esc(hazardTitle(h.id))}</span>` + (h.from ? hazardStateIcon("shuffled") : "")
+                : `<span><s>${esc(hazardTitle(h.id))}</s></span>` + hazardStateIcon(h.state)) +
               `</button>`
           )
           .join("") +
