@@ -81,7 +81,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 17;
+const GAME_VERSION = 18;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -99,7 +99,8 @@ const GAME_CHANGELOG = [
   "v14: Tier 3 has two picks: a bonus slot ability, and a reward drawn like any other tier's (so +1 hand slot is offered by Tier 3 at the latest). Spare shots: 12 to start (was 9), then +2 at the start of each later tier (was +6, +3, +2, +1). The bonus slot's label always says BONUS; its ability's name is on the slot's sleeve, which explains the ability when tapped.",
   "v15: The tier reward bag holds 7 rewards: 2 hand slots, 2 duration cap raises, and 1 each of spare shots, a card and cash. Each pick's two offers come out of it (never two of the same), both leave it taken or not, and it's refilled when it can't fill a pair. Passing on one hand slot no longer all but rules out reaching 5 slots.",
   "v16: Tier 1 can offer spare shots too: every tier's reward pick draws from the same five rewards.",
-  "v17: The Breaker: its card counts down 1 a table like a hand card (trick shots don't add to it) and leaves safely when it runs out; covering a lost spare shot destroys it (gone from the run). The sticky cue ball never sticks to a mine or anything fixed in place (touching a mine made the cue ball vanish), and every explosion knocks loose what's stuck in its blast. A blue ball resurrected as the cue ball carries on the shot, so a target knocked in by what the shot still sets moving (the destroyed blue's bullets) can be a trick shot. Choose where the cue ball starts: one of the 3 spots is always where it would have started (the centre under 'White ball starts in the center'). Blue balls invisible in the dark: the dark is fully dark. Bullets out of bounces stop at the cushion (they flew through it and off the table). New shop layout: the cards for sale lie on the table, each with its pocket at its corner."
+  "v17: The Breaker: its card counts down 1 a table like a hand card (trick shots don't add to it) and leaves safely when it runs out; covering a lost spare shot destroys it (gone from the run). The sticky cue ball never sticks to a mine or anything fixed in place (touching a mine made the cue ball vanish), and every explosion knocks loose what's stuck in its blast. A blue ball resurrected as the cue ball carries on the shot, so a target knocked in by what the shot still sets moving (the destroyed blue's bullets) can be a trick shot. Choose where the cue ball starts: one of the 3 spots is always where it would have started (the centre under 'White ball starts in the center'). Blue balls invisible in the dark: the dark is fully dark. Bullets out of bounces stop at the cushion (they flew through it and off the table). New shop layout: the cards for sale lie on the table, each with its pocket at its corner.",
+  "v18: The Cupboard is now The Extra Seat: its card works, counts down and leaves when it runs out, exactly like a hand card, except that trick shots don't add to it (it used to hold its card idle, not counting down). The Watering Can gives every card in your hand +1 each table (it gave 1 to a random one), its card still losing 1. The Boiler charges its card 3 a table (it was 1). Hand cards can be tapped to read in the shop."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -1817,18 +1818,26 @@ function isEffectivelyPaused(mod) {
 // Cards move in and out of the slot ONLY on the table setup screen, straight away: [Stash] on a hand card while the
 // slot is free, [Add to hand] on the slot card while the hand has room. (No button on the table; the New Card can't go
 // straight into the slot: Take it, then stash it at the next table's setup.) For every ability, the slot card never
-// takes a hand slot, trick shots never touch it, the card-shuffle hazard never picks it, and no pool offers a copy.
-// Only a Vault card works while it's in the slot; every other slot card does nothing (and is drawn greyed out).
-// (Players see the abilities by the names below: The Cupboard, The Vault, The Boiler, The Recycle Bin, The Breaker and
-// The Scale. The code, its ids and these notes still use the original names, stash, vault, charger, slot machine,
-// insurance and pawn shop, the way "scrap" is still the code's word for selling. The abilities added after the renaming
+// takes a hand slot, the card-shuffle hazard never picks it, and no pool offers a copy.
+// Only a Vault card and an Extra Seat card work while they're in the slot (see getSlotCardInPlay); every other slot
+// card does nothing (and is drawn greyed out). The Extra Seat's card is a hand card in all but its seat: it counts down
+// and leaves when it runs out exactly like one (see tickActiveCards). Only trick shots treat it as a slot card: like
+// every slot card, it never gains from them.
+// (Players see the abilities by the names below: The Extra Seat, The Vault, The Boiler, The Recycle Bin, The Breaker
+// and The Scale. The code, its ids and these notes still use the original names, stash, vault, charger, slot machine,
+// insurance and pawn shop, the way "scrap" is still the code's word for selling. The Extra Seat was The Cupboard,
+// which held its card, doing nothing and not counting down. The abilities added after the renaming
 // have ids that match their names: shredder, magnet, sponge, hourglass, and faucet for The Watering Can.)
+const BOILER_CHARGE = 3; // (duration The Boiler's card gains each table, see tickActiveCards)
 const STASH_ABILITY_DEFS = {
-  stash: { name: "The Cupboard", rule: "Holds one card for later. It does nothing in here and doesn't count down." },
+  stash: {
+    name: "The Extra Seat",
+    rule: "An extra seat in your hand: the card in here works and counts down like a hand card (trick shots don't add to it), and leaves when it runs out."
+  },
   vault: { name: "The Vault", rule: "The card in here keeps working, and never counts down." },
   charger: {
     name: "The Boiler",
-    rule: "The card in here does nothing, but gains 1 duration each table, up to your duration cap."
+    rule: `The card in here does nothing, but gains ${BOILER_CHARGE} duration each table, up to your duration cap.`
   },
   slot_machine: {
     name: "The Recycle Bin",
@@ -1860,7 +1869,7 @@ const STASH_ABILITY_DEFS = {
   },
   faucet: {
     name: "The Watering Can",
-    rule: "The card in here does nothing, and each table gives 1 of its duration to a random card in your hand."
+    rule: "The card in here does nothing, and loses 1 duration a table to give every card in your hand +1."
   }
 };
 function getStashAbility() {
@@ -1871,14 +1880,19 @@ function getStashAbility() {
 function isStashSlotLocked() {
   return getStashAbility() === "none";
 }
-// The Vault card, if any: the one slot card that's in play
-function getVaultCard() {
-  return getStashAbility() === "vault" && CardState.heldCard ? CardState.heldCard : null;
+// The slot card that's in play, if any: a Vault card or an Extra Seat card (every other slot card does nothing)
+function getSlotCardInPlay() {
+  let ability = getStashAbility();
+  return (ability === "vault" || ability === "stash") && CardState.heldCard ? CardState.heldCard : null;
 }
-// Every card whose effect is in play from the hand or the Vault (not the New Card: see checkCardActive)
+// The Extra Seat's card, if any: it works and counts down like a hand card (but trick shots don't add to it)
+function getExtraSeatCard() {
+  return getStashAbility() === "stash" && CardState.heldCard ? CardState.heldCard : null;
+}
+// Every card whose effect is in play from the hand or the slot (not the New Card: see checkCardActive)
 function getCardsInPlay() {
-  let vault = getVaultCard();
-  return vault ? [...CardState.activeCards, vault] : CardState.activeCards;
+  let slotCard = getSlotCardInPlay();
+  return slotCard ? [...CardState.activeCards, slotCard] : CardState.activeCards;
 }
 // Slot machine: at the start of each table, the slot card becomes a different random card (stable rolls: reloading
 // can't reroll it). Never a Ban Me card, a banned or removed card, or a copy of anything held. It keeps its duration.
@@ -2160,18 +2174,17 @@ function openHourglassMenu(els, onCompleteCallback) {
   list.appendChild(btnContainer);
 }
 
-// The Watering Can: as each table starts (see generateStage), the card in here gives 1 of its duration to a random card in
-// your hand, picked by a stable roll so reloading can't change which. It can take that card past the duration cap, since
-// it's a transfer, not a recharge. When it runs dry, it leaves the slot. With an empty hand, nothing drips.
+// The Watering Can: as each table starts (see generateStage), every card in your hand gains 1 duration, and the card in
+// here loses 1. It can take a card past the duration cap: it's watering, not a recharge. When the can's card runs dry,
+// it leaves the slot. With an empty hand, nothing is watered and the can's card doesn't lose any.
 function dripFaucet() {
   if (getStashAbility() !== "faucet" || !CardState.heldCard || RuleState.isShopActive) return;
   let hand = CardState.activeCards.filter((m) => !m.queuedForRemoval);
   if (hand.length === 0) return;
   let card = CardState.heldCard;
-  let target = hand[Math.floor(getStableRandom("faucetDrip")() * hand.length)];
   card.ttl = Math.max(0, (card.ttl || 0) - 1);
-  target.ttl = (target.ttl || 0) + 1;
-  UIState.pendingDrip = target.id; // (shown on the setup screen, see showFaucetDrip)
+  hand.forEach((target) => (target.ttl = (target.ttl || 0) + 1));
+  UIState.pendingDrip = hand.map((target) => target.id); // (shown on the setup screen, see showFaucetDrip)
   if (card.ttl <= 0) {
     let def = CardLibrary.find((d) => d.id === card.id);
     CardState.heldCard = null;
@@ -2181,18 +2194,20 @@ function dripFaucet() {
     );
   }
 }
-// On the setup screen: a "+1" floats off the duration of the card the Watering Can dripped into
+// On the setup screen: a "+1" floats off the duration of each card the Watering Can watered
 function showFaucetDrip() {
-  let id = UIState.pendingDrip;
+  let ids = [].concat(UIState.pendingDrip || []);
   UIState.pendingDrip = null;
-  let row = document.getElementById(`action-mod-item-${id}`);
-  let ttl = row && row.querySelector(".setup-ttl");
-  if (!ttl) return;
-  let plus = document.createElement("span");
-  plus.className = "combo-popup";
-  plus.textContent = "+1";
-  ttl.insertAdjacentElement("afterend", plus);
-  setTimeout(() => plus.remove(), 4000);
+  ids.forEach((id) => {
+    let row = document.getElementById(`action-mod-item-${id}`);
+    let ttl = row && row.querySelector(".setup-ttl");
+    if (!ttl) return;
+    let plus = document.createElement("span");
+    plus.className = "combo-popup";
+    plus.textContent = "+1";
+    ttl.insertAdjacentElement("afterend", plus);
+    setTimeout(() => plus.remove(), 4000);
+  });
 }
 
 function getScrappableCards() {
@@ -2531,6 +2546,15 @@ function createCardDOM(modState, context = "active") {
       // (a Vault card works from the slot, so it isn't greyed out; it never counts down, so a lock shows where its
       // duration would be)
       ttlEl.innerHTML = lockIcon(THEME.white, 'width="11" height="11" aria-label="Never counts down"');
+    } else if (getStashAbility() === "stash") {
+      // (an Extra Seat card is a hand card in all but its seat: drawn like one, recharging banner and all)
+      if (modState.isPaused) {
+        cardEl.style.filter = "brightness(0.6)";
+        let banner = document.createElement("div");
+        banner.className = "mod-status-banner banner-recharging";
+        banner.innerText = "RECHARGING";
+        cardEl.appendChild(banner);
+      }
     } else {
       // (any other slot card does nothing while it's in there. A Pawn shop card shows what it will sell for where its
       // duration would be.)
@@ -3146,9 +3170,9 @@ function checkCardActive(modId, options = {}) {
 
   if (inActive) return true;
 
-  // (the Vault card is in play too, see STASH ABILITIES)
-  let vault = getVaultCard();
-  if (vault && vault.id === modId && !isEffectivelyPaused(vault)) return true;
+  // (a Vault or Extra Seat card is in play too, see STASH ABILITIES)
+  let slotCard = getSlotCardInPlay();
+  if (slotCard && slotCard.id === modId && !isEffectivelyPaused(slotCard)) return true;
 
   if (checkProposed && !isNullifier && CardState.proposedCard) {
     if (
@@ -4437,9 +4461,9 @@ function applyCardEffects() {
     if (isEffectivelyPaused(mod)) return;
     allModsToApply.push(mod);
   });
-  // (the Vault card works from the slot, see STASH ABILITIES)
-  let vaultCard = getVaultCard();
-  if (vaultCard && !isEffectivelyPaused(vaultCard)) allModsToApply.push(vaultCard);
+  // (a Vault or Extra Seat card works from the slot, see STASH ABILITIES)
+  let slotCard = getSlotCardInPlay();
+  if (slotCard && !isEffectivelyPaused(slotCard)) allModsToApply.push(slotCard);
 
   if (
     CardState.proposedCard &&
@@ -4757,20 +4781,24 @@ function tickActiveCards(isStageAdvance) {
   // A recharging stash card gains duration each table like a recharging hand card. (A stash card never counts down
   // here: it does nothing while it waits. The abilities whose card counts down, The Sponge, The Hourglass and The
   // Breaker, do it themselves as the table ends: see STASH ABILITIES. See getScrappableCards.)
-  // A Charger slot charges its card the same way, every table (see STASH ABILITIES). (Never past the cap, and never
-  // down: a card already above the cap, say under the "2 lower" hazard, keeps its duration.)
+  // A Charger slot (The Boiler) charges its card faster: BOILER_CHARGE a table (see STASH ABILITIES). (Never past the
+  // cap, and never down: a card already above the cap, say under the "2 lower" hazard, keeps its duration.)
   if (
     CardState.heldCard &&
     isStageAdvance &&
     (getStashAbility() === "charger" || isEffectivelyPaused(CardState.heldCard))
   ) {
     let held = CardState.heldCard;
-    held.ttl = Math.max(held.ttl, Math.min(held.ttl + 1, currentMaxTtl));
+    let charge = getStashAbility() === "charger" ? BOILER_CHARGE : 1;
+    held.ttl = Math.max(held.ttl, Math.min(held.ttl + charge, currentMaxTtl));
   }
 
-  CardState.activeCards.forEach((mod) => {
+  // (The Extra Seat's card counts down with the hand, exactly like a hand card: a paused one recharges in the block
+  // above instead. It leaves below, the same way a hand card does.)
+  let seat = getExtraSeatCard();
+  [...CardState.activeCards, ...(seat ? [seat] : [])].forEach((mod) => {
     if (isEffectivelyPaused(mod)) {
-      if (isStageAdvance) {
+      if (isStageAdvance && mod !== seat) {
         // (never down: a card already above the cap keeps its duration)
         mod.ttl = Math.max(mod.ttl, Math.min(mod.ttl + 1, currentMaxTtl));
       }
@@ -4801,6 +4829,13 @@ function tickActiveCards(isStageAdvance) {
       return keep;
     }
   );
+  if (seat && CardState.heldCard === seat) {
+    let keep = seat.id === "freeze_mods" && seat.ttl <= 0 ? false : freezeActive ? true : seat.ttl > 0;
+    if (!keep) {
+      CardState.heldCard = null;
+      handleCardRemoval(seat);
+    }
+  }
 
   const hasPauseMod =
     getCardsInPlay().some((m) => m.id === "pause_mod") ||
@@ -8005,9 +8040,7 @@ function instantiateTable(config, isExactRestore = false) {
 }
 
 function triggerComboPopups(amount) {
-  const modElements = document.querySelectorAll(
-    "#bottom-hand-area .mod-card"
-  );
+  const modElements = document.querySelectorAll("#bottom-hand-area .mod-card");
 
   modElements.forEach((el) => {
     const plusText = document.createElement("span");
@@ -17936,8 +17969,9 @@ function getDragVector() {
 
   const uiContainer = document.getElementById("ui-container");
   if (uiContainer) {
+    // (a card can be zoomed to read in the shop too: the shop's services pick cards from their own menu, not by
+    // tapping the hand)
     uiContainer.addEventListener("click", (e) => {
-      if (RuleState.isShopActive) return;
       if (!isTableResting()) return;
       if (PhysicsState.shotInFlight) return;
       if (UIState.isTransitioning) return;
