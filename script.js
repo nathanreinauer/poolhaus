@@ -81,7 +81,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 19;
+const GAME_VERSION = 20;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -101,7 +101,8 @@ const GAME_CHANGELOG = [
   "v16: Tier 1 can offer spare shots too: every tier's reward pick draws from the same five rewards.",
   "v17: The Breaker: its card counts down 1 a table like a hand card (trick shots don't add to it) and leaves safely when it runs out; covering a lost spare shot destroys it (gone from the run). The sticky cue ball never sticks to a mine or anything fixed in place (touching a mine made the cue ball vanish), and every explosion knocks loose what's stuck in its blast. A blue ball resurrected as the cue ball carries on the shot, so a target knocked in by what the shot still sets moving (the destroyed blue's bullets) can be a trick shot. Choose where the cue ball starts: one of the 3 spots is always where it would have started (the centre under 'White ball starts in the center'). Blue balls invisible in the dark: the dark is fully dark. Bullets out of bounces stop at the cushion (they flew through it and off the table). New shop layout: the cards for sale lie on the table, each with its pocket at its corner.",
   "v18: The Cupboard is now The Extra Seat: its card works, counts down and leaves when it runs out, exactly like a hand card, except that trick shots don't add to it (it used to hold its card idle, not counting down). The Watering Can gives every card in your hand +1 each table (it gave 1 to a random one), its card still losing 1. The Boiler charges its card 3 a table (it was 1). Hand cards can be tapped to read in the shop.",
-  "v19: 'Cue ball is sticky', 'Walls are sticky', 'Balls are larger' and 'Balls are smaller' are retired for now."
+  "v19: 'Cue ball is sticky', 'Walls are sticky', 'Balls are larger' and 'Balls are smaller' are retired for now.",
+  "v20: The Boiler charges its card 2 a table (it was 3). Earthquake walls shake once per shot, on the cue ball's first bounce (it was every bounce). Pockets that attract balls no longer pull a ball into a pocket closed to it (a blue ball held against a blue barrier shook there for ever), and a ball shaking in place in a pocket's pull for a second is let go until the next shot, so the table can come to rest."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -1833,7 +1834,7 @@ function isEffectivelyPaused(mod) {
 // insurance and pawn shop, the way "scrap" is still the code's word for selling. The Extra Seat was The Cupboard,
 // which held its card, doing nothing and not counting down. The abilities added after the renaming
 // have ids that match their names: shredder, magnet, sponge, hourglass, and faucet for The Watering Can.)
-const BOILER_CHARGE = 3; // (duration The Boiler's card gains each table, see tickActiveCards)
+const BOILER_CHARGE = 2; // (duration The Boiler's card gains each table, see tickActiveCards)
 const STASH_ABILITY_DEFS = {
   stash: {
     name: "The Extra Seat",
@@ -3474,7 +3475,7 @@ const CardLibrary = [
     id: "earthquake_walls",
     category: "utility",
     title: "If cue ball hits a wall, target balls slide toward pockets",
-    description: "Every time the cue ball hits a wall, a small earthquake shakes resting target balls toward the nearest pocket. A target ball still rolling from a shake isn't pushed again until it stops.",
+    description: "The first time the cue ball hits a wall in a shot, a small earthquake shakes resting target balls toward the nearest pocket. Only one earthquake per shot.",
     execute: () => (PhysicsState.isEarthquakeWalls = true)
   },
   {
@@ -8996,11 +8997,11 @@ function isWallEffectTrigger(body) {
 }
 
 // ---- WALL CARDS: every wall card triggers on EVERY bounce: of the cue ball, and of any ball with the "ANY ball can
-// trigger wall hit effects" card. There are no per-card or per-shot limits. What counts as a bounce: a ball meeting a
-// wall at some speed (over 0.5); the same ball against the same wall within WALL_BOUNCE_GAP_MS is the same bounce
-// (a ball pressed into a wall jitters, touching it several times in a row), while a different wall is always a new
-// bounce. The earthquake shakes on every bounce too, but only pushes target balls at rest, so a ball still rolling
-// from an earlier shake isn't pushed again until it stops. Bullets never set off wall cards. (With "Walls split balls
+// trigger wall hit effects" card, with one exception: the earthquake shakes ONCE per shot, on the first bounce (more
+// was too easy to exploit, see earthquakeOnWallBounce). What counts as a bounce: a ball meeting a wall at some speed
+// (over 0.5); the same ball against the same wall within WALL_BOUNCE_GAP_MS is the same bounce (a ball pressed into a
+// wall jitters, touching it several times in a row), while a different wall is always a new bounce. The earthquake
+// only pushes target balls at rest. Bullets never set off wall cards. (With "Walls split balls
 // into babies", a bullet bouncing off a wall splits instead: see splitBulletOffWall.)
 const WALL_BOUNCE_GAP_MS = 250;
 function handleWallInteractions(bodyA, bodyB, isAWall, isBWall, collision = null) {
@@ -9051,11 +9052,13 @@ function handleWallInteractionsInner(bodyA, bodyB, isAWall, isBWall, collision =
   }
 }
 
-// Earthquake walls: a bounce shakes the table (see WALL CARDS)
+// Earthquake walls: the shot's first bounce shakes the table, and no other bounce in that shot does (see WALL CARDS;
+// earthquakeTriggeredThisShot is cleared as each shot is taken)
 function earthquakeOnWallBounce(bodyA, bodyB, isAWall) {
   let triggerBody = isAWall ? bodyB : bodyA;
 
   if (
+    !PhysicsState.earthquakeTriggeredThisShot &&
     triggerBody &&
     isWallEffectTrigger(triggerBody) &&
     !triggerBody.isSquare &&
@@ -9065,7 +9068,7 @@ function earthquakeOnWallBounce(bodyA, bodyB, isAWall) {
     !triggerBody.isSquished &&
     triggerBody.speed > 0.5
   ) {
-    // Every bounce shakes (see WALL CARDS)
+    // (the one shake this shot)
     {
       PhysicsState.earthquakeTriggeredThisShot = true;
       triggerScreenShake(300);
@@ -10092,7 +10095,18 @@ function updateImpactBraking() {
   }
 }
 
+// ---- BLACK HOLES: pockets pull target and penalty balls in and push the cue ball away. A pocket closed to a ball,
+// to every ball or only to it (a white or blue barrier, see CLOSED POCKETS: BARRIERS), doesn't pull or push it at all:
+// pulled into a barrier, a ball would shake against it for ever.
+// ATTRACTION JITTER: a ball pulled (or pushed) but held where it is, against a jaw or another ball, would still shake
+// in place, and the table would never come to rest for the next shot. So a ball that's kept shaking (moving, speed over
+// 0.1, the speed that keeps the table from resting) without getting anywhere (within BLACK_HOLE_STALL_DIST of where it
+// was) for BLACK_HOLE_STALL_MS is let go: no pocket pulls or pushes it again until the next shot, or until it's out of
+// every pocket's reach. (A ball creeping in slowly, under that speed, doesn't hold the table up and is left to creep.)
+const BLACK_HOLE_STALL_MS = 1000;
+const BLACK_HOLE_STALL_DIST = 4;
 function updateBlackHoles() {
+  let now = simNow();
   for (let i = 0; i < PhysicsState.balls.length; i++) {
     let b = PhysicsState.balls[i];
     if (b.isSquare) continue;
@@ -10106,13 +10120,28 @@ function updateBlackHoles() {
     if (isPulled && isPushed) continue;
     if (!isPulled && !isPushed) continue;
 
-    if (b.label === "blue" && RuleState.isBlueIgnore && b.ignoreBlackHole) {
+    // (attraction jitter: out of every pocket's reach, a ball is free to be pulled again; in reach, one that's been
+    // shaking in place is let go)
+    let inReach = PhysicsState.activePockets.some(
+      (p) => !isPocketClosedTo(p, b) && Math.hypot(p.x - b.position.x, p.y - b.position.y) < getPocketRadius(p) * 2.0
+    );
+    if (!inReach) {
+      b.isBlackHoleSettled = false;
+      delete b.blackHoleStall;
+      continue;
+    }
+    if (b.isBlackHoleSettled) continue;
+    let stall = b.blackHoleStall;
+    if (!stall || Math.hypot(b.position.x - stall.x, b.position.y - stall.y) > BLACK_HOLE_STALL_DIST) {
+      b.blackHoleStall = { x: b.position.x, y: b.position.y, since: now };
+    } else if (now - stall.since > BLACK_HOLE_STALL_MS && b.speed > 0.1) {
+      b.isBlackHoleSettled = true;
       continue;
     }
 
     for (let j = 0; j < PhysicsState.activePockets.length; j++) {
       let p = PhysicsState.activePockets[j];
-      if (isPocketLocked(p) || isHoleInactive(p)) continue; // (a closed pocket doesn't pull: see CLOSED POCKETS: BARRIERS)
+      if (isPocketClosedTo(p, b)) continue; // (closed to this ball: see BLACK HOLES)
       let currentPocketRadius = getPocketRadius(p);
       let effectRadius = currentPocketRadius * 2.0;
 
@@ -10134,14 +10163,6 @@ function updateBlackHoles() {
           x: forceDx,
           y: forceDy
         });
-
-        if (
-          b.label === "blue" &&
-          RuleState.isBlueIgnore &&
-          dist < currentPocketRadius * 0.8
-        ) {
-          b.ignoreBlackHole = true;
-        }
       }
     }
   }
@@ -18263,6 +18284,7 @@ function handlePointerEnd() {
       PlayLog.startShot(wasInFlight);
       PhysicsState.shotFrames = 0;
       PhysicsState.earthquakeTriggeredThisShot = false;
+      PhysicsState.balls.forEach((b) => (b.isBlackHoleSettled = false)); // (see BLACK HOLES: attraction jitter)
 
       let isMovingShot =
         UIState.engagedMovingShot || shooters.some((p) => p.speed > 0.2);
