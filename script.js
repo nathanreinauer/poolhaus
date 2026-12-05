@@ -81,7 +81,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 18;
+const GAME_VERSION = 19;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -100,7 +100,8 @@ const GAME_CHANGELOG = [
   "v15: The tier reward bag holds 7 rewards: 2 hand slots, 2 duration cap raises, and 1 each of spare shots, a card and cash. Each pick's two offers come out of it (never two of the same), both leave it taken or not, and it's refilled when it can't fill a pair. Passing on one hand slot no longer all but rules out reaching 5 slots.",
   "v16: Tier 1 can offer spare shots too: every tier's reward pick draws from the same five rewards.",
   "v17: The Breaker: its card counts down 1 a table like a hand card (trick shots don't add to it) and leaves safely when it runs out; covering a lost spare shot destroys it (gone from the run). The sticky cue ball never sticks to a mine or anything fixed in place (touching a mine made the cue ball vanish), and every explosion knocks loose what's stuck in its blast. A blue ball resurrected as the cue ball carries on the shot, so a target knocked in by what the shot still sets moving (the destroyed blue's bullets) can be a trick shot. Choose where the cue ball starts: one of the 3 spots is always where it would have started (the centre under 'White ball starts in the center'). Blue balls invisible in the dark: the dark is fully dark. Bullets out of bounces stop at the cushion (they flew through it and off the table). New shop layout: the cards for sale lie on the table, each with its pocket at its corner.",
-  "v18: The Cupboard is now The Extra Seat: its card works, counts down and leaves when it runs out, exactly like a hand card, except that trick shots don't add to it (it used to hold its card idle, not counting down). The Watering Can gives every card in your hand +1 each table (it gave 1 to a random one), its card still losing 1. The Boiler charges its card 3 a table (it was 1). Hand cards can be tapped to read in the shop."
+  "v18: The Cupboard is now The Extra Seat: its card works, counts down and leaves when it runs out, exactly like a hand card, except that trick shots don't add to it (it used to hold its card idle, not counting down). The Watering Can gives every card in your hand +1 each table (it gave 1 to a random one), its card still losing 1. The Boiler charges its card 3 a table (it was 1). Hand cards can be tapped to read in the shop.",
+  "v19: 'Cue ball is sticky', 'Walls are sticky', 'Balls are larger' and 'Balls are smaller' are retired for now."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -143,7 +144,11 @@ const RETIRED_CARDS = {
   freeze_mods: ["Other cards can't expire or be shuffled", "meta"],
   pause_mod: ["Recharge 1 card per table", "meta"],
   category_filter: ["The next table's card will be a chosen color", "meta"],
-  nullifier: ["The new card is ignored", "meta"]
+  nullifier: ["The new card is ignored", "meta"],
+  sticky_cue: ["Cue ball is sticky", "utility"],
+  sticky_walls: ["Walls are sticky", "utility"],
+  chunky_up: ["Balls are larger", "utility"],
+  chunky_down: ["Balls are smaller", "utility"]
 };
 const PLAYLOG_TUNABLES = [
   "BULLET_BONUS_BOUNCES", "MAX_SPLIT_BULLETS", "WALL_BULLET_COUNT", "POCKET_SPRAY_BULLETS", "POCKET_LIGHTNING_RADIUS",
@@ -3760,20 +3765,23 @@ const CardLibrary = [
     description: "A white line closes every pocket to the white ball: it bounces off like a cushion. No more scratching.",
     execute: () => (RuleState.isWhiteIgnore = true)
   },
-  {
-    id: "sticky_cue",
-    category: "utility",
-    title: "Cue ball is sticky",
-    description: "Not great for trick shots but can make normal shots easier.",
-    execute: () => (PhysicsState.isSticky = true)
-  },
-  {
-    id: "sticky_walls",
-    category: "utility",
-    title: "Walls are sticky",
-    description: "Any ball that touches a wall stops dead, every time. Not great for trick shots but can make normal shots easier.",
-    execute: () => (PhysicsState.isStickyWalls = true)
-  },
+  // RETIRED for now: "Cue ball is sticky" and "Walls are sticky" (rarely worth taking). Uncomment the lines below to put
+  // them back in the game; their supporting code (PhysicsState.isSticky and isStickyWalls, see STICKY CUE BALL and
+  // updateStickyBalls) is still in place and simply never fires without the cards.
+  // {
+  //   id: "sticky_cue",
+  //   category: "utility",
+  //   title: "Cue ball is sticky",
+  //   description: "Not great for trick shots but can make normal shots easier.",
+  //   execute: () => (PhysicsState.isSticky = true)
+  // },
+  // {
+  //   id: "sticky_walls",
+  //   category: "utility",
+  //   title: "Walls are sticky",
+  //   description: "Any ball that touches a wall stops dead, every time. Not great for trick shots but can make normal shots easier.",
+  //   execute: () => (PhysicsState.isStickyWalls = true)
+  // },
   {
     id: "black_hole",
     category: "utility",
@@ -3869,20 +3877,23 @@ const CardLibrary = [
     description: "Sinking a white ball will no longer give a penalty. Replacing a blue ball will destroy it, giving cash. If there are no blue balls left, it will be a normal scratch.",
     execute: () => (RuleState.canResurrectWhite = true)
   },
-  {
-    id: "chunky_up",
-    category: "utility",
-    title: "Balls are larger",
-    description: "Balls are one size bigger. There are four ball sizes in the game.",
-    execute: () => (RuleState.globalSizeClassOffset += 1)
-  },
-  {
-    id: "chunky_down",
-    category: "utility",
-    title: "Balls are smaller",
-    description: "Balls are one size smaller. There are four ball sizes in the game.",
-    execute: () => (RuleState.globalSizeClassOffset -= 1)
-  },
+  // RETIRED for now: "Balls are larger" and "Balls are smaller" (rarely worth taking). Uncomment the lines below to put
+  // them back in the game; their supporting code (RuleState.globalSizeClassOffset and the size classes) is still in
+  // place and simply never changes without the cards.
+  // {
+  //   id: "chunky_up",
+  //   category: "utility",
+  //   title: "Balls are larger",
+  //   description: "Balls are one size bigger. There are four ball sizes in the game.",
+  //   execute: () => (RuleState.globalSizeClassOffset += 1)
+  // },
+  // {
+  //   id: "chunky_down",
+  //   category: "utility",
+  //   title: "Balls are smaller",
+  //   description: "Balls are one size smaller. There are four ball sizes in the game.",
+  //   execute: () => (RuleState.globalSizeClassOffset -= 1)
+  // },
   // RETIRED for now: "The new card is ignored". It could switch off the very New Card that caused a card-shuffle hazard
   // after the shuffle had already happened: with "Hazard will be ignored or shuffled" as the New Card, the shuffle could
   // turn a hand card into this one, which switched the shuffler off and put the original hazard back. Uncomment the
