@@ -1877,6 +1877,46 @@ const STASH_ABILITY_DEFS = {
     rule: "The card in here does nothing, and loses 1 duration a table to give every card in your hand +1."
   }
 };
+// Each ability's icon on the slot's sleeve, above its name (see renderBonusSlot): a few plain shapes in ink on a 24 x 24
+// grid, with paper cut-outs (class "cut"), in the Bauhaus spirit of the rest of the game. A chair for The Extra Seat, a
+// safe for The Vault, a steaming pot for The Boiler, a turning arrow for The Recycle Bin, a bolt for The Breaker, a
+// balance for The Scale, a shredder, a horseshoe magnet, a sponge, an hourglass and a watering can.
+const STASH_ABILITY_ICONS = {
+  stash:
+    '<path d="M3.5 1h3.2l2.3 11H5.8Z"></path><rect x="5" y="11" width="15" height="3.5"></rect>' +
+    '<rect x="6" y="14.5" width="2.8" height="8"></rect><rect x="16.2" y="14.5" width="2.8" height="8"></rect>',
+  vault:
+    '<rect x="2" y="2" width="20" height="18"></rect><rect x="4" y="20" width="4" height="2.5"></rect><rect x="16" y="20" width="4" height="2.5"></rect>' +
+    '<circle class="cut" cx="12" cy="11" r="5.5"></circle><circle cx="12" cy="11" r="2.5"></circle>',
+  charger:
+    '<path d="M2 11h20a10 10 0 0 1-20 0Z"></path><rect x="5.5" y="2" width="3" height="6"></rect><rect x="10.5" y="0.5" width="3" height="7.5"></rect><rect x="15.5" y="2" width="3" height="6"></rect>',
+  slot_machine:
+    '<path d="M12 6A7 7 0 1 0 19 13" fill="none" stroke="currentColor" stroke-width="3.2"></path><path d="M10.5 1 17 6 10.5 11Z"></path>',
+  insurance: '<path d="M14.5 1 4 14h7l-2.5 9L20 9h-7l2.5-8Z"></path>',
+  pawn_shop:
+    '<rect x="2" y="5" width="20" height="2.5"></rect><rect x="10.75" y="3" width="2.5" height="17"></rect><rect x="6" y="20" width="12" height="3"></rect>' +
+    '<path d="M1 13.5h8a4 4 0 0 1-8 0ZM15 13.5h8a4 4 0 0 1-8 0Z"></path>' +
+    '<path d="M5 7.5 2.5 13.5M5 7.5 7.5 13.5M19 7.5 16.5 13.5M19 7.5 21.5 13.5" fill="none" stroke="currentColor" stroke-width="1.3"></path>',
+  shredder:
+    '<path d="M6 8V2h12v6" fill="none" stroke="currentColor" stroke-width="2"></path><rect x="2" y="8" width="20" height="5"></rect>' +
+    '<rect x="4" y="14" width="2.5" height="9"></rect><rect x="8.5" y="14" width="2.5" height="7"></rect><rect x="13" y="14" width="2.5" height="9"></rect><rect x="17.5" y="14" width="2.5" height="7"></rect>',
+  magnet:
+    '<path d="M5 2v10a7 7 0 0 0 14 0V2" fill="none" stroke="currentColor" stroke-width="5"></path>' +
+    '<rect class="cut" x="2.5" y="4" width="5" height="2.5"></rect><rect class="cut" x="16.5" y="4" width="5" height="2.5"></rect>',
+  sponge:
+    '<rect x="2" y="5" width="20" height="14"></rect><circle class="cut" cx="7" cy="10" r="2.2"></circle><circle class="cut" cx="15" cy="9" r="1.6"></circle>' +
+    '<circle class="cut" cx="11" cy="15" r="2.2"></circle><circle class="cut" cx="18" cy="15" r="1.5"></circle>',
+  hourglass:
+    '<rect x="4" y="1" width="16" height="3"></rect><rect x="4" y="20" width="16" height="3"></rect><path d="M6 4h12l-6 8ZM12 12l6 8H6Z"></path>',
+  faucet:
+    '<path d="M7 9h8.5L17 21H5.5Z"></path><path d="M6.5 11.5A3.5 3.5 0 0 0 6 18.5" fill="none" stroke="currentColor" stroke-width="2.6"></path>' +
+    '<path d="M15.6 15.6 19.4 7.6l2.6 1.2-4.6 9.6Z"></path><rect x="18" y="3.4" width="6.4" height="3.2" transform="rotate(25 21.2 5)"></rect>'
+};
+function stashAbilityIcon(ability) {
+  const shapes = STASH_ABILITY_ICONS[ability];
+  if (!shapes) return "";
+  return `<svg class="bonus-sleeve-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${shapes}</svg>`;
+}
 function getStashAbility() {
   if (RuleState.stashAbility === "none") return "none"; // (still locked)
   return STASH_ABILITY_DEFS[RuleState.stashAbility] ? RuleState.stashAbility : "stash";
@@ -5511,8 +5551,8 @@ function renderBonusSlot(holdSlot) {
     if (holdSlot) holdSlot.appendChild(cardEl);
   }
 
-  // The slot's sleeve, the pocket the slot card peeks out of: its ability's name (or when it unlocks). Tapping it
-  // explains the ability (see showBonusSlotInfo).
+  // The slot's sleeve, the pocket the slot card peeks out of: its ability's icon and name (or when it unlocks). Tapping
+  // it explains the ability (see showBonusSlotInfo).
   if (holdSlot) {
     let sleeve = document.createElement("button");
     sleeve.type = "button";
@@ -5522,6 +5562,7 @@ function renderBonusSlot(holdSlot) {
       sleeve.innerHTML = `<span class="bonus-sleeve-note">Bonus slot unlocks at Tier 3</span>`;
     } else {
       sleeve.innerHTML =
+        stashAbilityIcon(getStashAbility()) +
         `<span class="bonus-sleeve-name">${STASH_ABILITY_DEFS[getStashAbility()].name}</span>` +
         (spongeSpent ? `<span class="bonus-sleeve-note">${getSpongeLockText()}</span>` : "");
     }
