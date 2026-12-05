@@ -369,6 +369,19 @@ canvas {
 .bonus-sleeve:active {
   background: var(--stone);
 }
+/* (the ability's icon, above its name: see STASH_ABILITY_ICONS in script.js. Ink, with paper cut-outs) */
+.bonus-sleeve-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  color: var(--ink);
+}
+.bonus-sleeve-icon .cut {
+  fill: var(--paper);
+}
+.bonus-sleeve:active .bonus-sleeve-icon .cut {
+  fill: var(--stone);
+}
 .bonus-sleeve-name {
   font-size: 10px;
   font-weight: 900;
