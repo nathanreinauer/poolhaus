@@ -81,7 +81,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 20;
+const GAME_VERSION = 21;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -102,7 +102,8 @@ const GAME_CHANGELOG = [
   "v17: The Breaker: its card counts down 1 a table like a hand card (trick shots don't add to it) and leaves safely when it runs out; covering a lost spare shot destroys it (gone from the run). The sticky cue ball never sticks to a mine or anything fixed in place (touching a mine made the cue ball vanish), and every explosion knocks loose what's stuck in its blast. A blue ball resurrected as the cue ball carries on the shot, so a target knocked in by what the shot still sets moving (the destroyed blue's bullets) can be a trick shot. Choose where the cue ball starts: one of the 3 spots is always where it would have started (the centre under 'White ball starts in the center'). Blue balls invisible in the dark: the dark is fully dark. Bullets out of bounces stop at the cushion (they flew through it and off the table). New shop layout: the cards for sale lie on the table, each with its pocket at its corner.",
   "v18: The Cupboard is now The Extra Seat: its card works, counts down and leaves when it runs out, exactly like a hand card, except that trick shots don't add to it (it used to hold its card idle, not counting down). The Watering Can gives every card in your hand +1 each table (it gave 1 to a random one), its card still losing 1. The Boiler charges its card 3 a table (it was 1). Hand cards can be tapped to read in the shop.",
   "v19: 'Cue ball is sticky', 'Walls are sticky', 'Balls are larger' and 'Balls are smaller' are retired for now.",
-  "v20: The Boiler charges its card 2 a table (it was 3). Earthquake walls shake once per shot, on the cue ball's first bounce (it was every bounce). Pockets that attract balls no longer pull a ball into a pocket closed to it (a blue ball held against a blue barrier shook there for ever), and a ball shaking in place in a pocket's pull for a second is let go until the next shot, so the table can come to rest."
+  "v20: The Boiler charges its card 2 a table (it was 3). Earthquake walls shake once per shot, on the cue ball's first bounce (it was every bounce). Pockets that attract balls no longer pull a ball into a pocket closed to it (a blue ball held against a blue barrier shook there for ever), and a ball shaking in place in a pocket's pull for a second is let go until the next shot, so the table can come to rest.",
+  "v21: A shot aims where you were aiming 80 ms before your finger lifted, not where it lifted (lifting nudges the aim); its strength still comes from where it lifted. This was in the game before and had been lost."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -856,6 +857,9 @@ const BaseConfig = {
   HOURGLASS_PRIZE_CASH: 10,
   POP_INTERVAL: 250,
   AIM_SMOOTHING: 0.13,
+  // The shot's direction is the aim from this long before the finger lifts, not the lift itself, which nudges it (see
+  // RELEASE AIM)
+  RELEASE_AIM_LOOKBACK_MS: 80,
   // Spare shots: STARTING_SHOTS at the start of a run, then TIER_SPARE_REWARDS[tier] more at the start of each tier
   STARTING_SHOTS: 12,
   TIER_SPARE_REWARDS: [0, 2, 2, 2, 2],
@@ -18242,6 +18246,33 @@ canvas.addEventListener("pointerdown", (e) => {
   }
 });
 
+// ---- RELEASE AIM: lifting a thumb off the screen nudges it, so a shot's DIRECTION is the aim from
+// RELEASE_AIM_LOOKBACK_MS before the finger lifted: the last place the pointer reported up to then (see the drag's
+// path, recorded in the pointermove handler). Its STRENGTH still comes from where the finger lifted, so the pull's
+// length is unchanged. A drag with nothing from that long ago (one quick flick), or whose earlier aim was still inside
+// the deadzone, uses the lift point for both, as before.
+function getReleaseAimPoint() {
+  let history = GameState.dragHistory || [];
+  let cutoff = performance.now() - BaseConfig.RELEASE_AIM_LOOKBACK_MS;
+  let earlier = null;
+  for (let i = history.length - 1; i >= 1; i--) {
+    // (index 0 is the drag's start: it has no direction)
+    if (history[i].time <= cutoff) {
+      earlier = history[i];
+      break;
+    }
+  }
+  let lift = GameState.dragCurrent;
+  if (!earlier) return lift;
+  let start = GameState.dragStart;
+  let ex = start.x - earlier.x;
+  let ey = start.y - earlier.y;
+  let earlierDist = Math.hypot(ex, ey);
+  if (earlierDist <= BaseConfig.DRAG_DEADZONE * (WIDTH / BaseConfig.BASE_WIDTH)) return lift;
+  let liftDist = Math.hypot(start.x - lift.x, start.y - lift.y);
+  return { x: start.x - (ex / earlierDist) * liftDist, y: start.y - (ey / earlierDist) * liftDist };
+}
+
 function handlePointerEnd() {
   AudioSys.stopDrag();
   GameState.isPointerDown = false;
@@ -18249,6 +18280,8 @@ function handlePointerEnd() {
 
   if (!GameState.isDragging) return;
 
+  // (the shot aims where the player was aiming just before lifting: see RELEASE AIM)
+  GameState.dragCurrent = getReleaseAimPoint();
   GameState.smoothedDragPos = {
     x: GameState.dragCurrent.x,
     y: GameState.dragCurrent.y
@@ -19965,6 +19998,10 @@ function getCanvasPos(e) {
 window.addEventListener("pointermove", (e) => {
   if (!GameState.isDragging) return;
   GameState.dragCurrent = getCanvasPos(e);
+  // (the drag's path, for the release to look back on: see RELEASE AIM. The first entry is the drag's start and stays,
+  // the red hints time their fade-in from it; the rest is capped well beyond what the look-back needs)
+  GameState.dragHistory.push({ x: GameState.dragCurrent.x, y: GameState.dragCurrent.y, time: performance.now() });
+  if (GameState.dragHistory.length > 240) GameState.dragHistory.splice(1, 1);
 
   let dx = GameState.dragStart.x - GameState.dragCurrent.x;
   let dy = GameState.dragStart.y - GameState.dragCurrent.y;
