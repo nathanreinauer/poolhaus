@@ -81,7 +81,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 21;
+const GAME_VERSION = 22;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -103,7 +103,8 @@ const GAME_CHANGELOG = [
   "v18: The Cupboard is now The Extra Seat: its card works, counts down and leaves when it runs out, exactly like a hand card, except that trick shots don't add to it (it used to hold its card idle, not counting down). The Watering Can gives every card in your hand +1 each table (it gave 1 to a random one), its card still losing 1. The Boiler charges its card 3 a table (it was 1). Hand cards can be tapped to read in the shop.",
   "v19: 'Cue ball is sticky', 'Walls are sticky', 'Balls are larger' and 'Balls are smaller' are retired for now.",
   "v20: The Boiler charges its card 2 a table (it was 3). Earthquake walls shake once per shot, on the cue ball's first bounce (it was every bounce). Pockets that attract balls no longer pull a ball into a pocket closed to it (a blue ball held against a blue barrier shook there for ever), and a ball shaking in place in a pocket's pull for a second is let go until the next shot, so the table can come to rest.",
-  "v21: A shot aims where you were aiming 80 ms before your finger lifted, not where it lifted (lifting nudges the aim); its strength still comes from where it lifted. This was in the game before and had been lost."
+  "v21: A shot aims where you were aiming 80 ms before your finger lifted, not where it lifted (lifting nudges the aim); its strength still comes from where it lifted. This was in the game before and had been lost.",
+  "v22: The marked blue ball (A marked blue ball pays $5) pays its bonus when it's sunk as a target ball too, with 'Blue balls also act as target balls' (only destroying it paid before)."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -4254,7 +4255,7 @@ const CardLibrary = [
     id: "blue_bounty",
     category: "money",
     title: `A marked blue ball pays $${BaseConfig.BLUE_BOUNTY_REWARD}`,
-    description: `One blue ball each table is marked with a gold $${BaseConfig.BLUE_BOUNTY_REWARD}. Destroy it for the bonus, on top of the usual cash for blue balls.`,
+    description: `One blue ball each table is marked with a gold $${BaseConfig.BLUE_BOUNTY_REWARD}. Destroy it for the bonus, on top of the usual cash for blue balls. When blue balls are target balls, sinking it pays the bonus too.`,
     execute: () => (RuleState.isBlueBountyActive = true)
   },
   {
@@ -10779,6 +10780,8 @@ function processPocketedBallEffects(events) {
       } else {
         PhysicsState.bluesPocketedThisShot++;
         logBlueDestruction();
+        // (the marked blue ball sunk as a target ball pays its bonus: see payBlueBounty)
+        if (RuleState.targetRoles.includes("blue")) payBlueBounty(b, pocketPos.x, pocketPos.y, "sunk");
       }
     }
 
@@ -12437,22 +12440,29 @@ function addCash(amount) {
 function getEightBallCashPrize() {
   return BaseConfig.EVENT_PRIZE * DerivedState.getIncomeMultiplier();
 }
+// Marked blue ball card: the marked ball's bonus, banked like blue-ball cash (paid when the table is won, lost on a
+// penalty). Paid when the marked ball is destroyed, on top of the usual cash for a blue ball (see processBlueReward),
+// or when it's sunk as a target ball, with "Blue balls also act as target balls" (see processPocketedBallEffects), on
+// its own: sinking a blue ball pays nothing else. None under the "no blue money" hazard. The mark goes with the ball
+// either way.
+function payBlueBounty(body, x, y, how) {
+  if (!body || !body.isBountyMarked) return;
+  body.isBountyMarked = false;
+  if (!RuleState.isBlueBountyActive || DerivedState.isHazardActive("no_blue_money")) return;
+  let bounty = BaseConfig.BLUE_BOUNTY_REWARD * DerivedState.getIncomeMultiplier();
+  RuleState.bankedCurrency = (RuleState.bankedCurrency || 0) + bounty;
+  spawnCurrencyFlyer(x, y - 20, bounty);
+  addNotification(`Marked blue ball ${how}: +$${bounty}`, "money");
+}
+
 function processBlueReward(x, y, strokeId = null, body = null) {
   PlayLog.noteKill(body);
   if (!DerivedState.isHazardActive("no_blue_money")) {
     let mult = DerivedState.getIncomeMultiplier();
     RuleState.bankedCurrency = (RuleState.bankedCurrency || 0) + mult;
     spawnCurrencyFlyer(x, y, mult);
-
-    // Marked blue ball card: bonus on top of the usual blue ball money
-    if (body && body.isBountyMarked && RuleState.isBlueBountyActive) {
-      let bounty = BaseConfig.BLUE_BOUNTY_REWARD * mult;
-      RuleState.bankedCurrency += bounty;
-      spawnCurrencyFlyer(x, y - 20, bounty);
-      addNotification(`Marked blue ball destroyed: +$${bounty}`, "money");
-    }
   }
-  if (body) body.isBountyMarked = false;
+  payBlueBounty(body, x, y, "destroyed"); // (the marked ball's bonus, on top)
   RuleState.stageBluesDestroyed = (RuleState.stageBluesDestroyed || 0) + 1;
   PhysicsState.bluesPocketedThisShot++;
   logBlueDestruction();
