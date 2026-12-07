@@ -189,6 +189,36 @@ canvas {
   line-height: 1.15;
   text-transform: uppercase;
 }
+/* (in the shop: the run's hazards so far and banned cards, each a button shaped like a hazard strip that opens its
+   list. See THE RUN'S LISTS in script.js) */
+.hud-list-btn {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 0;
+  width: 36px;
+  min-height: 50px;
+  box-sizing: border-box;
+  background: var(--ink);
+  border: 2px solid var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 0;
+}
+.hud-list-btn:active {
+  opacity: 0.75;
+}
+.hud-list-btn span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  color: var(--white);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
 /* (the icon at the start of a hazard's strip, below its name since the name reads upwards: shuffled in, ignored,
    banned or soaked up. See hazardStateIcon in script.js) */
 .hud-hazard {
