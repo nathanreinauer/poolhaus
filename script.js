@@ -81,7 +81,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 25;
+const GAME_VERSION = 26;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -107,7 +107,8 @@ const GAME_CHANGELOG = [
   "v22: The marked blue ball (A marked blue ball pays $5) pays its bonus when it's sunk as a target ball too, with 'Blue balls also act as target balls' (only destroying it paid before).",
   "v23: Four new Destructive cards for bullets and fire: 'Cue ball fires 3 bullets in the opposite direction every shot', 'Bullets leave fire trails', 'Destroyed blues leave a large fiery ground zone' and 'Red ball fires a bullet at the nearest blue every time it hits a wall'.",
   "v24: 'Red ball fires a bullet at the nearest blue every time it hits a wall' is removed (new in v23). New Destructive card: 'For every ban used, 1 bullet spawns when the table starts' (on its first shot, at random open spots; they're not part of the shot, so they can't make trick shots). Fire trails and fire zones now burn until the table ends (they faded). Bullets never affect the white ball: they pass straight through it, whatever its role.",
-  "v25: Fire always burns to the end of the table: no patch of fire on the felt burns down any more (scorch marks faded after about 30 seconds of play), and a burning ball's babies keep burning when it splits. Only the No more fire hazard puts fire out; the table holds up to 500 patches."
+  "v25: Fire always burns to the end of the table: no patch of fire on the felt burns down any more (scorch marks faded after about 30 seconds of play), and a burning ball's babies keep burning when it splits. Only the No more fire hazard puts fire out; the table holds up to 500 patches.",
+  "v26: Fire carries over by default: each patch of fire born on a table has a 50% chance of burning again in the same place on the next table, and a carried patch never carries again (no patch lasts more than two tables). 'Fire lasts between tables' is retired. A table that resets keeps the fire it started with (fire lit since is lost). 'X bullet(s) spawn randomly at table start' (renamed from v24's ban card) sets its bullets loose again after a reset. The shop: no lists on the table (the hazards so far and banned cards are buttons in the rails), and the shop's pockets and cards are spread over the whole table."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -155,14 +156,15 @@ const RETIRED_CARDS = {
   sticky_walls: ["Walls are sticky", "utility"],
   chunky_up: ["Balls are larger", "utility"],
   chunky_down: ["Balls are smaller", "utility"],
-  red_wall_bullets: ["Red ball fires a bullet at the nearest blue every time it hits a wall", "anti_blue"] // (v23 only)
+  red_wall_bullets: ["Red ball fires a bullet at the nearest blue every time it hits a wall", "anti_blue"], // (v23 only)
+  fire_carries_over: ["Fire lasts between tables", "anti_blue"]
 };
 const PLAYLOG_TUNABLES = [
   "BULLET_BONUS_BOUNCES", "MAX_SPLIT_BULLETS", "WALL_BULLET_COUNT", "POCKET_SPRAY_BULLETS", "POCKET_LIGHTNING_RADIUS",
   "CHAIN_LIGHTNING_RANGE", "WALL_HIT_CASH", "INTEREST_PERCENT", "CONSOLATION_PRIZE",
   "BLUE_BOUNTY_REWARD", "EXTRA_BAN_SLOTS", "START_DURATION_CAP", "DURATION_CAP_PICK", "WIN_SETTLE_MAX_MS",
   "POST_WIN_FAST_FORWARD", "SHOTGUN_BULLETS", "SHOTGUN_SPREAD_DEGREES", "BULLET_TRAIL_SPACING", "BULLET_TRAIL_MAX",
-  "FIRE_ZONE_SIZE"
+  "FIRE_ZONE_SIZE", "FIRE_CARRY_CHANCE"
 ];
 
 const PlayLog = {
@@ -934,6 +936,8 @@ const BaseConfig = {
   BULLET_TRAIL_MAX: 300,
   // Fire zones card: a destroyed blue ball leaves fire this many times its own size, burning until the table ends
   FIRE_ZONE_SIZE: 3,
+  // The chance each patch of fire born on a table has of burning again on the next table (see FIRE CARRIES OVER)
+  FIRE_CARRY_CHANCE: 0.5,
   // Interest card: percent of your money paid at the end of each table
   INTEREST_PERCENT: 5,
   // Pocket jaws (see CUSHIONS AND POCKET JAWS): the angle between a jaw and the rail, in degrees, and how much of it
@@ -997,15 +1001,15 @@ const CategoryConfig = {
 // services in two rows, their pockets facing each other across the table against the side walls, each label beside
 // its pocket towards the middle (name, small note, price on a yellow tag); then the cue ball's spot; then the four
 // cards for sale, two rows of two, lying on the felt slightly tilted like dealt cards (see SHOP CARDS), each with its
-// pocket over its outer bottom corner and its price tag on its inner bottom corner; then the hazards and banned cards,
-// listed below the cards.
+// pocket over its outer bottom corner and its price tag on its inner bottom corner. The whole table is theirs, spread
+// from top to bottom: the hazards so far and the banned cards aren't listed on the table but behind two buttons in
+// the rails beside it (see updateHudRails and showRunList).
 //   Exit
 //   Recharge                  Sell
 //   +1 spare shot             +1 ban slot
 //              (cue ball)
 //   Red card (Meta)           Blue card (Destructive)
 //   Yellow card (Utility)     Green card (Money)
-//   Hazards so far / banned cards
 // The shop sells one card of each color but white (Ban Me cards are never sold): CardState.shopMods holds them in
 // SHOP_CARD_CATEGORIES order, card pocket shop_mod_1 is the first of them, and so on (see setUpShop).
 // Every position is in the shop table's units at its usual size (520 x 863.2, BaseConfig.BASE_WIDTH x BASE_HEIGHT),
@@ -1015,25 +1019,24 @@ const CategoryConfig = {
 const SHOP_CARD_CATEGORIES = Object.keys(CategoryConfig).filter((c) => c !== "ban_me");
 const shopCardPocketType = (category) => "shop_mod_" + (SHOP_CARD_CATEGORIES.indexOf(category) + 1);
 const SHOP_LAYOUT = {
-  exit: { x: 260, y: 70 },
+  exit: { x: 260, y: 78 },
   // (pockets on the left wall have their label to their right, and those on the right wall to their left; each
   // price tag is tilted a little, a different way each, like stickers)
   services: [
-    { type: "shop_top_up", x: 62, y: 160, tagTilt: -3 },
-    { type: "shop_scrap", x: 458, y: 160, tagTilt: 2.5 },
-    { type: "shop_spare", x: 62, y: 252, tagTilt: 2 },
-    { type: "shop_ban", x: 458, y: 252, tagTilt: -3.5 }
+    { type: "shop_top_up", x: 62, y: 178, tagTilt: -3 },
+    { type: "shop_scrap", x: 458, y: 178, tagTilt: 2.5 },
+    { type: "shop_spare", x: 62, y: 280, tagTilt: 2 },
+    { type: "shop_ban", x: 458, y: 280, tagTilt: -3.5 }
   ],
-  cue: { x: 260, y: 302 }, // (in the gap between the two top cards' tops, clear of every label)
+  cue: { x: 260, y: 340 }, // (in the gap between the two top cards' tops, clear of every label)
   // each card's centre and tilt (degrees, clockwise), its pocket, and its price tag's centre and tilt
   cards: [
-    { category: "meta", x: 160, y: 420, tilt: -4, pocket: { x: 96, y: 485 }, tag: { x: 218, y: 506, tilt: -8 } },
-    { category: "anti_blue", x: 360, y: 420, tilt: 3, pocket: { x: 424, y: 485 }, tag: { x: 302, y: 506, tilt: 6 } },
-    { category: "utility", x: 160, y: 638, tilt: 2.5, pocket: { x: 96, y: 703 }, tag: { x: 218, y: 724, tilt: -6 } },
-    { category: "money", x: 360, y: 638, tilt: -3.5, pocket: { x: 424, y: 703 }, tag: { x: 302, y: 724, tilt: 7 } }
+    { category: "meta", x: 160, y: 470, tilt: -4, pocket: { x: 96, y: 535 }, tag: { x: 218, y: 556, tilt: -8 } },
+    { category: "anti_blue", x: 360, y: 470, tilt: 3, pocket: { x: 424, y: 535 }, tag: { x: 302, y: 556, tilt: 6 } },
+    { category: "utility", x: 160, y: 712, tilt: 2.5, pocket: { x: 96, y: 777 }, tag: { x: 218, y: 798, tilt: -6 } },
+    { category: "money", x: 360, y: 712, tilt: -3.5, pocket: { x: 424, y: 777 }, tag: { x: 302, y: 798, tilt: 7 } }
   ],
-  cardScale: 140 / 115, // (a card on the table is 140 units wide: see SHOP CARDS)
-  listY: 754 // (where the hazards and banned cards list starts)
+  cardScale: 140 / 115 // (a card on the table is 140 units wide: see SHOP CARDS)
 };
 // A distance in the shop's layout units, on the table as it is now (it's larger with "The table is larger")
 function shopUnit(v) {
@@ -1863,39 +1866,39 @@ const STASH_ABILITY_DEFS = {
   vault: { name: "The Vault", rule: "The card in here keeps working, and never counts down." },
   charger: {
     name: "The Boiler",
-    rule: `The card in here does nothing, but gains ${BOILER_CHARGE} duration each table, up to your duration cap.`
+    rule: `The card in here is not active, but gains ${BOILER_CHARGE} duration each table, up to your duration cap.`
   },
   slot_machine: {
     name: "The Recycle Bin",
-    rule: "The card in here does nothing, and becomes a different random card at the start of each table."
+    rule: "The card in here is not active, and becomes a different random card at the start of each table."
   },
   insurance: {
     name: "The Breaker",
-    rule: "The card in here does nothing, but counts down. If you'd lose a spare shot, it's destroyed instead and you keep the spare."
+    rule: "The card in here is not active, but counts down. If you'd lose a spare shot, it's destroyed instead and you keep the spare."
   },
   pawn_shop: {
     name: "The Scale",
-    rule: "The card in here does nothing, and is sold at the end of the table for $1 per duration left."
+    rule: "The card in here is not active, and is sold at the end of the table for $1 per duration left."
   },
   shredder: {
     name: "The Shredder",
-    rule: "The card in here does nothing, and is destroyed at the end of the table: it won't show up again."
+    rule: "The card in here is not active, and is destroyed at the end of the table: it won't show up again."
   },
   magnet: {
     name: "The Magnet",
-    rule: "The card in here does nothing, and every new card is the same color as this."
+    rule: "The card in here is not active, and every new card is the same color as this."
   },
   sponge: {
     name: "The Sponge",
-    rule: "The card in here does nothing, but soaks up the table's hazards, losing 1 duration a table. One card per tier."
+    rule: "The card in here is not active, but soaks up the table's hazards, losing 1 duration a table. One card per tier."
   },
   hourglass: {
     name: "The Hourglass",
-    rule: "The card in here does nothing, and loses 1 duration a table. When it runs out, you pick a prize."
+    rule: "The card in here is not active, and loses 1 duration a table. When it runs out, you pick a prize."
   },
   faucet: {
     name: "The Watering Can",
-    rule: "The card in here does nothing, and loses 1 duration a table to give every card in your hand +1."
+    rule: "The card in here is not active, and loses 1 duration a table to give every card in your hand +1."
   }
 };
 // Each ability's icon on the slot's sleeve, above its name (see renderBonusSlot): a few plain shapes in ink on a 24 x 24
@@ -2682,7 +2685,7 @@ function fillCardTextPlaceholders(desc, modObj = null) {
     "Gain X spare shot(s)",
     `Gain ${RuleState.bannedCards.length} spare shot(s)`
   );
-  text = text.replace("(X right now)", `(${RuleState.bannedCards.length} right now)`);
+  text = text.replace("X bullet(s) spawn", `${RuleState.bannedCards.length} bullet(s) spawn`);
   text = text.replace(
     "white hits red, earn $X",
     `white hits red, earn $${RuleState.bannedCards.length * mult}`
@@ -3069,6 +3072,8 @@ const RuleState = {
   })(),
   hasTakenFirstShotThisStage:
     SaveStore.get("billiards_first_shot_taken") === "true",
+  // (Ban bullets card: they've come out on this attempt at the table, see spawnBanBullets)
+  banBulletsFired: SaveStore.get("billiards_ban_bullets_fired") === "true",
   progression: SAVED_PROGRESSION,
   handSize:
     parseInt(SaveStore.get("billiards_hand_size"), 10) ||
@@ -4153,13 +4158,15 @@ const CardLibrary = [
     description: "Any ball that touches a wall catches fire. Fire destroys blue balls after a few seconds.",
     execute: () => (PhysicsState.isWallsFire = true)
   },
-  {
-    id: "fire_carries_over",
-    category: "anti_blue",
-    title: "Fire lasts between tables",
-    description: "As long as this card is active, the fire on the table when it ends comes back on the next table.",
-    execute: () => {}
-  },
+  // RETIRED for now: "Fire lasts between tables". Fire carries over by default instead (see FIRE CARRIES OVER).
+  // Uncomment the lines below to put the card back (it would also need captureCarriedFire to check for it again).
+  // {
+  //   id: "fire_carries_over",
+  //   category: "anti_blue",
+  //   title: "Fire lasts between tables",
+  //   description: "As long as this card is active, the fire on the table when it ends comes back on the next table.",
+  //   execute: () => {}
+  // },
   {
     id: "wall_missile",
     category: "anti_blue",
@@ -4240,8 +4247,8 @@ const CardLibrary = [
   {
     id: "ban_bullets",
     category: "anti_blue",
-    title: "For every ban used, 1 bullet spawns when the table starts",
-    description: "On the table's first shot, one bullet per ban you've used (X right now) appears somewhere on the table and ricochets around like any bullet.",
+    title: "X bullet(s) spawn randomly at table start",
+    description: "One for every ban you've used. On the table's first shot, and the first shot after it resets, they appear at random spots and ricochet around like any bullet.",
     execute: () => (PhysicsState.isBanBullets = true)
   },
   {
@@ -5188,6 +5195,7 @@ function saveProgress(force = false) {
       "billiards_first_shot_taken",
       (!!RuleState.hasTakenFirstShotThisStage).toString()
     );
+    put("billiards_ban_bullets_fired", (!!RuleState.banBulletsFired).toString());
     put("billiards_cue_placed", (!!RuleState.cueBallPlacedThisStage).toString());
     put("billiards_progression", RuleState.progression);
     put("billiards_hand_size", String(RuleState.handSize));
@@ -7142,6 +7150,7 @@ function generateStage() {
     RuleState.shufflesRemaining = 2;
     RuleState.hasTakenFirstShotThisStage = false;
     RuleState.cueBallPlacedThisStage = false;
+    RuleState.banBulletsFired = false;
   }
   RuleState.redIsCueConsumed = false;
 
@@ -7701,17 +7710,14 @@ function resetStage(opts = {}) {
   clearPendingWin();
   if (fromBan) PlayLog.noteBanReset();
   PlayLog.onReset();
-  if (fromBan) {
-    // the leftover fire this table started with (not marks made since)
-    RuleState.carriedScorchNodes = (RuleState.startScorchNodes || []).map((n) => ({ ...n }));
-  } else {
-    captureCarriedFire();
-  }
-  UIState.scorchNodes = []; // the reset table starts clean (leftover fire, if carried, is put back below)
+  // the fire this table started with comes back, not fire lit since (see FIRE CARRIES OVER)
+  RuleState.carriedScorchNodes = (RuleState.startScorchNodes || []).map((n) => ({ ...n }));
+  UIState.scorchNodes = []; // the reset table starts clean (its starting fire is put back below)
   PhysicsState.isTargetUnlocked = false; // ...and locked pockets lock again
   UIState.lightningScorches = [];
 
   RuleState.bankedCurrency = 0;
+  RuleState.banBulletsFired = false; // (the reset table sets the ban bullets loose again: see spawnBanBullets)
   RuleState.stageBluesDestroyed = 0;
   RuleState.currentNoScratchStreak = 0;
   RuleState.currentHoleInOneStreak = 0;
@@ -7827,6 +7833,7 @@ function resetGameRun() {
   RuleState.shufflesRemaining = 2;
   RuleState.hasTakenFirstShotThisStage = false;
   RuleState.cueBallPlacedThisStage = false;
+  RuleState.banBulletsFired = false;
   RuleState.redIsCueConsumed = false;
 
   RuleState.calledPocket = null;
@@ -12693,7 +12700,7 @@ function hazardTitle(id) {
   let d = HazardLibrary.find((h) => h.id === id);
   return d ? d.title : id;
 }
-// ---- "Fire lasts between tables": carried scorch marks remember the size of the table they were made on. If the next
+// ---- Fire carried over (see FIRE CARRIES OVER): carried scorch marks remember the size of the table they were made on. If the next
 // table is a different size ("Table is larger" comes and goes), they move to the same relative spot on the new table
 // (the marks keep their size, since balls are the same size on both) and stay inside the cushions.
 function fitScorchNodesToTable(nodes) {
@@ -13284,8 +13291,9 @@ function fireShotgunBlast(ball, dirX, dirY, strokeId) {
   }
 }
 
-// ---- Ban bullets card: on the table's first shot, one bullet per ban used appears at a random open spot, flying off
-// in a random direction, and from then on it's a bullet like any other (bounces, the bounce card, fire trails...).
+// ---- Ban bullets card: on the table's first shot, and the first shot after the table resets (a lost shot, or a ban:
+// banBulletsFired is cleared each time), one bullet per ban used appears at a random open spot, flying off in a random
+// direction, and from then on it's a bullet like any other (bounces, the bounce card, fire trails...).
 // An open spot is well clear of the cushions, of every pocket (and hole), and of every ball, so no bullet starts
 // inside a wall, falls straight off the table or hits something the moment it appears; a spot that can't be found
 // in a couple of hundred tries is skipped. They're not part of the shot: they carry no stroke, so a target they knock
@@ -13322,10 +13330,14 @@ function spawnBanBullets() {
 // chance each frame of a flame rising from it.
 const MAX_SCORCH_NODES = 500;
 function addScorchNode(node) {
-  let alreadyBurning = UIState.scorchNodes.some(
+  let alreadyBurning = UIState.scorchNodes.find(
     (n) => n.radius >= node.radius * 0.8 && Math.hypot(n.x - node.x, n.y - node.y) < node.radius * 0.5
   );
-  if (alreadyBurning) return;
+  if (alreadyBurning) {
+    // (a carried-over patch lit again on this table counts as born here: see FIRE CARRIES OVER)
+    if (!node.carriedOver) alreadyBurning.carriedOver = false;
+    return;
+  }
   UIState.scorchNodes.push(node);
   if (UIState.scorchNodes.length > MAX_SCORCH_NODES) {
     UIState.scorchNodes.shift();
@@ -15316,8 +15328,8 @@ function drawShopTag(text, cx, cy, tiltDeg, size) {
   return w;
 }
 
-// The shop's table text (see THE SHOP's layout): the cards for sale, every pocket's label and price, and the hazards
-// and banned cards list. Everything is placed and sized in the layout's units (shopUnit), not by zs.
+// The shop's table text (see THE SHOP's layout): the cards for sale, and every pocket's label and price. Everything is
+// placed and sized in the layout's units (shopUnit), not by zs.
 function drawShopOverlays(zs) {
   ctx.textBaseline = "alphabetic";
   if (!RuleState.isShopActive) return;
@@ -15380,79 +15392,6 @@ function drawShopOverlays(zs) {
     drawShopTag(price, x + (isLeft ? tagW / 2 : -tagW / 2), y + u(5 + 14), service.tagTilt, size);
   });
 
-  // The hazards seen this run (banned ones stay on the list, marked "(banned)") and the banned cards, listed below the
-  // cards: one centred column of hazards, or, with banned cards too, the two lists side by side, each wrapped to its
-  // half of the table. A list too long for the room left is drawn smaller, so it always ends above the bottom cushion.
-  const wrap = (text, maxWidth) => {
-    let words = text.split(" ");
-    let lines = [];
-    let line = words[0] || "";
-    for (let j = 1; j < words.length; j++) {
-      if (ctx.measureText(line + " " + words[j]).width < maxWidth) line += " " + words[j];
-      else {
-        lines.push(line);
-        line = words[j];
-      }
-    }
-    if (line) lines.push(line);
-    return lines;
-  };
-  let shopHazardList = [
-    ...RuleState.runHazards,
-    ...RuleState.bannedHazards.filter((id) => !RuleState.runHazards.includes(id))
-  ];
-  let hazardLines = shopHazardList
-    .map((id) => HazardLibrary.find((m) => m.id === id))
-    .filter(Boolean)
-    .map((h) => "• " + h.title + (RuleState.bannedHazards.includes(h.id) ? " (banned)" : ""));
-  let bannedLines = RuleState.bannedCards
-    .map((id) => {
-      let modDef = CardLibrary.find((m) => m.id === id);
-      if (!modDef) return null;
-      // (a card that paid out when banned shows the amount it paid)
-      let paid = (RuleState.bannedCardValues || {})[id];
-      return "• " + parseCardTextPlain(modDef.title, paid !== undefined ? { banPaid: paid } : null);
-    })
-    .filter(Boolean);
-  let sections = [{ head: "Hazards so far:", items: hazardLines.length ? hazardLines : ["N/A"] }];
-  if (bannedLines.length) sections.push({ head: "Banned cards:", items: bannedLines });
-  const margin = u(30);
-  const gutter = u(18);
-  const colWidth = (WIDTH - 2 * margin - gutter * (sections.length - 1)) / sections.length;
-  const listTop = u(SHOP_LAYOUT.listY);
-  const room = HEIGHT - u(15 + 6) - listTop; // (clear of the bottom cushion)
-  const HEAD_LINE = 21;
-  const ITEM_LINE = 18;
-  // (each column's lines at a given size: its heading, then each item wrapped to the column's width)
-  const layOut = (fit) =>
-    sections.map((sec) => {
-      ctx.font = font(13 * fit, "normal");
-      let lines = [];
-      sec.items.forEach((item) => wrap(item, colWidth).forEach((text) => lines.push(text)));
-      return { head: sec.head, lines: lines, height: u(HEAD_LINE + lines.length * ITEM_LINE) * fit };
-    });
-  let fit = 1;
-  let columns = layOut(fit);
-  while (fit > 0.5 && Math.max(...columns.map((c) => c.height)) > room) {
-    fit -= 0.05;
-    columns = layOut(fit);
-  }
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  columns.forEach((c, k) => {
-    const cx = margin + colWidth / 2 + k * (colWidth + gutter);
-    let y = listTop;
-    ctx.fillStyle = THEME.white;
-    ctx.font = font(14 * fit);
-    ctx.fillText(c.head, cx, y + (u(HEAD_LINE - 4) * fit) / 2);
-    y += u(HEAD_LINE) * fit;
-    ctx.fillStyle = withAlpha(THEME.white, 0.85);
-    ctx.font = font(13 * fit, "normal");
-    c.lines.forEach((text) => {
-      ctx.fillText(text, cx, y + (u(ITEM_LINE - 3) * fit) / 2);
-      y += u(ITEM_LINE) * fit;
-    });
-  });
   ctx.restore();
   ctx.textBaseline = "alphabetic";
 }
@@ -15969,7 +15908,54 @@ function showHazardInfo(id, state, from) {
 document.addEventListener("click", (e) => {
   const strip = e.target.closest && e.target.closest("#hud-left .hud-hazard");
   if (strip) showHazardInfo(strip.dataset.hazard, strip.dataset.state, strip.dataset.from);
+  const listBtn = e.target.closest && e.target.closest(".hud-list-btn");
+  if (listBtn) showRunList(listBtn.dataset.list);
 });
+
+// ---- THE RUN'S LISTS: the hazards seen so far this run (banned ones stay on it, marked "(banned)"), and the cards
+// banned. In the shop they're two buttons in the rails beside the table, "Hazards so far" and "Banned cards" (see
+// updateHudRails), each opening its list in the same box as a hazard's.
+function getRunHazardLines() {
+  let ids = [...RuleState.runHazards, ...RuleState.bannedHazards.filter((id) => !RuleState.runHazards.includes(id))];
+  return ids
+    .map((id) => HazardLibrary.find((m) => m.id === id))
+    .filter(Boolean)
+    .map((h) => h.title + (RuleState.bannedHazards.includes(h.id) ? " (banned)" : ""));
+}
+function getBannedCardLines() {
+  return RuleState.bannedCards
+    .map((id) => {
+      let modDef = CardLibrary.find((m) => m.id === id);
+      if (!modDef) return null;
+      // (a card that paid out when banned shows the amount it paid)
+      let paid = (RuleState.bannedCardValues || {})[id];
+      return parseCardTextPlain(modDef.title, paid !== undefined ? { banPaid: paid } : null);
+    })
+    .filter(Boolean);
+}
+function showRunList(kind) {
+  const modal = document.getElementById("tip-modal");
+  const content = document.getElementById("tip-modal-content");
+  if (!modal || !content) return;
+  let lines = kind === "banned" ? getBannedCardLines() : getRunHazardLines();
+  modal.querySelector("h3").textContent = kind === "banned" ? "Banned cards" : "Hazards so far";
+  modal.querySelector(".dev-menu-header").style.background = kind === "banned" ? THEME.ink : THEME.red;
+  content.innerHTML = "";
+  if (lines.length === 0) {
+    const none = document.createElement("div");
+    none.style.cssText = `color: ${THEME.grey};`;
+    none.textContent = kind === "banned" ? "No cards banned yet." : "No hazards yet.";
+    content.appendChild(none);
+  }
+  lines.forEach((text, i) => {
+    const row = document.createElement("div");
+    row.style.cssText = `font-size: 16px; font-weight: 900; line-height: 1.25;${i ? " margin-top: 10px;" : ""}`;
+    row.textContent = text;
+    content.appendChild(row);
+  });
+  modalOverlay.style.display = "block";
+  modal.style.display = "flex";
+}
 
 // The bonus slot's sleeve, tapped: what the slot does, in the same box as a hazard's (see renderBonusSlot)
 function showBonusSlotInfo() {
@@ -16053,6 +16039,7 @@ function updateHudRails() {
     mult: shop ? 1 : DerivedState.getIncomeMultiplier(),
     bans: RuleState.bannedCards.length,
     maxBans: getMaxBans(),
+    seenHazards: shop ? getRunHazardLines().length : 0,
     bluesLeft:
       RuleState.isAltWinBlue && !shop
         ? PhysicsState.balls.filter((b) => b.configId && b.configId.startsWith("blue")).length
@@ -16083,6 +16070,11 @@ function updateHudRails() {
     (state.free ? `<div class="hud-tag">Free</div>` : "") +
     // (a single hazard sits at the bottom; two or more share all the room below the numbers)
     (hazards.length > 1 ? "" : `<div class="hud-fill"></div>`) +
+    // (in the shop: the hazards so far, behind a button at the bottom, see THE RUN'S LISTS)
+    (shop
+      ? `<button type="button" class="hud-list-btn" data-list="hazards" aria-label="Hazards so far: ${state.seenHazards}">` +
+        `<span>Hazards so far (${state.seenHazards})</span></button>`
+      : "") +
     // (the strips share the room evenly; with two or more, each name stays on one line and is cut short with "...")
     (hazards.length
       ? label("Hazard") +
@@ -16117,6 +16109,11 @@ function updateHudRails() {
         state.trickWhy.map((name) => `<div class="hud-trick-why">${esc(name)}</div>`).join("")
       : "") +
     `<div class="hud-fill"></div>` +
+    // (in the shop: the banned cards, behind a button at the bottom, see THE RUN'S LISTS)
+    (shop
+      ? `<button type="button" class="hud-list-btn" data-list="banned" aria-label="Banned cards: ${state.bans}">` +
+        `<span>Banned cards (${state.bans})</span></button>`
+      : "") +
     (state.ff
       ? `<div class="hud-ff"><svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true">` +
         `<polygon points="0,0 8,6 0,12" fill="${THEME.white}"></polygon><polygon points="8,0 16,6 8,12" fill="${THEME.white}"></polygon></svg>` +
@@ -18077,22 +18074,23 @@ function canTakeShot(players) {
   return !isTableMoving;
 }
 
-// "Fire lasts between tables": when a table ends, all its fire is kept for the next table. The card counts wherever it
-// works (the hand, the Vault, or as the table's New Card). The shop isn't a table: fire carried into it waits there
-// and comes back on the table after it.
+// ---- FIRE CARRIES OVER: when a table is won, each patch of fire born on it has a FIRE_CARRY_CHANCE chance of burning
+// again in the same place on the next table (scaled to that table's size: see fitScorchNodesToTable). A patch that was
+// itself carried over never carries again, so no patch of fire lasts more than two tables. (This used to take the "Fire
+// lasts between tables" card, which carried all of it, every table.) The shop isn't a table: fire carried into it
+// waits there and comes back on the table after it. A table that resets (a lost shot, or a ban) starts again with the
+// fire it started with, the fire carried into it, and loses what was lit since (see resetStage).
 function captureCarriedFire() {
   if (RuleState.isShopActive) return; // (leaving the shop: keep what was carried in)
-  let hasFireCarry = checkCardActive("fire_carries_over");
-  if (hasFireCarry && UIState.scorchNodes && UIState.scorchNodes.length > 0) {
-    RuleState.carriedScorchNodes = UIState.scorchNodes.map((n) => ({
+  RuleState.carriedScorchNodes = (UIState.scorchNodes || [])
+    .filter((n) => !n.carriedOver && Math.random() < BaseConfig.FIRE_CARRY_CHANCE)
+    .map((n) => ({
       ...n,
       life: 1800,
+      carriedOver: true,
       tableW: n.tableW || WIDTH,
       tableH: n.tableH || HEIGHT
     }));
-  } else {
-    RuleState.carriedScorchNodes = [];
-  }
 }
 
 function lerp(start, end, factor) {
@@ -18440,7 +18438,6 @@ function handlePointerEnd() {
   UIState.isFastForwarding = false;
 
   if (!GameState.isDragging) return;
-  let isTablesFirstShot = !RuleState.hasTakenFirstShotThisStage; // (see spawnBanBullets)
 
   // (the shot aims where the player was aiming just before lifting: see RELEASE AIM)
   GameState.dragCurrent = getReleaseAimPoint();
@@ -18524,8 +18521,11 @@ function handlePointerEnd() {
       let curvedDx = drag.dx * scaleFactor;
       let curvedDy = drag.dy * scaleFactor;
 
-      // (Ban bullets card: the table's first shot sets them loose)
-      if (isTablesFirstShot && PhysicsState.isBanBullets) spawnBanBullets();
+      // (Ban bullets card: the first shot at the table, or at it again after a reset, sets them loose)
+      if (PhysicsState.isBanBullets && !RuleState.banBulletsFired) {
+        RuleState.banBulletsFired = true;
+        spawnBanBullets();
+      }
 
       shooters.forEach((player) => {
         player.strokeId = currentStrokeId;
@@ -19177,10 +19177,15 @@ function openTierScreen(onDone) {
           if (picked) return;
           picked = true;
           AudioSys.buttonPress();
-          // (the picked offer stays, the other in its group fades, and that group can't be pressed again)
+          // (the picked offer stays; the other in its group fades away completely, keeping its place so the picked
+          // one doesn't jump; and that group can't be pressed again)
           btnContainer.querySelectorAll(".tier-offer").forEach((b) => {
             b.style.pointerEvents = "none";
-            if (b !== btn) b.style.opacity = "0.35";
+            if (b !== btn) {
+              b.style.transition = "opacity 0.2s ease, visibility 0s linear 0.2s";
+              b.style.opacity = "0";
+              b.style.visibility = "hidden";
+            }
           });
           if (offer === "card") {
             cardRewardWaiting = true;
