@@ -81,7 +81,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 22;
+const GAME_VERSION = 25;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -104,7 +104,10 @@ const GAME_CHANGELOG = [
   "v19: 'Cue ball is sticky', 'Walls are sticky', 'Balls are larger' and 'Balls are smaller' are retired for now.",
   "v20: The Boiler charges its card 2 a table (it was 3). Earthquake walls shake once per shot, on the cue ball's first bounce (it was every bounce). Pockets that attract balls no longer pull a ball into a pocket closed to it (a blue ball held against a blue barrier shook there for ever), and a ball shaking in place in a pocket's pull for a second is let go until the next shot, so the table can come to rest.",
   "v21: A shot aims where you were aiming 80 ms before your finger lifted, not where it lifted (lifting nudges the aim); its strength still comes from where it lifted. This was in the game before and had been lost.",
-  "v22: The marked blue ball (A marked blue ball pays $5) pays its bonus when it's sunk as a target ball too, with 'Blue balls also act as target balls' (only destroying it paid before)."
+  "v22: The marked blue ball (A marked blue ball pays $5) pays its bonus when it's sunk as a target ball too, with 'Blue balls also act as target balls' (only destroying it paid before).",
+  "v23: Four new Destructive cards for bullets and fire: 'Cue ball fires 3 bullets in the opposite direction every shot', 'Bullets leave fire trails', 'Destroyed blues leave a large fiery ground zone' and 'Red ball fires a bullet at the nearest blue every time it hits a wall'.",
+  "v24: 'Red ball fires a bullet at the nearest blue every time it hits a wall' is removed (new in v23). New Destructive card: 'For every ban used, 1 bullet spawns when the table starts' (on its first shot, at random open spots; they're not part of the shot, so they can't make trick shots). Fire trails and fire zones now burn until the table ends (they faded). Bullets never affect the white ball: they pass straight through it, whatever its role.",
+  "v25: Fire always burns to the end of the table: no patch of fire on the felt burns down any more (scorch marks faded after about 30 seconds of play), and a burning ball's babies keep burning when it splits. Only the No more fire hazard puts fire out; the table holds up to 500 patches."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -151,13 +154,15 @@ const RETIRED_CARDS = {
   sticky_cue: ["Cue ball is sticky", "utility"],
   sticky_walls: ["Walls are sticky", "utility"],
   chunky_up: ["Balls are larger", "utility"],
-  chunky_down: ["Balls are smaller", "utility"]
+  chunky_down: ["Balls are smaller", "utility"],
+  red_wall_bullets: ["Red ball fires a bullet at the nearest blue every time it hits a wall", "anti_blue"] // (v23 only)
 };
 const PLAYLOG_TUNABLES = [
   "BULLET_BONUS_BOUNCES", "MAX_SPLIT_BULLETS", "WALL_BULLET_COUNT", "POCKET_SPRAY_BULLETS", "POCKET_LIGHTNING_RADIUS",
   "CHAIN_LIGHTNING_RANGE", "WALL_HIT_CASH", "INTEREST_PERCENT", "CONSOLATION_PRIZE",
   "BLUE_BOUNTY_REWARD", "EXTRA_BAN_SLOTS", "START_DURATION_CAP", "DURATION_CAP_PICK", "WIN_SETTLE_MAX_MS",
-  "POST_WIN_FAST_FORWARD"
+  "POST_WIN_FAST_FORWARD", "SHOTGUN_BULLETS", "SHOTGUN_SPREAD_DEGREES", "BULLET_TRAIL_SPACING", "BULLET_TRAIL_MAX",
+  "FIRE_ZONE_SIZE"
 ];
 
 const PlayLog = {
@@ -919,6 +924,16 @@ const BaseConfig = {
   BULLET_LOOP_NUDGE_DEGREES: 8,
   // Wall bullets card: bullets fired each time the cue ball hits a wall
   WALL_BULLET_COUNT: 2,
+  // Shotgun card: bullets fired out of the back of the cue ball each shot, fanned over this many degrees in all (a
+  // tight blast: see fireShotgunBlast)
+  SHOTGUN_BULLETS: 3,
+  SHOTGUN_SPREAD_DEGREES: 12,
+  // Fire trails card: a bullet leaves a small patch of fire every BULLET_TRAIL_SPACING units it flies, burning until the
+  // table ends (at most BULLET_TRAIL_MAX trail patches at once: see leaveBulletFireTrails)
+  BULLET_TRAIL_SPACING: 30,
+  BULLET_TRAIL_MAX: 300,
+  // Fire zones card: a destroyed blue ball leaves fire this many times its own size, burning until the table ends
+  FIRE_ZONE_SIZE: 3,
   // Interest card: percent of your money paid at the end of each table
   INTEREST_PERCENT: 5,
   // Pocket jaws (see CUSHIONS AND POCKET JAWS): the angle between a jaw and the rail, in degrees, and how much of it
@@ -2667,6 +2682,7 @@ function fillCardTextPlaceholders(desc, modObj = null) {
     "Gain X spare shot(s)",
     `Gain ${RuleState.bannedCards.length} spare shot(s)`
   );
+  text = text.replace("(X right now)", `(${RuleState.bannedCards.length} right now)`);
   text = text.replace(
     "white hits red, earn $X",
     `white hits red, earn $${RuleState.bannedCards.length * mult}`
@@ -2879,8 +2895,11 @@ function physicsEffectDefaults() {
     isWallBullets: false,
     isAnyBallWallTrigger: false,
     isPocketSpray: false,
-    isWallPocketLightning: false
-  
+    isWallPocketLightning: false,
+    isShotgunCue: false,
+    isBulletFireTrails: false,
+    isBlueFireZones: false,
+    isBanBullets: false
   };
 }
 
@@ -4194,9 +4213,36 @@ const CardLibrary = [
     id: "bullet_bounces",
     category: "anti_blue",
     title: `Bullets bounce ${BaseConfig.BULLET_BONUS_BOUNCES} additional times`,
-    description:
-      "Works on every bullet: the turret, bullets from destroyed blue balls, bullets fired off walls, and bullets sprayed from pockets.",
+    description: "Works on every bullet, whatever fired it.",
     execute: () => (PhysicsState.isBulletBounceBonus = true)
+  },
+  {
+    id: "shotgun_cue",
+    category: "anti_blue",
+    title: `Cue ball fires ${BaseConfig.SHOTGUN_BULLETS} bullets in the opposite direction every shot`,
+    description: "A tight shotgun blast out the back of the cue ball, away from where you aim. Every shot, including shots taken while it's moving.",
+    execute: () => (PhysicsState.isShotgunCue = true)
+  },
+  {
+    id: "bullet_fire_trails",
+    category: "anti_blue",
+    title: "Bullets leave fire trails",
+    description: "Every bullet leaves a trail of fire behind it, and any ball that rolls over it catches fire. Needs another card that fires bullets.",
+    execute: () => (PhysicsState.isBulletFireTrails = true)
+  },
+  {
+    id: "blue_fire_zones",
+    category: "anti_blue",
+    title: "Destroyed blues leave a large fiery ground zone",
+    description: "Wherever a blue ball is destroyed, a big patch of fire burns for the rest of the table. Any ball that rolls into it catches fire.",
+    execute: () => (PhysicsState.isBlueFireZones = true)
+  },
+  {
+    id: "ban_bullets",
+    category: "anti_blue",
+    title: "For every ban used, 1 bullet spawns when the table starts",
+    description: "On the table's first shot, one bullet per ban you've used (X right now) appears somewhere on the table and ricochets around like any bullet.",
+    execute: () => (PhysicsState.isBanBullets = true)
   },
   {
     id: "wall_bullets",
@@ -8244,6 +8290,8 @@ Events.on(engine, "collisionActive", (event) => {
   for (let i = 0; i < event.pairs.length; i++) {
     const pair = event.pairs[i];
     const { bodyA, bodyB } = pair;
+    // (bullets never affect the white ball: see BULLETS NEVER AFFECT THE WHITE BALL)
+    if ((bodyA.isWeaponBullet && bodyB.label === "white") || (bodyB.isWeaponBullet && bodyA.label === "white")) continue;
 
     let isACue =
       RuleState.playerRoles.includes(bodyA.label) || bodyA.isWeaponBullet;
@@ -8274,6 +8322,10 @@ Events.on(engine, "collisionStart", (event) => {
     const isBMine = bodyB.label === "mine";
     const isABullet = bodyA.isWeaponBullet;
     const isBBullet = bodyB.isWeaponBullet;
+    // BULLETS NEVER AFFECT THE WHITE BALL: a bullet passes straight through the white ball (the ball labelled white,
+    // whatever its role: as the cue ball, a turret, or a target), and nothing about the contact counts: no push, no
+    // explosion, no braking, no trigger, no trick-shot log. Checked first, before anything reacts to the pair.
+    if ((isABullet && bodyB.label === "white") || (isBBullet && bodyA.label === "white")) return;
 
     const isAWhite = bodyA.label === "white" || isABullet;
     const isBWhite = bodyB.label === "white" || isBBullet;
@@ -8430,6 +8482,7 @@ Events.on(engine, "beforeUpdate", () => {
   processBallDestructionAndSplits();
   updateChainLightning();
   bounceBulletsOffPockets();
+  leaveBulletFireTrails(); // (Fire trails card)
 
   if (UIState.hasStarted) {
     if (PhysicsState.isSticky) updateStickyBalls();
@@ -9500,7 +9553,7 @@ function handleBulletImpacts(
     let bullet = isABullet ? bodyA : bodyB;
     let other = isABullet ? bodyB : bodyA;
 
-    if (other.label === "white" && RuleState.isTurretWhite) return true;
+    if (other.label === "white") return true; // (never reached: see BULLETS NEVER AFFECT THE WHITE BALL)
     if (other.isWeaponBullet) return true;
 
     let isOtherWall = isABullet ? isBWall : isAWall;
@@ -10965,15 +11018,12 @@ function processBallDestructionAndSplits() {
       }
 
       if (b.destroyByFire) {
-        UIState.scorchNodes.push({
+        addScorchNode({
           x: b.position.x + (Math.random() - 0.5) * 2,
           y: b.position.y + (Math.random() - 0.5) * 2,
           radius: b.customRadius * (0.8 + Math.random() * 0.4) * 1.25,
           life: 1800
         });
-        if (UIState.scorchNodes.length > 300) {
-          UIState.scorchNodes.shift();
-        }
       }
 
       if (b.label === "blue") {
@@ -11078,8 +11128,9 @@ function processBallDestructionAndSplits() {
         child.parentBody = b;
         // Marked blue ball card: one baby keeps the mark
         if (k === 0 && b.isBountyMarked) child.isBountyMarked = true;
-        child.isOnFire = false;
-        child.ignitionTime = null;
+        // (a burning ball's babies keep burning: see FIRE ALWAYS BURNS TO THE END OF THE TABLE)
+        child.isOnFire = !!b.isOnFire;
+        child.ignitionTime = b.isOnFire ? simNow() : null;
 
         newBalls.push(child);
       }
@@ -12224,15 +12275,12 @@ function updateFireMechanics() {
     let distSq = dx * dx + dy * dy;
 
     if (speed > 0.5 && distSq > 400) {
-      UIState.scorchNodes.push({
+      addScorchNode({
         x: ball.position.x + (Math.random() - 0.5) * 2,
         y: ball.position.y + (Math.random() - 0.5) * 2,
         radius: ball.customRadius * (0.8 + Math.random() * 0.4) * 1.25,
         life: 1800
       });
-      if (UIState.scorchNodes.length > 300) {
-        UIState.scorchNodes.shift();
-      }
       ball.lastScorchPos = { x: ball.position.x, y: ball.position.y };
     }
   });
@@ -12258,26 +12306,21 @@ function updateFireMechanics() {
     }
   });
 
-  // Scorch marks only burn down while the table is running: not while it's frozen (before the first touch, or with a
-  // menu open) and not before the table's first shot, when fire can't spread anyway. They used to burn down from the
-  // moment the table appeared, so fire carried over from the last table could die before the first shot.
-  // (The no-fire hazard still puts them out quickly either way.)
-  let isFireClockRunning =
-    !UIState.isTableFrozen &&
-    engine.timing.timeScale > 0 &&
-    RuleState.hasTakenFirstShotThisStage;
+  // FIRE ALWAYS BURNS TO THE END OF THE TABLE: no patch of fire burns down (they used to fade after about 30 seconds of
+  // play). Only the "No more fire" hazard puts them out, quickly. The one limit is how many patches the table holds
+  // (see addScorchNode). (A patch from an older save, part burned down, is brought back to full.)
   for (let i = UIState.scorchNodes.length - 1; i >= 0; i--) {
     let node = UIState.scorchNodes[i];
 
     if (isNoFireHazard) node.life -= 30;
-    else if (isFireClockRunning) node.life -= 1;
+    else node.life = Math.max(node.life, 1800);
 
     if (node.life <= 0) {
       UIState.scorchNodes.splice(i, 1);
       continue;
     }
 
-    if (Math.random() < 0.015) {
+    if (Math.random() < (node.flameRate || 0.015)) {
       let pTrail = UIState.firePool.find((fp) => !fp.active);
       if (pTrail) {
         pTrail.active = true;
@@ -12463,6 +12506,7 @@ function processBlueReward(x, y, strokeId = null, body = null) {
     spawnCurrencyFlyer(x, y, mult);
   }
   payBlueBounty(body, x, y, "destroyed"); // (the marked ball's bonus, on top)
+  if (PhysicsState.isBlueFireZones) leaveFireZone(x, y, body); // (Fire zones card)
   RuleState.stageBluesDestroyed = (RuleState.stageBluesDestroyed || 0) + 1;
   PhysicsState.bluesPocketedThisShot++;
   logBlueDestruction();
@@ -13225,19 +13269,126 @@ function nudgeLoopingBullet(bullet, vx, vy, nx, ny) {
   bullet.loopNudges = (bullet.loopNudges || 0) + 1;
   return out;
 }
+// ---- Shotgun card: each shot, SHOTGUN_BULLETS bullets fly out of the back of the cue ball, fanned evenly over
+// SHOTGUN_SPREAD_DEGREES around the direction given (the opposite of the aim), from just outside the ball. One pew.
+function fireShotgunBlast(ball, dirX, dirY, strokeId) {
+  let count = BaseConfig.SHOTGUN_BULLETS;
+  let spread = (BaseConfig.SHOTGUN_SPREAD_DEGREES * Math.PI) / 180;
+  let offset = ball.customRadius + BaseConfig.BALL_RADIUS * BaseConfig.CHUNK_SCALE * 0.5 + 3;
+  let aim = Math.atan2(dirY, dirX);
+  for (let i = 0; i < count; i++) {
+    let a = count === 1 ? aim : aim - spread / 2 + (spread * i) / (count - 1);
+    let dx = Math.cos(a);
+    let dy = Math.sin(a);
+    spawnBullet(ball.position.x + dx * offset, ball.position.y + dy * offset, dx, dy, strokeId, i > 0);
+  }
+}
+
+// ---- Ban bullets card: on the table's first shot, one bullet per ban used appears at a random open spot, flying off
+// in a random direction, and from then on it's a bullet like any other (bounces, the bounce card, fire trails...).
+// An open spot is well clear of the cushions, of every pocket (and hole), and of every ball, so no bullet starts
+// inside a wall, falls straight off the table or hits something the moment it appears; a spot that can't be found
+// in a couple of hundred tries is skipped. They're not part of the shot: they carry no stroke, so a target they knock
+// in can't be a trick shot (see TRICK SHOT EVALUATION RULES: the target's stroke must match the cue ball's).
+function spawnBanBullets() {
+  let count = RuleState.bannedCards.length;
+  if (count <= 0) return;
+  let bulletRadius = BaseConfig.BALL_RADIUS * BaseConfig.CHUNK_SCALE * 0.5;
+  let edge = BaseConfig.CUSHION_DEPTH * BaseConfig.CHUNK_SCALE + bulletRadius + 12;
+  let isOpen = (x, y) =>
+    PhysicsState.activePockets.every((p) => Math.hypot(p.x - x, p.y - y) > getPocketRadius(p) * 2 + bulletRadius) &&
+    PhysicsState.balls.every(
+      (b) => Math.hypot(b.position.x - x, b.position.y - y) > (b.customRadius || 0) + bulletRadius + 8
+    );
+  let fired = 0;
+  for (let i = 0; i < count; i++) {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      let x = edge + Math.random() * (WIDTH - 2 * edge);
+      let y = edge + Math.random() * (HEIGHT - 2 * edge);
+      if (!isOpen(x, y)) continue;
+      let a = Math.random() * Math.PI * 2;
+      spawnBullet(x, y, Math.cos(a), Math.sin(a), null, fired > 0);
+      fired++;
+      break;
+    }
+  }
+}
+
+// ---- Adds a patch of fire to the table (a scorch node: see updateFireMechanics, which lights balls that roll over
+// one, and drawScorch). Every patch burns until the table ends (see FIRE ALWAYS BURNS TO THE END OF THE TABLE), so the
+// only limit is how many the table holds, MAX_SCORCH_NODES: past that, the oldest goes, so lots of fire never bogs the
+// game down. To keep well under it, a patch isn't added where one at least as big already burns (a burning ball rolling
+// back over its own trail adds nothing). Every scorch node goes through here. A node can carry its own flameRate, the
+// chance each frame of a flame rising from it.
+const MAX_SCORCH_NODES = 500;
+function addScorchNode(node) {
+  let alreadyBurning = UIState.scorchNodes.some(
+    (n) => n.radius >= node.radius * 0.8 && Math.hypot(n.x - node.x, n.y - node.y) < node.radius * 0.5
+  );
+  if (alreadyBurning) return;
+  UIState.scorchNodes.push(node);
+  if (UIState.scorchNodes.length > MAX_SCORCH_NODES) {
+    UIState.scorchNodes.shift();
+  }
+}
+
+// ---- Fire trails card: each bullet in flight leaves a small patch of fire every BULLET_TRAIL_SPACING units, burning
+// until the table ends. No new patch where a trail already burns (bullets crossing the same lane don't pile patches
+// up), and trails are kept to BULLET_TRAIL_MAX patches (past that, the oldest trail patch goes), so a table full of
+// bouncing bullets can't crowd out other fire. None under the "No more fire" hazard, or off the table.
+function leaveBulletFireTrails() {
+  if (!PhysicsState.isBulletFireTrails || DerivedState.isHazardActive("no_fire")) return;
+  PhysicsState.balls.forEach((b) => {
+    if (!b.isWeaponBullet || b.toDestroy) return;
+    let x = b.position.x;
+    let y = b.position.y;
+    let last = b.lastTrailPos;
+    if (last && Math.hypot(x - last.x, y - last.y) < BaseConfig.BULLET_TRAIL_SPACING) return;
+    b.lastTrailPos = { x: x, y: y };
+    if (!last || x < 0 || y < 0 || x > WIDTH || y > HEIGHT) return; // (not right where it was fired)
+    let near = BaseConfig.BULLET_TRAIL_SPACING * 0.6;
+    if (UIState.scorchNodes.some((n) => n.isTrail && Math.abs(n.x - x) < near && Math.abs(n.y - y) < near)) return;
+    let trails = UIState.scorchNodes.filter((n) => n.isTrail).length;
+    if (trails >= BaseConfig.BULLET_TRAIL_MAX) {
+      UIState.scorchNodes.splice(UIState.scorchNodes.findIndex((n) => n.isTrail), 1);
+    }
+    addScorchNode({
+      x: x,
+      y: y,
+      radius: b.customRadius * 1.4,
+      life: 1800,
+      isTrail: true,
+      flameRate: 0.03
+    });
+  });
+}
+
+// ---- Fire zones card: a destroyed blue ball leaves a big patch of fire where it was, FIRE_ZONE_SIZE times its own
+// size, burning until the table ends, with flames rising from it far more often than from a scorch mark. Drawn
+// red-tinted, so it reads as fire on the felt (see drawScorch). None under the "No more fire" hazard.
+function leaveFireZone(x, y, body) {
+  if (DerivedState.isHazardActive("no_fire")) return;
+  let r = (body && body.customRadius) || BaseConfig.BALL_RADIUS * BaseConfig.CHUNK_SCALE;
+  addScorchNode({
+    x: x,
+    y: y,
+    radius: r * BaseConfig.FIRE_ZONE_SIZE,
+    life: 1800,
+    isFireZone: true,
+    flameRate: 0.3
+  });
+}
+
 // ---- Scorch marks: a ball destroyed by an explosion, a missile or chain lightning leaves a scorch mark (the same
 // mark a burned ball leaves). Balls that roll over it catch fire. Nothing is left under the "No more fire" hazard.
 function leaveScorchNode(b) {
   if (!b || DerivedState.isHazardActive("no_fire")) return;
-  UIState.scorchNodes.push({
+  addScorchNode({
     x: b.position.x + (Math.random() - 0.5) * 2,
     y: b.position.y + (Math.random() - 0.5) * 2,
     radius: b.customRadius * (0.8 + Math.random() * 0.4) * 1.25,
     life: 1800
   });
-  if (UIState.scorchNodes.length > 300) {
-    UIState.scorchNodes.shift();
-  }
 }
 // ---- Chain lightning sets balls along its bolt on fire, the same way pocket lightning does
 function igniteBallsAlongBolt(points, skipBody) {
@@ -14681,9 +14832,9 @@ function drawScorch() {
     let alpha = Math.min(1.0, node.life / 300) * BaseConfig.SCORCH_OPACITY;
     ctx.globalAlpha = alpha;
 
-    // (a flat burnt mark: ink, mostly see-through)
-    ctx.globalAlpha = alpha * 0.25;
-    ctx.fillStyle = THEME.ink;
+    // (a flat burnt mark: ink, mostly see-through; a fire zone is red, so it reads as fire on the felt)
+    ctx.globalAlpha = alpha * (node.isFireZone ? 0.35 : 0.25);
+    ctx.fillStyle = node.isFireZone ? THEME.red : THEME.ink;
     ctx.beginPath();
     ctx.arc(node.x, node.y, node.radius * 0.9, 0, Math.PI * 2);
     ctx.fill();
@@ -18289,6 +18440,7 @@ function handlePointerEnd() {
   UIState.isFastForwarding = false;
 
   if (!GameState.isDragging) return;
+  let isTablesFirstShot = !RuleState.hasTakenFirstShotThisStage; // (see spawnBanBullets)
 
   // (the shot aims where the player was aiming just before lifting: see RELEASE AIM)
   GameState.dragCurrent = getReleaseAimPoint();
@@ -18372,9 +18524,14 @@ function handlePointerEnd() {
       let curvedDx = drag.dx * scaleFactor;
       let curvedDy = drag.dy * scaleFactor;
 
+      // (Ban bullets card: the table's first shot sets them loose)
+      if (isTablesFirstShot && PhysicsState.isBanBullets) spawnBanBullets();
+
       shooters.forEach((player) => {
         player.strokeId = currentStrokeId;
         player.isImpactBraking = false;
+        // (Shotgun card: a tight blast out of the back of the cue ball, opposite the aim)
+        if (PhysicsState.isShotgunCue) fireShotgunBlast(player, -dirX, -dirY, currentStrokeId);
 
         if (RuleState.isTurretWhite && player.label === "white") {
           let bulletRadius = player.customRadius * 0.5;
