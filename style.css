@@ -1442,6 +1442,11 @@ body.card-zoom-open #ui-container {
   text-transform: uppercase;
   color: var(--grey);
 }
+/* (on its own line, under the card's name: "Inactive card" on a bonus slot card its ability keeps out of play) */
+.setup-row-note.is-below {
+  display: block;
+  margin-top: 3px;
+}
 .setup-ttl {
   min-width: 20px;
   height: 20px;
