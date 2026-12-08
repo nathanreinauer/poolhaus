@@ -81,7 +81,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 26;
+const GAME_VERSION = 28;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -108,7 +108,9 @@ const GAME_CHANGELOG = [
   "v23: Four new Destructive cards for bullets and fire: 'Cue ball fires 3 bullets in the opposite direction every shot', 'Bullets leave fire trails', 'Destroyed blues leave a large fiery ground zone' and 'Red ball fires a bullet at the nearest blue every time it hits a wall'.",
   "v24: 'Red ball fires a bullet at the nearest blue every time it hits a wall' is removed (new in v23). New Destructive card: 'For every ban used, 1 bullet spawns when the table starts' (on its first shot, at random open spots; they're not part of the shot, so they can't make trick shots). Fire trails and fire zones now burn until the table ends (they faded). Bullets never affect the white ball: they pass straight through it, whatever its role.",
   "v25: Fire always burns to the end of the table: no patch of fire on the felt burns down any more (scorch marks faded after about 30 seconds of play), and a burning ball's babies keep burning when it splits. Only the No more fire hazard puts fire out; the table holds up to 500 patches.",
-  "v26: Fire carries over by default: each patch of fire born on a table has a 50% chance of burning again in the same place on the next table, and a carried patch never carries again (no patch lasts more than two tables). 'Fire lasts between tables' is retired. A table that resets keeps the fire it started with (fire lit since is lost). 'X bullet(s) spawn randomly at table start' (renamed from v24's ban card) sets its bullets loose again after a reset. The shop: no lists on the table (the hazards so far and banned cards are buttons in the rails), and the shop's pockets and cards are spread over the whole table."
+  "v26: Fire carries over by default: each patch of fire born on a table has a 50% chance of burning again in the same place on the next table, and a carried patch never carries again (no patch lasts more than two tables). 'Fire lasts between tables' is retired. A table that resets keeps the fire it started with (fire lit since is lost). 'X bullet(s) spawn randomly at table start' (renamed from v24's ban card) sets its bullets loose again after a reset. The shop: no lists on the table (the hazards so far and banned cards are buttons in the rails), and the shop's pockets and cards are spread over the whole table.",
+  "v27: 'Destroy half the blue balls at the start' is now 'Remove half the blue balls at the start': the blues it takes off aren't destroyed, so they no longer pay $1 each or count as blues destroyed.",
+  "v28: Fire carries over less: each patch has a 25% chance of burning again on the next table (was 50%). Bullets that pass over fire on the table catch fire and leave a trail of fire, like balls do. The Sponge soaks up one hazard at a time: in the final tier, one of the table's two, picked at random each table. Fixed: on a won table, if anything moved while the New Card's choice was up, Take and Ban stayed disabled once it was at rest again."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -937,7 +939,7 @@ const BaseConfig = {
   // Fire zones card: a destroyed blue ball leaves fire this many times its own size, burning until the table ends
   FIRE_ZONE_SIZE: 3,
   // The chance each patch of fire born on a table has of burning again on the next table (see FIRE CARRIES OVER)
-  FIRE_CARRY_CHANCE: 0.5,
+  FIRE_CARRY_CHANCE: 0.25,
   // Interest card: percent of your money paid at the end of each table
   INTEREST_PERCENT: 5,
   // Pocket jaws (see CUSHIONS AND POCKET JAWS): the angle between a jaw and the rail, in degrees, and how much of it
@@ -1890,7 +1892,7 @@ const STASH_ABILITY_DEFS = {
   },
   sponge: {
     name: "The Sponge",
-    rule: "The card in here is not active, but soaks up the table's hazards, losing 1 duration a table. One card per tier."
+    rule: "The card in here is not active, but soaks up one hazard a table (a random one when there are two), losing 1 duration a table. One card per tier."
   },
   hourglass: {
     name: "The Hourglass",
@@ -2101,8 +2103,8 @@ function filterCardsByMagnet(pool) {
   return pulled.length > 0 ? pulled : pool;
 }
 
-// The Sponge: while it holds a card, the table's hazards are switched off (see getActiveHazards; the rails show them as
-// "Soaked"). The card loses 1 duration as each table ends (soakSponge) and leaves the slot when it runs out. One card per
+// The Sponge: while it holds a card, the table's hazard is switched off, one hazard at a time: in the final tier, one of
+// the table's two, picked at random each table (see getSpongeSoakedHazard; the rails show it as "Soaked"). The card loses 1 duration as each table ends (soakSponge) and leaves the slot when it runs out. One card per
 // tier: the first card that soaks up a table claims the tier (RuleState.spongeClaim), and once it leaves the slot the
 // slot locks until the next tier (see isSpongeSpent). Otherwise fresh cards could keep it going all run.
 function getTierIndex() {
@@ -2122,6 +2124,16 @@ function getSpongeLockText() {
   return getTierIndex() >= Math.floor((BaseConfig.FINAL_STAGE - 1) / 10)
     ? "Locked for the rest of the run"
     : "Unlocks again next tier";
+}
+// The hazard The Sponge soaks up on this table, out of the hazards in effect (after the shuffle card, if it's in play):
+// one at a time, so in the final tier, where a table has two, it picks one of them at random for each table (seeded
+// by the table, so it stays the same all table, through a reload).
+function getSpongeSoakedHazard(hazards) {
+  if (!isSpongeSoaking()) return null;
+  let inEffect = hazards.filter(Boolean);
+  if (inEffect.length <= 1) return inEffect[0] || null;
+  let localRandom = createPRNG(RuleState.runSeed + RuleState.currentStage * 3331);
+  return inEffect[Math.floor(localRandom() * inEffect.length)];
 }
 function isSpongeSoaking() {
   if (RuleState.isShopActive || getStashAbility() !== "sponge" || !CardState.heldCard) return false;
@@ -4093,9 +4105,10 @@ const CardLibrary = [
   {
     id: "half_blues",
     category: "anti_blue",
-    title: "Destroy half the blue balls at the start",
+    title: "Remove half the blue balls at the start",
     priority: 1,
-    description: "Gives you cash without even lifting a finger.",
+    // (they're never dealt, so nothing that happens to a destroyed blue happens to them: see applyHalfBlues)
+    description: "Half the blues (always leaving at least one) are taken off before you shoot. They aren't destroyed, so no cash.",
     execute: () => (PhysicsState.isHalfBlues = true)
   },
   {
@@ -7574,14 +7587,10 @@ async function setupStagePhase2(isRestoring) {
     RuleState.startDealStage = RuleState.currentStage;
   }
   if (removedBluesCount > 0 && !isRestoring) {
-    RuleState.bankedCurrency =
-      (RuleState.bankedCurrency || 0) + removedBluesCount;
-    RuleState.stageBluesDestroyed =
-      (RuleState.stageBluesDestroyed || 0) + removedBluesCount;
-    UIState.currencyAnimStart = performance.now();
+    // (just a note: removed blues aren't destroyed, so they pay nothing. See applyHalfBlues)
     setTimeout(() => {
       addNotification(
-        `${removedBluesCount} blue ball${removedBluesCount > 1 ? "s" : ""} destroyed by card`
+        `${removedBluesCount} blue ball${removedBluesCount > 1 ? "s" : ""} removed by card`
       );
     }, 500);
   }
@@ -10950,6 +10959,9 @@ function applyWhiteResurrection(events) {
   }
 }
 
+// ---- "Remove half the blue balls at the start": the removed blues are left out of the deal, so they never reach the
+// table. They aren't destroyed: no cash, no count towards blues destroyed, and none of what a destroyed blue sets off
+// (fire, bullets, explosions and so on).
 function applyHalfBlues(config) {
   let finalConfig = [...config];
   let removedBluesCount = 0;
@@ -12176,7 +12188,8 @@ function updateFireMechanics() {
 
   if (!anyBallOnFire && !anyWallOnFire && !hasScorchNodes) return;
 
-  let currentFireCount = PhysicsState.balls.filter((b) => b.isOnFire).length;
+  // (bullets don't count towards the 15 burning balls: see BULLETS CATCH FIRE)
+  let currentFireCount = PhysicsState.balls.filter((b) => b.isOnFire && !b.isWeaponBullet).length;
 
   if (
     currentFireCount < 15 &&
@@ -12209,6 +12222,23 @@ function updateFireMechanics() {
       }
       if (currentFireCount >= 15) break;
     }
+  }
+  // BULLETS CATCH FIRE: a bullet that passes over fire on the table catches fire like a ball does, and leaves a trail of
+  // fire behind it like a burning ball (below). Not from the trail it lays itself under "Bullets leave fire trails" (see
+  // leaveBulletFireTrails), and they don't set what they hit alight (see handleFireSpread).
+  if (!isNoFireHazard && RuleState.hasTakenFirstShotThisStage && UIState.scorchNodes.length > 0) {
+    PhysicsState.balls.forEach((b) => {
+      if (!b.isWeaponBullet || b.isOnFire || b.toDestroy) return;
+      let touching = UIState.scorchNodes.some((node) => {
+        if (node.layingBullet === b.id) return false;
+        let radSum = b.customRadius + node.radius;
+        return (b.position.x - node.x) ** 2 + (b.position.y - node.y) ** 2 < radSum * radSum;
+      });
+      if (touching) {
+        b.isOnFire = true;
+        b.ignitionTime = simNow();
+      }
+    });
   }
 
   if (PhysicsState.isRedClothesline && PhysicsState.clotheslineAnchor) {
@@ -12281,7 +12311,8 @@ function updateFireMechanics() {
     let dy = ball.position.y - ball.lastScorchPos.y;
     let distSq = dx * dx + dy * dy;
 
-    if (speed > 0.5 && distSq > 400) {
+    // (a burning bullet under "Bullets leave fire trails" already lays its own trail: no second one)
+    if (speed > 0.5 && distSq > 400 && !(ball.isWeaponBullet && PhysicsState.isBulletFireTrails)) {
       addScorchNode({
         x: ball.position.x + (Math.random() - 0.5) * 2,
         y: ball.position.y + (Math.random() - 0.5) * 2,
@@ -12446,7 +12477,9 @@ function evaluateShotCompletion() {
       saveProgress();
     }
 
-    if (!UIState.isTransitioning) {
+    // (a won table waiting on its New Card decision is still transitioning, but anything that moved meanwhile disabled
+    // Take and Ban as it started moving (above): now it's at rest they come back)
+    if (!UIState.isTransitioning || UIState.pendingProgressionCallback) {
       renderUI();
     }
   }
@@ -12616,16 +12649,6 @@ function redealAfterBan() {
       markBountyBlue();
     }
   }
-  if (PhysicsState.isHalfBlues) {
-    // Half Blues' removed blues count as destroyed at the start, as when the table was dealt
-    let removed =
-      d.base.filter((c) => c.label === "blue").length -
-      d.afterHalf.filter((c) => c.label === "blue").length;
-    if (removed > 0) {
-      RuleState.bankedCurrency = (RuleState.bankedCurrency || 0) + removed;
-      RuleState.stageBluesDestroyed = (RuleState.stageBluesDestroyed || 0) + removed;
-    }
-  }
   GameState.initialTableSnapshot = createTableSnapshot(PhysicsState.balls);
 }
 // ---- Locked pockets: the physical plug over a locked pocket
@@ -12688,8 +12711,9 @@ function getHazardShuffle() {
 // last tier's hazard in memory, which used to count as active there (e.g. the no-fire hazard's rain fell in the shop).
 function getActiveHazards() {
   if (RuleState.isShopActive) return [];
-  if (isSpongeSoaking()) return []; // (The Sponge has soaked up this table's hazards)
-  return (RuleState.isHazardShuffled ? getHazardShuffle() : getRolledHazards()).filter(Boolean);
+  let hazards = (RuleState.isHazardShuffled ? getHazardShuffle() : getRolledHazards()).filter(Boolean);
+  let soaked = getSpongeSoakedHazard(hazards); // (The Sponge has soaked up one of this table's hazards)
+  return soaked ? hazards.filter((h) => h !== soaked) : hazards;
 }
 // ---- The hazards that were in effect on the previous table
 function getLastHazards() {
@@ -13370,6 +13394,7 @@ function leaveBulletFireTrails() {
       radius: b.customRadius * 1.4,
       life: 1800,
       isTrail: true,
+      layingBullet: b.id, // (a bullet doesn't catch fire from its own trail: see BULLETS CATCH FIRE)
       flameRate: 0.03
     });
   });
@@ -15947,12 +15972,18 @@ function showRunList(kind) {
     none.textContent = kind === "banned" ? "No cards banned yet." : "No hazards yet.";
     content.appendChild(none);
   }
-  lines.forEach((text, i) => {
-    const row = document.createElement("div");
-    row.style.cssText = `font-size: 16px; font-weight: 900; line-height: 1.25;${i ? " margin-top: 10px;" : ""}`;
-    row.textContent = text;
-    content.appendChild(row);
-  });
+  // (a plain bulleted list)
+  if (lines.length > 0) {
+    const list = document.createElement("ul");
+    list.style.cssText = "margin: 0; padding-left: 20px; list-style: disc; text-align: left;";
+    lines.forEach((text, i) => {
+      const item = document.createElement("li");
+      item.style.cssText = `font-size: 15px; font-weight: 400; line-height: 1.3;${i ? " margin-top: 8px;" : ""}`;
+      item.textContent = text;
+      list.appendChild(item);
+    });
+    content.appendChild(list);
+  }
   modalOverlay.style.display = "block";
   modal.style.display = "flex";
 }
@@ -16016,10 +16047,11 @@ function updateHudRails() {
   if (!shop) {
     let rolled = getRolledHazards();
     let now = RuleState.isHazardShuffled ? getHazardShuffle() : rolled;
-    let soaked = isSpongeSoaking(); // (The Sponge: shown greyed and struck through, like a shuffled-away hazard)
+    // (the hazard The Sponge soaked up: shown greyed and struck through, like a shuffled-away hazard)
+    let soaked = getSpongeSoakedHazard(now);
     rolled.forEach((id, i) => {
       // (a hazard the shuffle swapped in says so, with the shuffle icon before its name: see hazardStateIcon)
-      if (now[i]) hazards.push({ id: now[i], state: soaked ? "soaked" : "active", from: now[i] !== id ? id : null });
+      if (now[i]) hazards.push({ id: now[i], state: now[i] === soaked ? "soaked" : "active", from: now[i] !== id ? id : null });
       else if (id) hazards.push({ id, state: "ignored" });
     });
     (RuleState.bannedHazardSlots || []).forEach((id) => {
@@ -19444,7 +19476,7 @@ function renderActionList(m) {
 
   if (context === "pre_game") {
     const actTitle = document.createElement("div");
-    actTitle.innerHTML = `<div style="color: var(--ink); font-size: 13px; font-weight: 900; margin-bottom: 4px; padding-top: 4px; text-transform: uppercase;">Active Cards:</div>`;
+    actTitle.innerHTML = `<div style="color: var(--ink); font-size: 13px; font-weight: 900; margin-bottom: 4px; padding-top: 4px; text-transform: uppercase;">Your hand:</div>`;
     list.appendChild(actTitle);
   }
 
@@ -19472,7 +19504,7 @@ function renderActionList(m) {
     emptyMsg.style.fontStyle = "italic";
     emptyMsg.style.padding = "8px 12px";
     emptyMsg.style.textAlign = "center";
-    emptyMsg.innerText = "No cards active";
+    emptyMsg.innerText = "No cards in your hand";
     list.appendChild(emptyMsg);
   }
   {
@@ -19724,7 +19756,9 @@ function renderActionList(m) {
       textSpan.className = "setup-row-title";
       textSpan.innerHTML =
         parseCardTextHTML(modDef.title, mod) +
-        (mod.isPaused ? ` <span class="setup-row-note">Recharging</span>` : "");
+        (mod.isPaused ? ` <span class="setup-row-note">Recharging</span>` : "") +
+        // (a bonus slot card its ability keeps out of play: every ability but The Vault and Extra Seat)
+        (isStashCard && getSlotCardInPlay() !== mod ? `<span class="setup-row-note is-below">Inactive card</span>` : "");
       if (mod.isPaused) textSpan.style.opacity = "0.5";
       item.appendChild(textSpan);
 
