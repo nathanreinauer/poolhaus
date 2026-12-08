@@ -87,11 +87,23 @@ canvas {
 }
 .hud-label {
   margin-top: 5px;
+  max-width: 100%;
   font-size: 9px;
   font-weight: 900;
   letter-spacing: 0.1em;
+  line-height: 1.25;
+  text-align: center; /* (a label that wraps stays centred in the rail) */
   text-transform: uppercase;
   color: var(--grey);
+}
+/* (the main menu's rails: lifetime stats with longer labels, "Best classic", "Best endless", so a little tighter, to
+   keep each word inside the rail. See THE MAIN MENU in script.js) */
+.hud-rail.is-menu {
+  padding-left: 1px;
+  padding-right: 1px;
+}
+.hud-rail.is-menu .hud-label {
+  letter-spacing: 0.06em;
 }
 .hud-tier {
   width: 36px;
@@ -1444,6 +1456,92 @@ body.card-zoom-open #ui-container {
 .setup-row-note.is-below {
   display: block;
   margin-top: 3px;
+}
+/* (a hand card about to go into The Vault for good: see THE VAULT IS FOR KEEPS in script.js) */
+.setup-row-note.is-warning {
+  color: var(--red);
+}
+.action-btn.is-confirm {
+  background: var(--red);
+  border-color: var(--ink);
+  color: var(--white);
+}
+
+/* ---- THE VAULT MODE BOX (see openVaultPicker in script.js): the picked card at the top, a tab per color, and that
+   color's cards as rows, each with its best score on a yellow tag */
+.vault-pick-best {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.vault-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+.vault-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 0 5px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--white);
+  color: var(--ink);
+  cursor: pointer;
+  font-family: "Archivo", sans-serif;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.vault-tab[aria-selected="true"] {
+  background: var(--ink);
+  color: var(--white);
+}
+.vault-tab-count {
+  opacity: 0.75;
+}
+.dev-mod-item.setup-row.vault-pick-row {
+  width: 100%;
+  flex-shrink: 0; /* (the list scrolls: rows never squash to fit) */
+  text-align: left;
+  font-family: "Archivo", sans-serif;
+  cursor: pointer;
+}
+.dev-mod-item.setup-row.vault-pick-row.is-picked {
+  background: var(--white);
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+  padding-left: 8px;
+  padding-right: 6px;
+}
+.vault-score {
+  flex-shrink: 0;
+  align-self: center;
+  background: var(--yellow);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 5px;
+  transform: rotate(-3deg);
+}
+.vault-score.is-none {
+  background: none;
+  border: none;
+  color: var(--grey);
+  font-size: 13px;
+  padding: 0 6px;
+  transform: none;
 }
 .setup-ttl {
   min-width: 20px;
