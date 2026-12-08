@@ -173,6 +173,8 @@ canvas {
   background: var(--red);
   border: 2px solid var(--ink);
   display: flex;
+  flex-direction: column; /* (the name, then its state icon under it: see .hud-hazard-icon) */
+  gap: 4px;
   align-items: center;
   justify-content: center;
   padding: 5px 0;
@@ -221,10 +223,6 @@ canvas {
 }
 /* (the icon at the start of a hazard's strip, below its name since the name reads upwards: shuffled in, ignored,
    banned or soaked up. See hazardStateIcon in script.js) */
-.hud-hazard {
-  flex-direction: column;
-  gap: 4px;
-}
 .hud-hazard-icon {
   width: 12px;
   height: 12px;
@@ -322,7 +320,7 @@ canvas {
   margin: -12px -12px -6px -12px; /* Pull it to the edges of the parent container */
   padding: 5px 8px 8px 8px;
   border-bottom: 3px solid var(--ink);
-  z-index: 5; /* Ensures the shadow sits on top of the hand cards */
+  z-index: 5; /* (keeps this row and its bottom border above the hand cards, which tuck under it) */
 }
 
 /* Row 1: the label bars (the two card labels are as wide as the cards).
@@ -454,7 +452,7 @@ canvas {
 #hand-back-row {
   display: flex;
   justify-content: center;
-  align-items: flex-start; /* Add this */
+  align-items: flex-start;
   gap: 8px;
   position: relative;
 }
@@ -462,7 +460,7 @@ canvas {
 #hand-front-row {
   display: flex;
   justify-content: center;
-  align-items: flex-start; /* Add this */
+  align-items: flex-start;
   gap: 15px;
   position: relative;
   /* how far the back row's cards cover this row (the row may run off the bottom of the screen); the locks in this
@@ -536,7 +534,7 @@ canvas {
 }
 
 #top-action-row .mod-card {
-  --card-scale: 0.85; /* Sets these cards to be 30% smaller */
+  --card-scale: 0.85; /* (these cards are 15% smaller than the hand's) */
   margin: 0 auto; /* Keeps the smaller cards horizontally centered in their flex slots */
 }
 
@@ -587,7 +585,7 @@ body.card-zoom-open #ui-container {
   position: fixed !important;
   top: 50% !important;
   left: 50% !important;
-  /* Scale the exact card layout by 1.35x like holding it closer to your face */
+  /* Scale the exact card layout by 1.5x, like holding it closer to your face */
   transform: translate(-50%, -50%) scale(1.5) !important;
   z-index: 10005 !important;
   margin: 0 !important;
