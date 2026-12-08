@@ -37,7 +37,8 @@ const SAVE_VERSION = 3;
 // entry, so nothing is lost and no save-version bump is needed.
 const SAVE_KEY = "billiards_save";
 // Saved values the game no longer uses (removed features), tidied away from older saves on load
-const RETIRED_SAVE_KEYS = ["billiards_carried_filter", "billiards_last_save_time", "billiards_end_time"];
+// ("billiards_wrong_trivia": struck-through wrong trivia answers, never filled in, since any pot ends the table)
+const RETIRED_SAVE_KEYS = ["billiards_carried_filter", "billiards_last_save_time", "billiards_end_time", "billiards_wrong_trivia"];
 const SaveStore = {
   data: null,
   load() {
@@ -2783,8 +2784,14 @@ const GlobalStats = {
   maxCrystalSeen: parsedStats.maxCrystalSeen || 0
 };
 
+// (guarded: several callers are half-way through something, a purchase in the shop or a physics step, and a full or
+// blocked storage must only lose the lifetime stats' latest change, never stop what they were doing)
 function saveGlobalStats() {
-  localStorage.setItem("billiards_global_stats", JSON.stringify(GlobalStats));
+  try {
+    localStorage.setItem("billiards_global_stats", JSON.stringify(GlobalStats));
+  } catch (err) {
+    console.error("Failed to save lifetime stats", err);
+  }
 }
 
 function recordRunEnd(isWin) {
@@ -3070,7 +3077,6 @@ const RuleState = {
       : (SaveStore.get("billiards_shots_remaining") !== null
           ? parseInt(SaveStore.get("billiards_shots_remaining"), 10)
           : BaseConfig.STARTING_SHOTS) < BaseConfig.STARTING_SHOTS,
-  wrongTriviaAnswers: safeParse("billiards_wrong_trivia", []),
 
   scrapUsedThisStage: false,
   freeShotUsedThisStage:
@@ -3129,13 +3135,22 @@ const RuleState = {
   slotTaxAppliedThisStage: false,
   currentTrivia: safeParse("billiards_current_trivia", null),
   carriedScorchNodes: safeParse("billiards_carried_scorch", []),
-  colorTaxHazardColor:
-    SaveStore.get("billiards_color_tax") ||
-    ["red", "yellow", "green", "blue"][Math.floor(Math.random() * 4)],
+  // (a new run's colour is rolled just below, from the run's seed: see rollColorTaxColor)
+  colorTaxHazardColor: SaveStore.get("billiards_color_tax") || null,
   extraBanSlots:
     parseInt(SaveStore.get("billiards_extra_ban_slots"), 10) || 0,
   pendingMissBlues: 0
 };
+// ---- The "Must have a <colour> card or cash is halved" hazard's colour: one of every card colour, white (Ban Me)
+// included, rolled once per run from the run's seed, so it's the same however often the game is reopened. The one place
+// it's picked: the first run on a device and every run after a reset use the same colours (the first run used to leave
+// white out).
+const COLOR_TAX_COLORS = ["red", "yellow", "green", "blue", "white"];
+function rollColorTaxColor(seed) {
+  let random = createPRNG(seed + 5557);
+  return COLOR_TAX_COLORS[Math.floor(random() * COLOR_TAX_COLORS.length)];
+}
+if (!RuleState.colorTaxHazardColor) RuleState.colorTaxHazardColor = rollColorTaxColor(RuleState.runSeed);
 
 const UIState = {
   // ---- (Set during play; declared here so it's clear they exist and what they start as)
@@ -3454,40 +3469,6 @@ const DerivedState = {
     return canKeep || canBan;
   }
 };
-
-const GameState = new Proxy(
-  {},
-  {
-    get: function (target, prop) {
-      if (prop in RuleState) return RuleState[prop];
-      if (prop in PhysicsState) return PhysicsState[prop];
-      if (prop in CardState) return CardState[prop];
-      if (prop in UIState) return UIState[prop];
-      if (prop in DerivedState) return DerivedState[prop];
-      return target[prop];
-    },
-    set: function (target, prop, value) {
-      if (prop in RuleState) {
-        RuleState[prop] = value;
-        return true;
-      }
-      if (prop in PhysicsState) {
-        PhysicsState[prop] = value;
-        return true;
-      }
-      if (prop in CardState) {
-        CardState[prop] = value;
-        return true;
-      }
-      if (prop in UIState) {
-        UIState[prop] = value;
-        return true;
-      }
-      target[prop] = value;
-      return true;
-    }
-  }
-);
 
 const CardLibrary = [
   {
@@ -5190,8 +5171,8 @@ function saveProgress(force = false) {
     put("billiards_table_holes", JSON.stringify(RuleState.tableHoles || []));
     put("billiards_banned_hazard_slots", JSON.stringify(RuleState.bannedHazardSlots || []));
 
-    put("billiards_stage", GameState.currentStage.toString());
-    put("billiards_strokes", GameState.shots.toString());
+    put("billiards_stage", RuleState.currentStage.toString());
+    put("billiards_strokes", RuleState.shots.toString());
     put(
       "billiards_stage_shots",
       (RuleState.currentStageShots || 0).toString()
@@ -5222,7 +5203,7 @@ function saveProgress(force = false) {
     );
     put(
       "billiards_shots_remaining",
-      GameState.shotsRemaining.toString()
+      RuleState.shotsRemaining.toString()
     );
     put("billiards_run_ended", RuleState.runEnded.toString());
     put("billiards_run_won", RuleState.runWon.toString());
@@ -5399,10 +5380,6 @@ function saveProgress(force = false) {
     put(
       "billiards_current_trivia",
       JSON.stringify(RuleState.currentTrivia) || "null"
-    );
-    put(
-      "billiards_wrong_trivia",
-      JSON.stringify(RuleState.wrongTriviaAnswers) || "[]"
     );
 
     put(
@@ -6145,7 +6122,7 @@ function triggerMontyHall(pTarget, events, props) {
       }
 
       buildTableGeometry();
-      instantiateTable(GameState.initialTableSnapshot, true);
+      instantiateTable(PhysicsState.initialTableSnapshot, true);
 
       PhysicsState.cachedMontyEvents = null;
       PhysicsState.shotInFlight = false;
@@ -6412,8 +6389,17 @@ function filterCardsByNewColor(pool) {
   return newColorPool.length > 0 ? newColorPool : pool;
 }
 
-function createEntity(x, y, label, color, sizeClass = 2) {
-  const isSquare = GameState.isBlueWalls && label === "blue";
+// ---- A blue wall square's turn ("Blue balls become walls"): a stable roll for each ball, by its id (see getStableRandom),
+// so the same ball on the same table always lies at the same angle: through the deal's pop-in, a reload during the deal,
+// and a ban's re-deal. (A square's angle changes how balls bounce off it, so it mustn't be rerolled by reloading.)
+function squareAngleFor(configId) {
+  return getStableRandom("squareAngle:" + (configId || "square"))() * Math.PI * 2;
+}
+
+// squareAngle: the angle a blue wall square is made at (see squareAngleFor); left out, a random one (only for squares
+// made in the middle of play, which are saved once the table rests)
+function createEntity(x, y, label, color, sizeClass = 2, squareAngle = undefined) {
+  const isSquare = PhysicsState.isBlueWalls && label === "blue";
   const isMega = sizeClass > 2;
 
   let actualRadius = getRadiusForClass(sizeClass);
@@ -6441,7 +6427,7 @@ function createEntity(x, y, label, color, sizeClass = 2) {
 
   let appliedDensity = 0.001;
   if (!RuleState.playerRoles.includes(label)) {
-    appliedDensity *= GameState.ballDensityMultiplier;
+    appliedDensity *= PhysicsState.ballDensityMultiplier;
   }
 
   let isActuallyStatic = false;
@@ -6453,7 +6439,7 @@ function createEntity(x, y, label, color, sizeClass = 2) {
 
   let body;
   if (isSquare) {
-    let randAngle = Math.random() * Math.PI * 2;
+    let randAngle = squareAngle !== undefined ? squareAngle : Math.random() * Math.PI * 2;
     body = Bodies.rectangle(
       x,
       y,
@@ -6471,8 +6457,8 @@ function createEntity(x, y, label, color, sizeClass = 2) {
     body = Bodies.polygon(x, y, BALL_POLYGON_SIDES, actualRadius + borderPadding, {
       isStatic: isActuallyStatic,
       isBullet: true,
-      restitution: GameState.ballRestitution,
-      frictionAir: GameState.ballFrictionAir,
+      restitution: PhysicsState.ballRestitution,
+      frictionAir: PhysicsState.ballFrictionAir,
       friction: 0,
       frictionStatic: 0,
       density: appliedDensity,
@@ -6776,7 +6762,7 @@ function convertBluesToHoles() {
   PhysicsState.balls = PhysicsState.balls.filter((b) => !blues.includes(b));
   shiftHolesClear();
   addHolesToPockets();
-  GameState.initialTableSnapshot = createTableSnapshot(PhysicsState.balls);
+  PhysicsState.initialTableSnapshot = createTableSnapshot(PhysicsState.balls);
 }
 // Holes in the pocket list (see applyCardEffects): replaces any hole entries already there
 function addHolesToPockets() {
@@ -7146,9 +7132,9 @@ function generateStage() {
     prepareNextTableHazards();
   }
 
-  GameState.trickShotRewardedThisStage = false;
-  GameState.trickShotReasons = [];
-  GameState.winType = null;
+  RuleState.trickShotRewardedThisStage = false;
+  RuleState.trickShotReasons = [];
+  RuleState.winType = null;
   RuleState.bankedCurrency = 0;
   RuleState.stageBluesDestroyed = 0;
   RuleState.scrapUsedThisStage = false;
@@ -7182,7 +7168,6 @@ function generateStage() {
 
   if (!CardState.isRestored) {
     RuleState.currentTrivia = null;
-    RuleState.wrongTriviaAnswers = [];
   }
 
   UIState.hasStarted = false;
@@ -7429,9 +7414,9 @@ async function setupStagePhase2(isRestoring) {
       }
       let savedInitial = safeParse("billiards_initial_table_state", null);
       if (savedInitial && savedInitial.length > 0) {
-        GameState.initialTableSnapshot = savedInitial;
+        PhysicsState.initialTableSnapshot = savedInitial;
       } else {
-        GameState.initialTableSnapshot = JSON.parse(
+        PhysicsState.initialTableSnapshot = JSON.parse(
           JSON.stringify(savedTable)
         );
       }
@@ -7575,12 +7560,14 @@ async function setupStagePhase2(isRestoring) {
   convertBluesToHoles(); // (see BLUE HOLES)
   withStableRandom("bountyMark", () => markBountyBlue());
   UIState.ballInHandSpots = null;
-  GameState.initialTableSnapshot = createTableSnapshot(PhysicsState.balls);
+  PhysicsState.initialTableSnapshot = createTableSnapshot(PhysicsState.balls);
   if (!RuleState.isShopActive) {
     // Remember this table's deal (before Half Blues, and after it), so a ban can re-deal it with the cards still held
+    // (and where the doubled blues' clones went, see DOUBLED BLUES)
     RuleState.startDeal = {
       base: JSON.parse(JSON.stringify(baseConfig)),
       afterHalf: JSON.parse(JSON.stringify(finalConfig)),
+      clones: getBlueClonePlaces(),
       w: WIDTH,
       h: HEIGHT
     };
@@ -7748,15 +7735,15 @@ function resetStage(opts = {}) {
     mod.newlyLockedThisStage = false;
   });
 
-  GameState.trickShotRewardedThisStage = false;
-  GameState.trickShotReasons = [];
+  RuleState.trickShotRewardedThisStage = false;
+  RuleState.trickShotReasons = [];
 
   applyCardEffects();
   buildTableGeometry();
   if (fromBan && RuleState.startDeal && RuleState.startDealStage === RuleState.currentStage) {
     redealAfterBan();
   } else {
-    instantiateTable(GameState.initialTableSnapshot, true);
+    instantiateTable(PhysicsState.initialTableSnapshot, true);
   }
   if (fromBan && UIState.isCallingShot) {
     UIState.isTableFrozen = true;
@@ -7782,7 +7769,9 @@ function resetGameRun() {
   }
   billiardsKeys.forEach((key) => localStorage.removeItem(key));
   SaveStore.clear(); // (the saved run was one of those entries)
-  localStorage.setItem("billiards_save_version", String(SAVE_VERSION)); // keep the version stamp the reset just removed
+  try {
+    localStorage.setItem("billiards_save_version", String(SAVE_VERSION)); // keep the version stamp the reset just removed
+  } catch (err) {}
   PlayLog.closeOpenRun("reset");
   saveGlobalStats();
 
@@ -7862,16 +7851,13 @@ function resetGameRun() {
   RuleState.startDeal = null;
   RuleState.startDealStage = null;
   RuleState.startScorchNodes = [];
-  const colors = ["red", "yellow", "green", "blue", "white"];
-  RuleState.colorTaxHazardColor =
-    colors[Math.floor(Math.random() * colors.length)];
+  RuleState.colorTaxHazardColor = rollColorTaxColor(RuleState.runSeed); // (see COLOR_TAX_COLORS)
 
   RuleState.lastActiveHazardId = null;
   RuleState.lastActiveHazardIds = [];
   RuleState.finalScore = 0;
 
   RuleState.currentTrivia = null;
-  RuleState.wrongTriviaAnswers = [];
 
   RuleState.carriedScorchNodes = [];
   UIState.scorchNodes = [];
@@ -7957,8 +7943,8 @@ function reshuffleTable() {
         compositionCount: b.compositionCount,
         isBountyMarked: b.isBountyMarked,
         vx: 0,
-        vy: 0,
-        angle: 0
+        vy: 0
+        // (no angle: a blue wall square keeps its own, see squareAngleFor; balls never turn)
       });
     });
   };
@@ -7986,22 +7972,63 @@ function reshuffleTable() {
     engine.timing.timeScale = 0;
   }
 
-  GameState.initialTableSnapshot = createTableSnapshot(PhysicsState.balls);
+  PhysicsState.initialTableSnapshot = createTableSnapshot(PhysicsState.balls);
   syncStartDealToTable(); // the reshuffled layout is this table's starting point now
+  // (saved straight away, like a placed cue ball: otherwise reopening the game brought back the layout from before
+  // with the shuffle unused, so shuffles could be rerolled without end)
+  saveProgress();
 
   addNotification(`Table reshuffled! ${RuleState.shufflesRemaining} left`);
   renderUI();
 }
 
-function instantiateTable(config, isExactRestore = false) {
-  PhysicsState.tableSizeOffset = RuleState.globalSizeClassOffset;
-  if (GameState.constraints.length > 0) {
-    Composite.remove(engine.world, GameState.constraints);
-    GameState.constraints = [];
-  }
-  Composite.remove(engine.world, GameState.balls);
+// ---- DOUBLED BLUES ("Blue balls doubled"): each blue ball in the deal gets a clone at a free spot. The spots come
+// from a stable roll (see getStableRandom), so every placing of the same deal puts the clones in the same places: each
+// step of the deal's pop-in, a reload before the new table is saved, and a ban's re-deal. Once a table is dealt, its
+// clones' spots are kept with the deal (startDeal.clones: see setupStagePhase2, kept up to date by syncStartDealToTable
+// when a reshuffle moves them), and a ban's re-deal puts each clone back on its spot (clonePlaces, see redealAfterBan),
+// unless something now sits there, when it gets a fresh one.
+function placeBlueClones(config, clonePlaces = null) {
+  return withStableRandom("doubleBlues", () => {
+    let clones = [];
+    config.forEach((c) => {
+      if (c.label !== "blue") return;
+      let id = c.id ? c.id + "_clone" : "blue_clone";
+      let occupied = config.concat(clones);
+      let pos = clonePlaces && clonePlaces[id];
+      if (!pos || isConfigOverlapping(pos.x, pos.y, occupied, "blue")) {
+        let attempts = 0;
+        do {
+          pos = getRandomPosition();
+          attempts++;
+        } while (isConfigOverlapping(pos.x, pos.y, occupied, "blue") && attempts < 50);
+      }
+      clones.push({ ...c, id: id, x: pos.x, y: pos.y });
+    });
+    return clones;
+  });
+}
+// The spots of the clones on the table now (by id), in the deal's units: see DOUBLED BLUES
+function getBlueClonePlaces() {
+  let places = {};
+  PhysicsState.balls.forEach((b) => {
+    if (typeof b.configId === "string" && b.configId.endsWith("_clone")) {
+      places[b.configId] = { x: b.position.x, y: b.position.y };
+    }
+  });
+  return places;
+}
 
-  GameState.balls = [];
+// opts.clonePlaces: where a re-deal puts the doubled blues' clones (see DOUBLED BLUES)
+function instantiateTable(config, isExactRestore = false, opts = {}) {
+  PhysicsState.tableSizeOffset = RuleState.globalSizeClassOffset;
+  if (PhysicsState.constraints.length > 0) {
+    Composite.remove(engine.world, PhysicsState.constraints);
+    PhysicsState.constraints = [];
+  }
+  Composite.remove(engine.world, PhysicsState.balls);
+
+  PhysicsState.balls = [];
 
   let actualConfig = [...config];
 
@@ -8059,33 +8086,7 @@ function instantiateTable(config, isExactRestore = false) {
   }
 
   if (!isExactRestore && RuleState.isDoubleBlues) {
-    let duplicatedBlues = [];
-    actualConfig.forEach((c) => {
-      if (c.label === "blue") {
-        let pos;
-        let attempts = 0;
-        do {
-          pos = getRandomPosition();
-          attempts++;
-        } while (
-          isConfigOverlapping(
-            pos.x,
-            pos.y,
-            actualConfig.concat(duplicatedBlues),
-            "blue"
-          ) &&
-          attempts < 50
-        );
-
-        duplicatedBlues.push({
-          ...c,
-          id: c.id ? c.id + "_clone" : "blue_clone",
-          x: pos.x,
-          y: pos.y
-        });
-      }
-    });
-    actualConfig.push(...duplicatedBlues);
+    actualConfig.push(...placeBlueClones(actualConfig, opts.clonePlaces)); // (see DOUBLED BLUES)
   }
 
   for (let c of actualConfig) {
@@ -8121,7 +8122,8 @@ function instantiateTable(config, isExactRestore = false) {
 
     if (!isExactRestore) sClass = Math.max(1, Math.min(4, sClass));
 
-    let b = createEntity(c.x, c.y, c.label, c.color, sClass);
+    // (a blue wall square's angle is a stable roll by its id, see squareAngleFor; an exact restore puts back its own below)
+    let b = createEntity(c.x, c.y, c.label, c.color, sClass, squareAngleFor(c.id || c.configId));
     b.configId = c.id || c.configId;
     b.compositionCount = c.compositionCount || 1;
     if (c.splitSizeOffset !== undefined && c.splitSizeOffset !== null) {
@@ -8143,7 +8145,7 @@ function instantiateTable(config, isExactRestore = false) {
     if (
       (PhysicsState.isFireWhite && b.label === "white") ||
       (PhysicsState.isWallsFire && b.isSquare) ||
-      (c.isOnFire && config !== GameState.initialTableSnapshot)
+      (c.isOnFire && config !== PhysicsState.initialTableSnapshot)
     ) {
       b.isOnFire = true;
       b.ignitionTime = simNow();
@@ -8152,11 +8154,11 @@ function instantiateTable(config, isExactRestore = false) {
       b.ignitionTime = null;
     }
 
-    GameState.balls.push(b);
+    PhysicsState.balls.push(b);
   }
-  Composite.add(engine.world, GameState.balls);
+  Composite.add(engine.world, PhysicsState.balls);
 
-  GameState.initialTableSnapshot = createTableSnapshot(PhysicsState.balls);
+  PhysicsState.initialTableSnapshot = createTableSnapshot(PhysicsState.balls);
 }
 
 function triggerComboPopups(amount) {
@@ -12562,7 +12564,7 @@ function isTableInPlay() {
   return (
     !RuleState.isShopActive &&
     !RuleState.runEnded &&
-    !GameState.winType &&
+    !RuleState.winType &&
     !UIState.isPostWinPlayout &&
     !UIState.pendingProgressionCallback &&
     !!RuleState.startDeal &&
@@ -12607,6 +12609,12 @@ function syncStartDealToTable(onlyIds) {
       }
     })
   );
+  // (and the doubled blues' clones, which a reshuffle moves too: see DOUBLED BLUES)
+  if (d.clones) {
+    Object.keys(d.clones).forEach((id) => {
+      if (pos[id]) d.clones[id] = pos[id];
+    });
+  }
 }
 // ---- A ban re-deals the table's starting point with the cards (and hazard) still held: the stored deal is placed
 // again, so squares, sizes, merged blues, starting fire, doubled blues and mines all follow the current cards. It
@@ -12616,7 +12624,7 @@ function syncStartDealToTable(onlyIds) {
 // banned) puts the balls at the same relative spots.
 function redealAfterBan() {
   let d = RuleState.startDeal;
-  let snap = GameState.initialTableSnapshot || [];
+  let snap = PhysicsState.initialTableSnapshot || [];
   let config = JSON.parse(JSON.stringify(PhysicsState.isHalfBlues ? d.afterHalf : d.base));
   if (!RuleState.isTableMines) config = config.filter((c) => c.label !== "mine");
   let sx = WIDTH / (d.w || WIDTH);
@@ -12626,13 +12634,16 @@ function redealAfterBan() {
     c.y *= sy;
   });
   let marked = snap.find((c) => c.isBountyMarked);
-  instantiateTable(config);
+  // (the doubled blues' clones go back on their spots, at the same relative place: see DOUBLED BLUES)
+  let clonePlaces = {};
+  Object.entries(d.clones || {}).forEach(([id, p]) => (clonePlaces[id] = { x: p.x * sx, y: p.y * sy }));
+  instantiateTable(config, false, { clonePlaces: clonePlaces });
   convertBluesToHoles(); // (a re-deal makes them again, or clears them if the card was banned: see BLUE HOLES)
   snap
     .filter((c) => typeof c.configId === "string" && c.configId.startsWith("blue_miss_"))
     .forEach((c) => {
       let baseClass = Math.max(1, Math.min(4, 2 + RuleState.globalSizeClassOffset));
-      let b = createEntity(c.x * sx, c.y * sy, "blue", c.color || THEME.blue, baseClass);
+      let b = createEntity(c.x * sx, c.y * sy, "blue", c.color || THEME.blue, baseClass, squareAngleFor(c.configId));
       b.configId = c.configId;
       b.compositionCount = 1;
       PhysicsState.balls.push(b);
@@ -12649,7 +12660,7 @@ function redealAfterBan() {
       markBountyBlue();
     }
   }
-  GameState.initialTableSnapshot = createTableSnapshot(PhysicsState.balls);
+  PhysicsState.initialTableSnapshot = createTableSnapshot(PhysicsState.balls);
 }
 // ---- Locked pockets: the physical plug over a locked pocket
 // ---- Final tier: each table draws two of the run's hazards (from the fixed list in RuleState.rolledHazards). Seeded by
@@ -13645,7 +13656,7 @@ function addMissBlueBall() {
     label: b.label
   }));
   // ...and clear of every ball's starting spot, so a later reset can't put a ball on top of it
-  (GameState.initialTableSnapshot || []).forEach((c) => occupied.push({ x: c.x, y: c.y, label: c.label }));
+  (PhysicsState.initialTableSnapshot || []).forEach((c) => occupied.push({ x: c.x, y: c.y, label: c.label }));
   let pos = null;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     let candidate = getRandomPosition();
@@ -13658,8 +13669,10 @@ function addMissBlueBall() {
   if (!pos) return false; // no free space left on the table
 
   let baseClass = Math.max(1, Math.min(4, 2 + RuleState.globalSizeClassOffset));
-  let b = createEntity(pos.x, pos.y, "blue", THEME.blue, baseClass);
-  b.configId = `blue_miss_${Date.now()}_${Math.floor(Math.random() * 1000000)}`;
+  let configId = `blue_miss_${Date.now()}_${Math.floor(Math.random() * 1000000)}`;
+  // (its square's angle by its id, the same one a ban's re-deal gives it: see squareAngleFor)
+  let b = createEntity(pos.x, pos.y, "blue", THEME.blue, baseClass, squareAngleFor(configId));
+  b.configId = configId;
   b.compositionCount = 1;
   if (PhysicsState.isWallsFire && b.isSquare) {
     b.isOnFire = true;
@@ -13672,7 +13685,7 @@ function addMissBlueBall() {
   Composite.add(engine.world, b);
 
   // Keep it if the table resets later
-  GameState.initialTableSnapshot.push(createTableSnapshot([b])[0]);
+  PhysicsState.initialTableSnapshot.push(createTableSnapshot([b])[0]);
 
   AudioSys.playSFX("pop", 0.4, 0.9);
   addNotification("A blue ball was added", "bad");
@@ -14011,7 +14024,7 @@ function tryPlaceBallInHand(pos) {
   if (cue.label === "white") RuleState.lastCuePos = { x: spot.x, y: spot.y };
   if (cue.label === "red") RuleState.lastRedPos = { x: spot.x, y: spot.y };
   // A scratch or penalty reset puts the cue ball back on the chosen spot
-  GameState.initialTableSnapshot = createTableSnapshot(PhysicsState.balls);
+  PhysicsState.initialTableSnapshot = createTableSnapshot(PhysicsState.balls);
   syncStartDealToTable([cue.configId]); // ...and so does a ban
   AudioSys.buttonPress();
   saveProgress();
@@ -14218,12 +14231,12 @@ function drawBalls(props, onlyThese = null) {
 // What decides how a ball is drawn this frame: where (a cue ball at full power trembles), its size, its roles, whether
 // it's a ghost, and whether it's an explosive cue cooling down
 function getBallLook(b, isMaxPower, canShoot) {
-  const isCue = GameState.playerRoles.includes(b.label);
-  const isTarget = GameState.targetRoles.includes(b.label);
+  const isCue = RuleState.playerRoles.includes(b.label);
+  const isTarget = RuleState.targetRoles.includes(b.label);
   const look = {
     isCue,
     isTarget,
-    isGhost: GameState.ghostRoles.includes(b.label),
+    isGhost: RuleState.ghostRoles.includes(b.label),
     r: b.customRadius,
     x: b.position.x,
     y: b.position.y,
@@ -14231,7 +14244,7 @@ function getBallLook(b, isMaxPower, canShoot) {
     onCooldown: !!(PhysicsState.isExplosive && isCue && b.nextExplosionTime && simNow() < b.nextExplosionTime),
     // Every ball has a black outline; its ROLE is a mark inside it (see drawRoleMark): cue a small ring, target a white
     // dot, penalty a white cross. (A ball that's both cue and target, like the red under "Red is cue", shows the ring.)
-    roleMark: isCue ? "cue" : isTarget ? "target" : GameState.penaltyRoles.includes(b.label) ? "penalty" : null
+    roleMark: isCue ? "cue" : isTarget ? "target" : RuleState.penaltyRoles.includes(b.label) ? "penalty" : null
   };
   if (b.isWeaponBullet || b.configId === "eight_ball" || b.label === "black" || b.label === "mine") look.roleMark = null;
   if (isCue && isMaxPower && !b.isWeaponBullet) {
@@ -14391,7 +14404,7 @@ function drawSquareBall(b, look) {
   let offsetX = renderX - b.position.x;
   let offsetY = renderY - b.position.y;
 
-  if (GameState.isWallsSplit) {
+  if (RuleState.isWallsSplit) {
     let verts = b.vertices;
     for (let i = 0; i < verts.length; i++) {
       let p1 = { x: verts[i].x + offsetX, y: verts[i].y + offsetY };
@@ -14465,7 +14478,7 @@ function drawSquareBall(b, look) {
 // A round ball: its body (the split cue's is spiky), the turret's barrel, its outline and role mark, and the 8 ball's 8
 function drawRoundBall(b, look) {
   const { x: renderX, y: renderY, r: currentRadius, isCue, isGhost, onCooldown, canShoot, roleMark } = look;
-  if (GameState.isSplitCue && isCue && !b.isWeaponBullet) {
+  if (RuleState.isSplitCue && isCue && !b.isWeaponBullet) {
     let numSpikes = 12;
     let spin = b.angle || 0;
     for (let i = 0; i < numSpikes * 2; i++) {
@@ -15804,15 +15817,15 @@ function getShotHintLines() {
   let lines = [];
   let shooters = DerivedState.getActiveShooters();
   if (
-    GameState.canShootMoving &&
-    !GameState.isDragging &&
+    RuleState.canShootMoving &&
+    !UIState.isDragging &&
     shooters.some((s) => s.speed > 0.2) &&
     canTakeShot(shooters)
   ) {
     let left = BaseConfig.MOVING_RESHOTS - (PhysicsState.movingReshotsUsed || 0);
     lines.push(`You can shoot again (${left} left)`);
   }
-  if (PhysicsState.isHoldStopAll && !GameState.isPointerDown) {
+  if (PhysicsState.isHoldStopAll && !UIState.isPointerDown) {
     lines.push("Hold to stop the balls");
   }
   return lines;
@@ -17768,27 +17781,14 @@ function drawTrivia() {
       if (bx + tw > WIDTH - 8 * zs) bx = WIDTH - 8 * zs - tw;
       textX = bx + tw / 2;
 
-      let isWrong =
-        RuleState.wrongTriviaAnswers &&
-        RuleState.wrongTriviaAnswers.includes(p.triviaAnswer);
-
-      ctx.fillStyle = isWrong ? THEME.stone : THEME.white;
+      ctx.fillStyle = THEME.white;
       ctx.fillRect(bx, by, tw, h);
-      ctx.strokeStyle = isWrong ? THEME.grey : THEME.ink;
+      ctx.strokeStyle = THEME.ink;
       ctx.lineWidth = 2 * zs;
       ctx.strokeRect(bx, by, tw, h);
 
-      ctx.fillStyle = isWrong ? THEME.grey : THEME.ink;
+      ctx.fillStyle = THEME.ink;
       ctx.fillText(p.triviaAnswer, textX, textY);
-
-      if (isWrong) {
-        ctx.strokeStyle = THEME.red;
-        ctx.lineWidth = 2 * zs;
-        ctx.beginPath();
-        ctx.moveTo(bx + 4 * zs, textY);
-        ctx.lineTo(bx + tw - 4 * zs, textY);
-        ctx.stroke();
-      }
     }
   });
 
@@ -18075,18 +18075,18 @@ function isPocketClosedTo(p, ball) {
 }
 
 function canTakeShot(players) {
-  if (!players || players.length === 0 || GameState.isTransitioning)
+  if (!players || players.length === 0 || UIState.isTransitioning)
     return false;
   if (isCuePlacementPending()) return false; // (ball in hand: the cue ball isn't on the table yet)
   // "Cue ball can be shot again while moving": up to MOVING_RESHOTS extra shots before the table stops; after that,
   // the usual rule (wait for the table to stop)
   if (
-    GameState.canShootMoving &&
+    RuleState.canShootMoving &&
     (!PhysicsState.shotInFlight || (PhysicsState.movingReshotsUsed || 0) < BaseConfig.MOVING_RESHOTS)
   )
     return true;
 
-  let isTableMoving = GameState.balls.some((b) => {
+  let isTableMoving = PhysicsState.balls.some((b) => {
     if (b.label === "mine" && b.isTriggered && !b.toDestroy) return true;
 
     if (
@@ -18096,7 +18096,7 @@ function canTakeShot(players) {
     )
       return false;
 
-    let isHeld = UIState.isPointerDown && GameState.isHoldStopAll;
+    let isHeld = UIState.isPointerDown && PhysicsState.isHoldStopAll;
 
     if (isHeld) return false;
 
@@ -18387,7 +18387,7 @@ canvas.addEventListener("pointerdown", (e) => {
       // Dynamically wipe and re-create pocket physics now that the state is locked!
       buildTableGeometry();
 
-      GameState.isTableFrozen = false;
+      UIState.isTableFrozen = false;
       engine.timing.timeScale = 1;
       AudioSys.buttonPress();
       saveProgress();
@@ -18404,12 +18404,12 @@ canvas.addEventListener("pointerdown", (e) => {
     UIState.isFastForwarding = true;
     return;
   }
-  if (GameState.isTransitioning) return;
+  if (UIState.isTransitioning) return;
 
   // Ball in hand card: tapping a marked spot starts the cue ball there (once: see tryPlaceBallInHand)
   if (tryPlaceBallInHand(pos)) return;
 
-  GameState.isPointerDown = true;
+  UIState.isPointerDown = true;
 
   let shooters = DerivedState.getActiveShooters();
 
@@ -18417,20 +18417,20 @@ canvas.addEventListener("pointerdown", (e) => {
     UIState.engagedMovingShot = shooters.some((p) => p.speed > 0.2);
     AudioSys.startDrag();
 
-    if (GameState.isTableFrozen) {
-      GameState.isTableFrozen = false;
+    if (UIState.isTableFrozen) {
+      UIState.isTableFrozen = false;
       engine.timing.timeScale = 1;
     }
 
-    GameState.isDragging = true;
-    GameState.dragStart = pos;
-    GameState.dragCurrent = { x: pos.x, y: pos.y };
-    GameState.smoothedDragPos = { x: pos.x, y: pos.y };
+    UIState.isDragging = true;
+    UIState.dragStart = pos;
+    UIState.dragCurrent = { x: pos.x, y: pos.y };
+    UIState.smoothedDragPos = { x: pos.x, y: pos.y };
 
-    GameState.dragHistory = [
+    UIState.dragHistory = [
       {
-        x: GameState.dragStart.x,
-        y: GameState.dragStart.y,
+        x: UIState.dragStart.x,
+        y: UIState.dragStart.y,
         time: performance.now()
       }
     ];
@@ -18443,7 +18443,7 @@ canvas.addEventListener("pointerdown", (e) => {
 // length is unchanged. A drag with nothing from that long ago (one quick flick), or whose earlier aim was still inside
 // the deadzone, uses the lift point for both, as before.
 function getReleaseAimPoint() {
-  let history = GameState.dragHistory || [];
+  let history = UIState.dragHistory || [];
   let cutoff = performance.now() - BaseConfig.RELEASE_AIM_LOOKBACK_MS;
   let earlier = null;
   for (let i = history.length - 1; i >= 1; i--) {
@@ -18453,9 +18453,9 @@ function getReleaseAimPoint() {
       break;
     }
   }
-  let lift = GameState.dragCurrent;
+  let lift = UIState.dragCurrent;
   if (!earlier) return lift;
-  let start = GameState.dragStart;
+  let start = UIState.dragStart;
   let ex = start.x - earlier.x;
   let ey = start.y - earlier.y;
   let earlierDist = Math.hypot(ex, ey);
@@ -18466,19 +18466,19 @@ function getReleaseAimPoint() {
 
 function handlePointerEnd() {
   AudioSys.stopDrag();
-  GameState.isPointerDown = false;
+  UIState.isPointerDown = false;
   UIState.isFastForwarding = false;
 
-  if (!GameState.isDragging) return;
+  if (!UIState.isDragging) return;
 
   // (the shot aims where the player was aiming just before lifting: see RELEASE AIM)
-  GameState.dragCurrent = getReleaseAimPoint();
-  GameState.smoothedDragPos = {
-    x: GameState.dragCurrent.x,
-    y: GameState.dragCurrent.y
+  UIState.dragCurrent = getReleaseAimPoint();
+  UIState.smoothedDragPos = {
+    x: UIState.dragCurrent.x,
+    y: UIState.dragCurrent.y
   };
-  GameState.isDragging = false;
-  GameState.dragHistory = [];
+  UIState.isDragging = false;
+  UIState.dragHistory = [];
 
   let shooters = DerivedState.getActiveShooters();
 
@@ -18513,8 +18513,8 @@ function handlePointerEnd() {
       let isMovingShot =
         UIState.engagedMovingShot || shooters.some((p) => p.speed > 0.2);
 
-      let rawDx = GameState.dragStart.x - GameState.dragCurrent.x;
-      let rawDy = GameState.dragStart.y - GameState.dragCurrent.y;
+      let rawDx = UIState.dragStart.x - UIState.dragCurrent.x;
+      let rawDy = UIState.dragStart.y - UIState.dragCurrent.y;
       let rawDist = Math.hypot(rawDx, rawDy);
       let dirX = rawDx / rawDist;
       let dirY = rawDy / rawDist;
@@ -18531,7 +18531,7 @@ function handlePointerEnd() {
         });
         currentStrokeId = Date.now();
         if (!RuleState.isShopActive) {
-          GameState.currentStageShots++;
+          RuleState.currentStageShots++;
         }
 
       } else {
@@ -18576,7 +18576,7 @@ function handlePointerEnd() {
         } else {
           let totalMass = player.mass;
 
-          if (GameState.isSticky && player.stuckTo && player.stuckTo.size > 0) {
+          if (PhysicsState.isSticky && player.stuckTo && player.stuckTo.size > 0) {
             let connected = new Set([player]);
             let queue = [player];
 
@@ -18614,12 +18614,12 @@ function handlePointerEnd() {
           }
 
           Body.applyForce(player, player.position, {
-            x: curvedDx * GameState.powerMultiplier * totalMass,
-            y: curvedDy * GameState.powerMultiplier * totalMass
+            x: curvedDx * PhysicsState.powerMultiplier * totalMass,
+            y: curvedDy * PhysicsState.powerMultiplier * totalMass
           });
         }
       });
-      GameState.hasStarted = true;
+      UIState.hasStarted = true;
     }
   }
 }
@@ -20202,15 +20202,15 @@ function getCanvasPos(e) {
 }
 
 window.addEventListener("pointermove", (e) => {
-  if (!GameState.isDragging) return;
-  GameState.dragCurrent = getCanvasPos(e);
+  if (!UIState.isDragging) return;
+  UIState.dragCurrent = getCanvasPos(e);
   // (the drag's path, for the release to look back on: see RELEASE AIM. The first entry is the drag's start and stays,
   // the red hints time their fade-in from it; the rest is capped well beyond what the look-back needs)
-  GameState.dragHistory.push({ x: GameState.dragCurrent.x, y: GameState.dragCurrent.y, time: performance.now() });
-  if (GameState.dragHistory.length > 240) GameState.dragHistory.splice(1, 1);
+  UIState.dragHistory.push({ x: UIState.dragCurrent.x, y: UIState.dragCurrent.y, time: performance.now() });
+  if (UIState.dragHistory.length > 240) UIState.dragHistory.splice(1, 1);
 
-  let dx = GameState.dragStart.x - GameState.dragCurrent.x;
-  let dy = GameState.dragStart.y - GameState.dragCurrent.y;
+  let dx = UIState.dragStart.x - UIState.dragCurrent.x;
+  let dy = UIState.dragStart.y - UIState.dragCurrent.y;
   let dist = Math.hypot(dx, dy);
   AudioSys.updateDrag(dist, BaseConfig.MAX_DRAG_DISTANCE);
 });
@@ -20557,10 +20557,10 @@ document.addEventListener("visibilitychange", () => {
 
 document.addEventListener("visibilitychange", () => {
   // (an aim in progress is dropped when the game is hidden)
-  if (document.hidden && GameState.isDragging) {
+  if (document.hidden && UIState.isDragging) {
     AudioSys.stopDrag();
-    GameState.isDragging = false;
-    GameState.isPointerDown = false;
+    UIState.isDragging = false;
+    UIState.isPointerDown = false;
   }
 });
 
