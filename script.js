@@ -82,7 +82,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 28;
+const GAME_VERSION = 29;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -111,7 +111,8 @@ const GAME_CHANGELOG = [
   "v25: Fire always burns to the end of the table: no patch of fire on the felt burns down any more (scorch marks faded after about 30 seconds of play), and a burning ball's babies keep burning when it splits. Only the No more fire hazard puts fire out; the table holds up to 500 patches.",
   "v26: Fire carries over by default: each patch of fire born on a table has a 50% chance of burning again in the same place on the next table, and a carried patch never carries again (no patch lasts more than two tables). 'Fire lasts between tables' is retired. A table that resets keeps the fire it started with (fire lit since is lost). 'X bullet(s) spawn randomly at table start' (renamed from v24's ban card) sets its bullets loose again after a reset. The shop: no lists on the table (the hazards so far and banned cards are buttons in the rails), and the shop's pockets and cards are spread over the whole table.",
   "v27: 'Destroy half the blue balls at the start' is now 'Remove half the blue balls at the start': the blues it takes off aren't destroyed, so they no longer pay $1 each or count as blues destroyed.",
-  "v28: Fire carries over less: each patch has a 25% chance of burning again on the next table (was 50%). Bullets that pass over fire on the table catch fire and leave a trail of fire, like balls do. The Sponge soaks up one hazard at a time: in the final tier, one of the table's two, picked at random each table. Fixed: on a won table, if anything moved while the New Card's choice was up, Take and Ban stayed disabled once it was at rest again."
+  "v28: Fire carries over less: each patch has a 25% chance of burning again on the next table (was 50%). Bullets that pass over fire on the table catch fire and leave a trail of fire, like balls do. The Sponge soaks up one hazard at a time: in the final tier, one of the table's two, picked at random each table. Fixed: on a won table, if anything moved while the New Card's choice was up, Take and Ban stayed disabled once it was at rest again.",
+  "v29: Game modes and a main menu. The game opens on a menu table when no run is in progress (first launch, after a run ends or is reset); a run in progress always reopens straight into play. Shoot the cue ball into a mode's pocket: Classic (the game as before), Vault Mode, or Endless (coming soon). Vault Mode: pick one card (any but the Ban Me cards, Replace, Hazard preview, Crystal, Investment and Scrap for shots); the run starts with the bonus slot unlocked as The Vault holding it, and Tier 3 has only its reward pick (no ability pick). A won Vault Mode run keeps its score as that card's best. In every mode, The Vault keeps its card for the rest of the run: no more Add to hand, and it can't be sold or recharged (putting a card in asks for a Confirm). The tutorial on tables 1 to 5 moved to the menu's How to play: those tables show tips like the rest. A Vault or Extra Seat card now counts for the hazard shuffle card when a table's card-shuffle hazard is set up. Play log: mode= in each run's header."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -136,7 +137,7 @@ const PLAYLOG_LEGENDS = {
   // Format 2: times are active play time; an attempt open when the game closes carries on after the reload (in format
   // 1 it was lost, and the next attempt number started); Monty Hall says whether the player switched.
   2: [
-    "R = a run: id, game version (v), log format (f; f1>2 = a run that was being logged when format 2 arrived, see '(log format 2 from here)'), start date/time, DEV if the developer menu was used, from=T# if logging started mid-run, cfg = tunable settings in effect.",
+    "R = a run: id, game version (v), log format (f; f1>2 = a run that was being logged when format 2 arrived, see '(log format 2 from here)'), start date/time, DEV if the developer menu was used, from=T# if logging started mid-run, mode = the game mode (v29+: classic, or vault:<card> for a Vault Mode run, that card in The Vault all run; runs without one are Classic), cfg = tunable settings in effect.",
     "T<table>[.a<attempt>] = one attempt at a table (an attempt ends with a win, a reset after a penalty/scratch, or the end of the run). An attempt still going when the game closes carries on after the reload, in the same entry. tier, hz = hazard(s) in effect (- for none; in the final tier two are joined by +), blues = blue balls at the start, 8ball = an 8-ball table, new = this table's New Card id:duration, h = the cards in hand when it changed since the last table (omitted = unchanged).",
     "  s<n> = one shot. Result: keep (the shot kept its spare shot), lost (cost a spare shot), win (won the table), pen (sank a penalty ball: table resets), scr (scratched the cue ball). d=<total>(<cause>:<n>,...) = blue balls destroyed by cause (bullet, missile, explosion, fire, absorb, line = clothesline/tether, pocket = hungry pocket, other). $ = change in cash (including cash banked during the shot). bul = bullets fired, wh = cue-ball wall hits, awh = wall hits by other balls through the ANY ball card. Flags: mv = re-shot while moving, hs = used hold-to-stop, tr = trick shot rewarded, tr- = a trick shot with no reward because of the 'Trick shots don't give rewards' hazard (in format 1, tr marked every trick shot, rewarded or not), free = the free shot was used, interrupted = the game closed during the shot (charged as a miss on reload). t = seconds of active play (all times in the log stop while the game is hidden or closed and while it sits idle; time choosing the 8 ball's reward isn't counted in a shot or a playout).",
     "  +<n> more shots = shots beyond the per-table limit, folded into one line (with their blue kills).",
@@ -296,6 +297,7 @@ const PlayLog = {
       f: PLAYLOG_FORMAT,
       start: this.stamp(),
       from: RuleState.currentStage > 1 ? "T" + RuleState.currentStage : "",
+      mode: getRunModeLogName(), // (see GAME MODES)
       cfg: cfg,
       dev: [],
       errors: {},
@@ -600,7 +602,7 @@ const PlayLog = {
     return [...used].sort().map((id) => [id, known[id]]);
   },
   runBlock(r, idx) {
-    let head = `R${idx} id=${r.id} v${r.v} f${(r.formats || [r.f]).join(">")} ${r.start}${r.dev && r.dev.length ? " DEV(" + r.dev.join(",") + ")" : ""}${r.from ? " from=" + r.from : ""}${r.capped ? " (capped)" : ""} cfg:${r.cfg}`;
+    let head = `R${idx} id=${r.id} v${r.v} f${(r.formats || [r.f]).join(">")} ${r.start}${r.dev && r.dev.length ? " DEV(" + r.dev.join(",") + ")" : ""}${r.from ? " from=" + r.from : ""}${r.mode ? " mode=" + r.mode : ""}${r.capped ? " (capped)" : ""} cfg:${r.cfg}`;
     return [head, ...r.lines, ...(r.open ? ["(run still in progress)"] : [])].join("\n");
   },
   selectRuns(maxBytes) {
@@ -646,7 +648,7 @@ const PlayLog = {
         changelog: GAME_CHANGELOG,
         legends: PLAYLOG_LEGENDS,
         dictionary: Object.fromEntries(this.dictionaryFor(this.data.runs)),
-        runs: this.data.runs.map((r, i) => ({ run: i + 1, id: r.id, gameVersion: r.v, logFormat: r.f, start: r.start, dev: r.dev, from: r.from, capped: r.capped, config: r.cfg, inProgress: !!r.open, lines: r.lines }))
+        runs: this.data.runs.map((r, i) => ({ run: i + 1, id: r.id, gameVersion: r.v, logFormat: r.f, start: r.start, dev: r.dev, from: r.from, mode: r.mode, capped: r.capped, config: r.cfg, inProgress: !!r.open, lines: r.lines }))
       })
     );
   },
@@ -1095,6 +1097,8 @@ const GameTips = [
   "Tier rewards come out of a bag: {TIER_BAG}. Each tier offers two (never two the same), both leave the bag whether you take them or not, and it's refilled when it runs out.",
   "The bonus slot next to the action buttons is locked until Tier 3. Then you choose its ability, which decides what it does with the card you keep in it.",
   "Cards only move in and out of your bonus slot on the table setup screen.",
+  "A card that goes into The Vault never counts down, and never comes out: it's yours, for better or worse, for the rest of the run.",
+  "Vault Mode lets you play a whole run with one card locked in The Vault. Your best score with each card is shown in its list.",
   "There are many ways to make cash in the game, including: destroying blue balls, winning prizes, investing, and more.",
   "There are four ways to sell a card: in the shop, with the selling card, with the 8 ball, or on The Scale.",
   "There are {MOD_COUNT} unique cards in the game ({META_COUNT} Meta, {UTILITY_COUNT} Utility, {MONEY_COUNT} Money, {ANTI_BLUE_COUNT} Destructive, {WHITE_COUNT} Ban Me), and {HAZARD_COUNT} hazards.",
@@ -1840,7 +1844,8 @@ function isEffectivelyPaused(mod) {
 
 // ---- Scrapping and recharging: every card in the hand, plus the card in the stash. Anything that lets you scrap or
 // recharge a hand card (the Scrap card on the table setup screen, the shop's Scrap and Recharge pockets, the 8 ball's
-// rewards, "Ban this to fully recharge all your current cards") works on the stash card too. The stash card is listed
+// rewards, "Ban this to fully recharge all your current cards") works on the stash card too, except a Vault card (see
+// THE VAULT IS FOR KEEPS). The stash card is listed
 // last, under its slot's name ("Vault:"...). Not included: a New Card that's been taken but hasn't joined the hand yet (it joins at the
 // next table and can be scrapped or recharged from there). (The retired "Recharge 1 card per table" card could also
 // set a stash card recharging; that code is still here, inert without the card.)
@@ -1851,6 +1856,10 @@ function isEffectivelyPaused(mod) {
 // slot is free, [Add to hand] on the slot card while the hand has room. (No button on the table; the New Card can't go
 // straight into the slot: Take it, then stash it at the next table's setup.) For every ability, the slot card never
 // takes a hand slot, the card-shuffle hazard never picks it, and no pool offers a copy.
+// THE VAULT IS FOR KEEPS (every mode): a card that goes into The Vault stays there for the rest of the run. There's no
+// [Add to hand] for it, and nothing can sell or recharge it (it never counts down; see getScrappableCards). Putting a
+// card in asks to be confirmed on the setup screen. That's the deal: it works all run, and you're stuck with it. In
+// Vault Mode the run starts with its card already in there (see GAME MODES).
 // Only a Vault card and an Extra Seat card work while they're in the slot (see getSlotCardInPlay); every other slot
 // card does nothing (and is drawn greyed out). The Extra Seat's card is a hand card in all but its seat: it counts down
 // and leaves when it runs out exactly like one (see tickActiveCards). Only trick shots treat it as a slot card: like
@@ -1866,7 +1875,10 @@ const STASH_ABILITY_DEFS = {
     name: "The Extra Seat",
     rule: "An extra seat in your hand: the card in here works and counts down like a hand card (trick shots don't add to it), and leaves when it runs out."
   },
-  vault: { name: "The Vault", rule: "The card in here keeps working, and never counts down." },
+  vault: {
+    name: "The Vault",
+    rule: "The card in here keeps working, and never counts down. It stays in here for the rest of the run: it can't come out or be sold."
+  },
   charger: {
     name: "The Boiler",
     rule: `The card in here is not active, but gains ${BOILER_CHARGE} duration each table, up to your duration cap.`
@@ -2292,8 +2304,12 @@ function showFaucetDrip() {
   });
 }
 
+// (not a Vault card: it's in there for good, and never counts down, see THE VAULT IS FOR KEEPS)
+function isVaultCard(card) {
+  return !!card && card === CardState.heldCard && getStashAbility() === "vault";
+}
 function getScrappableCards() {
-  return CardState.heldCard
+  return CardState.heldCard && !isVaultCard(CardState.heldCard)
     ? [...CardState.activeCards, CardState.heldCard]
     : [...CardState.activeCards];
 }
@@ -2781,7 +2797,13 @@ const GlobalStats = {
   maxBluesDestroyedOneTable: parsedStats.maxBluesDestroyedOneTable || 0,
   maxCurrencyEarnedOneRun: parsedStats.maxCurrencyEarnedOneRun || 0,
   maxCrystalSold: parsedStats.maxCrystalSold || 0,
-  maxCrystalSeen: parsedStats.maxCrystalSeen || 0
+  maxCrystalSeen: parsedStats.maxCrystalSeen || 0,
+  // ---- Per mode (see GAME MODES). Every win before game modes was a Classic win, so Classic's best starts from the
+  // old high score. highScore stays the best of any mode.
+  classicBest: parsedStats.classicBest !== undefined ? parsedStats.classicBest : parsedStats.highScore || 0,
+  vaultBest: parsedStats.vaultBest || {}, // (card id: the best final score of a won Vault Mode run with it)
+  vaultLastCard: parsedStats.vaultLastCard || null, // (the card last picked for a Vault Mode run: the picker opens on it)
+  endlessBest: parsedStats.endlessBest || 0 // (furthest table reached in Endless: not in the game yet)
 };
 
 // (guarded: several callers are half-way through something, a purchase in the shop or a physics step, and a full or
@@ -2837,6 +2859,13 @@ function recordRunEnd(isWin) {
     if (RuleState.finalScore > GlobalStats.highScore) {
       GlobalStats.highScore = RuleState.finalScore;
     }
+    // (each mode's best: Classic's, or the Vault Mode card's, see GAME MODES)
+    if (isVaultModeRun()) {
+      let card = RuleState.vaultModeCard;
+      if (card) GlobalStats.vaultBest[card] = Math.max(GlobalStats.vaultBest[card] || 0, RuleState.finalScore);
+    } else {
+      GlobalStats.classicBest = Math.max(GlobalStats.classicBest || 0, RuleState.finalScore);
+    }
 
     for (let modId in RuleState.currentRunModTicks) {
       GlobalStats.winningModTicks[modId] =
@@ -2855,14 +2884,9 @@ function recordRunEnd(isWin) {
 const SAVED_PROGRESSION =
   SaveStore.get("billiards_progression") ||
   (SaveStore.get("billiards_saved_state_exists") === "true" ? "legacy" : "picks");
-// The run's seed is saved the moment a run begins (not only with the first table), so reopening the game on a new
-// run's first screens (the Tier 1 pick, the first New Card) keeps the same seed and the same offers: no rerolling them
-// by reloading (see getStableRandom)
-function saveRunSeedNow() {
-  try {
-    SaveStore.set("billiards_run_seed", String(RuleState.runSeed));
-  } catch (err) {}
-}
+// (The run's seed is saved the moment a run begins, not only with the first table, so reopening the game on a new
+// run's first screens, the Tier 1 pick and the first New Card, keeps the same seed and the same offers: no rerolling
+// them by reloading, see getStableRandom. startRun saves it.)
 
 // ---- The PhysicsState fields that cards and hazards change each table, at their defaults. The one list of them: PhysicsState
 // starts with these, and resetTransientState puts them all back before a table's cards are applied, so a card's effect
@@ -3097,6 +3121,10 @@ const RuleState = {
     parseInt(SaveStore.get("billiards_hand_size"), 10) ||
     (SAVED_PROGRESSION === "legacy" ? 5 : 3),
   durationCap: parseInt(SaveStore.get("billiards_duration_cap"), 10) || 5,
+  // The run's game mode, "classic" or "vault", and Vault Mode's card (see GAME MODES). Runs from before game modes are
+  // Classic.
+  runMode: SaveStore.get("billiards_run_mode") || "classic",
+  vaultModeCard: SaveStore.get("billiards_vault_card") || null,
   // ("none": the slot is still locked, see STASH ABILITIES. Runs from before tier picks have the old, unlocked Stash.)
   stashAbility:
     SaveStore.get("billiards_stash_ability") || (SAVED_PROGRESSION === "legacy" ? "stash" : "none"),
@@ -3154,6 +3182,7 @@ if (!RuleState.colorTaxHazardColor) RuleState.colorTaxHazardColor = rollColorTax
 
 const UIState = {
   // ---- (Set during play; declared here so it's clear they exist and what they start as)
+  isMainMenu: false, // the main menu's table is up (see THE MAIN MENU): no run is in progress
   isPostWinPlayout: false,
   isFastForwarding: false,
   endGameAnimStart: null,
@@ -3205,7 +3234,6 @@ const UIState = {
   newCardSkippedBeforeReload: false, // a won table's New Card was skipped before the game closed (don't ask again)
   lastInputTime: 0, // the last touch or key press (see RUN TIME)
   tableTextBottom: 0, // where the table's hazard lines end this frame (see drawOverlayText)
-  nextHazardLineY: 0, // where the "Next hazard" line was drawn this frame, or 0 (see drawTutorial)
   isDrawingDarkTable: false, // drawing the table under "blue balls are invisible in the dark" (see captureLitScene)
   frameScale: 1, // how many 60Hz frames the current screen frame stands for (see draw)
   lastDrawTime: 0,
@@ -3235,8 +3263,6 @@ const PhysicsState = {
   shotFrames: 0,
 };
 
-// (the very first run on a device: keep its seed from the start too, see saveRunSeedNow)
-if (!SaveStore.get("billiards_run_seed")) saveRunSeedNow();
 
 const CardState = {
   pendingMutation: null, // the card-shuffle hazard's pending change, shown on the table setup screen
@@ -4515,6 +4541,24 @@ function applyCardEffects() {
   CardState.lingeringEmptySlotChoices = false;
   CardState.lingeringNewColorFilter = false;
 
+  // The main menu's table: no cards or hazards, just its three mode pockets (see THE MAIN MENU)
+  if (UIState.isMainMenu) {
+    PhysicsState.tableColor = MAIN_MENU.felt;
+    UIState.currentBorderColor = THEME.ink;
+    UIState.darkBorderColor = THEME.ink;
+    canvas.style.borderColor = UIState.currentBorderColor;
+    canvas.style.boxShadow = "";
+    UIState.isBorderDarkened = false;
+    PhysicsState.activePockets = getMainMenuPockets();
+    RuleState.playerRoles = ["white"];
+    RuleState.targetRoles = [];
+    RuleState.penaltyRoles = [];
+    canvas.width = WIDTH;
+    canvas.height = HEIGHT;
+    renderUI();
+    return;
+  }
+
   if (RuleState.isShopActive) {
     PhysicsState.tableColor = THEME.shopFelt;
     UIState.currentBorderColor = THEME.ink;
@@ -5020,8 +5064,10 @@ function isShopPocketAvailable(p) {
       return cash >= pricing.spareCost;
     case "shop_ban":
       return cash >= pricing.banSlotCost;
+    case "shop_menu_endless":
+      return false; // (the main menu's Endless: coming soon, see THE MAIN MENU)
     default:
-      return true; // (the exit)
+      return true; // (the exit, and the main menu's other pockets)
   }
 }
 
@@ -5159,6 +5205,8 @@ function saveProgress(force = false) {
   // During a penalty's pause the table is half-way through being reset (the scratched cue ball may be gone); a save
   // now would keep that broken table. A reload during the pause replays the penalty instead (chargeInterruptedShot).
   if (!force && UIState.isPenaltyPending) return;
+  // The main menu is no run: nothing to save, and a save would make the game reopen into a run (see THE MAIN MENU)
+  if (UIState.isMainMenu) return;
 
   try {
     // Everything is collected here and written in one step at the end (see SaveStore)
@@ -5192,6 +5240,8 @@ function saveProgress(force = false) {
     put("billiards_ban_bullets_fired", (!!RuleState.banBulletsFired).toString());
     put("billiards_cue_placed", (!!RuleState.cueBallPlacedThisStage).toString());
     put("billiards_progression", RuleState.progression);
+    put("billiards_run_mode", RuleState.runMode || "classic");
+    put("billiards_vault_card", RuleState.vaultModeCard || "");
     put("billiards_hand_size", String(RuleState.handSize));
     put("billiards_duration_cap", String(RuleState.durationCap));
     put("billiards_stash_ability", RuleState.stashAbility || "none");
@@ -6004,7 +6054,7 @@ const NOTIFICATION_KIND_COLORS = { money: THEME.green, bad: THEME.red };
 // game left open on screen doesn't keep counting. Saved with the run (billiards_play_time).
 const RUN_IDLE_MS = 2 * 60 * 1000;
 function countPlayTime(frameMs) {
-  if (RuleState.runEnded || document.hidden) return;
+  if (RuleState.runEnded || document.hidden || UIState.isMainMenu) return;
   let idle = performance.now() - (UIState.lastInputTime || 0) > RUN_IDLE_MS;
   if (idle && isTableResting()) return;
   RuleState.runPlayMs = (RuleState.runPlayMs || 0) + Math.min(frameMs, 250);
@@ -7539,7 +7589,8 @@ async function setupStagePhase2(isRestoring) {
   buildTableGeometry();
 
   if (!isRestoring) {
-    CardState.activeCards.forEach((m) => {
+    // (every card in play this table, a Vault or Extra Seat card included: see getCardsInPlay)
+    getCardsInPlay().forEach((m) => {
       if (!isEffectivelyPaused(m)) {
         RuleState.currentRunModTicks[m.id] =
           (RuleState.currentRunModTicks[m.id] || 0) + 1;
@@ -7635,7 +7686,8 @@ function setupStagePhase1(isRestoring = false) {
       (m) => m.id === "nullifier" && !isEffectivelyPaused(m)
     );
     let allSequenceMods = [];
-    CardState.activeCards.forEach((mod) => {
+    // (a Vault or Extra Seat card counts too: it's in play, see getCardsInPlay)
+    getCardsInPlay().forEach((mod) => {
       if (isEffectivelyPaused(mod)) return;
       allSequenceMods.push(mod);
     });
@@ -7760,7 +7812,15 @@ function resetStage(opts = {}) {
   AudioSys.playProceduralStageMusic();
 }
 
+// Ends the run (the end screen's tap, or "Hold to reset run") and goes to the main menu: the next run starts from there
+// (see THE MAIN MENU)
 function resetGameRun() {
+  clearRunState();
+  openMainMenu();
+}
+// Wipes the saved run and puts every run value back to a fresh run's (lifetime stats and the play log are kept). Nothing
+// is saved: a run is only saved once one is started (see startRun).
+function clearRunState() {
   // Only clear this game's keys; localStorage is shared by everything on the origin
   let billiardsKeys = [];
   for (let i = 0; i < localStorage.length; i++) {
@@ -7782,8 +7842,10 @@ function resetGameRun() {
   RuleState.runEnded = false;
   RuleState.runWon = false;
   RuleState.runPlayMs = 0;
-  RuleState.runSeed = Math.floor(Math.random() * 9999999);
-  saveRunSeedNow();
+  RuleState.runSeed = Math.floor(Math.random() * 9999999); // (rolled again, and saved, when a run starts: see startRun)
+  RuleState.runMode = "classic";
+  RuleState.vaultModeCard = null;
+  RuleState.winType = null;
   RuleState.modUsageTracker = {};
   RuleState.currentRunModTicks = {};
   RuleState.tierRatioHistory = [];
@@ -7879,9 +7941,10 @@ function resetGameRun() {
   CardState.lingeringEmptySlotChoices = false;
   CardState.lingeringNewColorFilter = false;
   CardState.pendingMutation = null;
-
-  saveProgress();
-  generateStage();
+  UIState.isTransitioning = false;
+  UIState.isPostWinPlayout = false;
+  UIState.pendingProgressionCallback = null;
+  PhysicsState.shotInFlight = false;
 }
 
 function reshuffleTable() {
@@ -8587,6 +8650,16 @@ Events.on(engine, "beforeUpdate", () => {
   releaseUnclaimedMissileTargets();
 
   const events = collectPocketingEvents(props);
+
+  // (the main menu has no game to judge: its pockets acted above, and a shot there just ends when the ball stops)
+  if (UIState.isMainMenu) {
+    if (!isTableResting()) UIState.wasTableMoving = true;
+    else if (UIState.wasTableMoving) {
+      UIState.wasTableMoving = false;
+      PhysicsState.shotInFlight = false;
+    }
+    return;
+  }
 
   // (The 8 ball needs nothing special here: it's an ordinary target ball, judged with every other pot below. Its
   // reward is offered only once its pot has won the table, see offerEightBallRewardIfWon.)
@@ -10461,8 +10534,9 @@ function collectPocketingEvents(props) {
           pocketPos = { x: p.x, y: p.y };
         }
       }
-    } else if (b.isWeaponBullet || RuleState.isShopActive) {
-      // (bullets leave play by flying off the table; in the shop, the cue ball is put back by the shop code below)
+    } else if (b.isWeaponBullet || RuleState.isShopActive || UIState.isMainMenu) {
+      // (bullets leave play by flying off the table; in the shop and on the main menu, the cue ball is put back by the
+      // code below)
       pocketed = true;
       pocketPos = { x: b.position.x, y: b.position.y };
     } else {
@@ -10475,6 +10549,23 @@ function collectPocketingEvents(props) {
     }
 
     if (pocketed) {
+      // The main menu's pockets (see THE MAIN MENU): Classic starts a run, the ball dropping in; Vault Mode opens its
+      // picker, and the ball goes back to its spot (as it does off the table)
+      if (UIState.isMainMenu) {
+        if (p && p.type === "shop_menu_classic") {
+          spawnDyingBall(b, p.x, p.y, "pocket", 0);
+          Composite.remove(engine.world, b);
+          PhysicsState.balls.splice(i, 1);
+          chooseMainMenuMode("classic");
+        } else {
+          if (p && p.type === "shop_menu_vault") chooseMainMenuMode("vault");
+          else AudioSys.playSFX("wall_bump");
+          Body.setVelocity(b, { x: 0, y: 0 });
+          Body.setAngularVelocity(b, 0);
+          Body.setPosition(b, { x: shopUnit(MAIN_MENU.cue.x), y: shopUnit(MAIN_MENU.cue.y) });
+        }
+        continue;
+      }
       if (
         RuleState.isShopActive &&
         b.label === "white" &&
@@ -15458,7 +15549,6 @@ function drawGameStats(zs, baseY) {
       }
       let nextHazardText = `Next hazard${nextHazardStr.includes(" & ") ? "s" : ""}: ${nextHazardStr}`;
       ctx.fillText(nextHazardText, WIDTH / 2, hazardY);
-      UIState.nextHazardLineY = hazardY; // (the tutorial starts below it)
     }
   }
   UIState.tableTextBottom = hazardY; // (where the hazard lines end, see drawOverlayText)
@@ -15635,100 +15725,24 @@ function tableTextMaxWidth(zs, margins) {
   return Math.min(WIDTH - margins * zs, WIDTH - 2 * (reach + 8 * zs));
 }
 
-// The opening "how to play" (tables 1 to 5) uses the whole height of the table: from just under the pockets at the
-// top (or under the "Next hazard" line, when that's showing) to just above the pockets at the bottom. It's set at the
-// largest size that fits (TUTORIAL_PX, down to its smallest), the room left over is shared out between the
-// paragraphs (up to a line's height more each), and the whole block is centred in that height. It's table text, so the
-// balls roll over it.
-const TUTORIAL_PX = { largest: 18, smallest: 13 }; // (times zs)
-const TUTORIAL_PARAGRAPHS = [
-  "- Drag anywhere to shoot the white cue ball. Pocket the red target ball to win, and avoid pocketing the blue penalty balls.",
-  "- Each table comes with a new card that changes the rules of the game. Press the Take button to use it with more tables.",
-  "- Each card has a random duration, which is the number of tables it will stay in your hand before it leaves.",
-  "- Lots of cards can destroy blue balls, which will earn cash to be spent in the shop.",
-  "- If you take a shot that doesn't pocket a target ball or destroy a blue ball, it will consume one of your Spare Shots. If you run out, game over.",
-  "- Win by beating Table 50. This tutorial will disappear after you complete Table 5."
+// ---- HOW TO PLAY: what used to be the tutorial printed on tables 1 to 5, now behind the main menu's "How to play"
+// button (see showHowToPlay). Tables 1 to 5 show tips like every other table.
+const HOW_TO_PLAY = [
+  "Drag anywhere to shoot the white cue ball. Pocket the red target ball to win, and avoid pocketing the blue penalty balls.",
+  "Each table comes with a new card that changes the rules of the game. Press the Take button to use it with more tables.",
+  "Each card has a random duration, which is the number of tables it will stay in your hand before it leaves.",
+  "Lots of cards can destroy blue balls, which will earn cash to be spent in the shop.",
+  "If you take a shot that doesn't pocket a target ball or destroy a blue ball, it will consume one of your Spare Shots. If you run out, game over.",
+  "Win by beating Table 50."
 ];
-function drawTutorial(zs, baseY) {
-  if (RuleState.currentStage > 5 || RuleState.isShowInfoActive) return;
-
-  let tutX = 40 * zs;
-  let maxWidth = tableTextMaxWidth(zs, 80);
-
-  // The room: clear of the pockets along the top and bottom rails that reach over the text's width (side pockets are
-  // already kept clear of by its width, see tableTextMaxWidth), and of the "Next hazard" line
-  let top = 30 * zs;
-  let bottom = HEIGHT - 30 * zs;
-  PhysicsState.activePockets.forEach((p) => {
-    let r = getPocketRadius(p) + 10 * zs;
-    if (p.x + r < tutX || p.x - r > tutX + maxWidth) return;
-    if (p.y < HEIGHT * 0.25) top = Math.max(top, p.y + r);
-    else if (p.y > HEIGHT * 0.75) bottom = Math.min(bottom, p.y - r);
-  });
-  if (UIState.nextHazardLineY) top = Math.max(top, UIState.nextHazardLineY + 16 * zs);
-  let room = bottom - top;
-
-  ctx.save();
-  ctx.fillStyle = withAlpha(THEME.ink, 0.85);
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
-
-  // (each paragraph's lines at a size: wrapped to the width, the lines after the first indented under the dash)
-  const wrapAt = (px) => {
-    ctx.font = "bold " + px + "px 'Archivo', sans-serif";
-    return TUTORIAL_PARAGRAPHS.map((p) => {
-      let words = p.split(" ");
-      let lines = [];
-      let line = "";
-      words.forEach((word, n) => {
-        let testLine = line + word + " ";
-        if (ctx.measureText(testLine).width > maxWidth && n > 0) {
-          lines.push(line);
-          line = "  " + word + " ";
-        } else {
-          line = testLine;
-        }
-      });
-      lines.push(line);
-      return lines;
-    });
-  };
-  const heightAt = (px, paragraphs) => {
-    let lineCount = paragraphs.reduce((sum, lines) => sum + lines.length, 0);
-    return lineCount * px * 1.2 + (paragraphs.length - 1) * px * 0.5;
-  };
-  let px = TUTORIAL_PX.largest * zs;
-  let paragraphs = wrapAt(px);
-  while (px > TUTORIAL_PX.smallest * zs && heightAt(px, paragraphs) > room) {
-    px -= 0.5 * zs;
-    paragraphs = wrapAt(px);
-  }
-  let lineHeight = px * 1.2;
-  let spare = Math.max(0, room - heightAt(px, paragraphs));
-  let gap = px * 0.5 + Math.min(spare / (paragraphs.length - 1), lineHeight);
-  let blockHeight = heightAt(px, paragraphs) + (gap - px * 0.5) * (paragraphs.length - 1);
-  let tutY = top + Math.max(0, (room - blockHeight) / 2);
-
-  paragraphs.forEach((lines) => {
-    lines.forEach((line) => {
-      ctx.fillText(line, tutX, tutY);
-      tutY += lineHeight;
-    });
-    tutY += gap;
-  });
-  ctx.restore();
-}
 
 function drawTip(zs, baseY) {
-  if (
-    RuleState.isShopActive ||
-    RuleState.isShowInfoActive ||
-    RuleState.currentStage <= 5
-  )
-    return;
+  if (RuleState.isShopActive || RuleState.isShowInfoActive) return;
 
   if (!RuleState.currentTip) {
-    let selectedTip = GameTips[Math.floor(Math.random() * GameTips.length)];
+    // (Vault Mode has no Tier 3 ability pick and no locked slot: the tips about those are left out, see GAME MODES)
+    let tips = isVaultModeRun() ? GameTips.filter((t) => !t.includes("Tier 3")) : GameTips;
+    let selectedTip = tips[Math.floor(Math.random() * tips.length)];
 
     let metaCount = CardLibrary.filter((m) => m.category === "meta").length;
     let utilityCount = CardLibrary.filter(
@@ -15896,7 +15910,7 @@ function drawShotHint(zs, baseY) {
 // effect as vertical strips (a slot emptied by a ban shows struck through). Right: cash (with cash banked on this table
 // and any income multiplier), bans, blue balls left (the destroy-all-blues card), the trick-shot badge (only after a
 // trick shot) and fast-forward. Checked every frame, rebuilt only when something shown changes. What stays on the
-// table: notifications, the tip and tutorial, the shot hint, "Next hazard", prompts, trivia, the shop's cards and
+// table: notifications, the tip, the shot hint, "Next hazard", prompts, trivia, the shop's cards and
 // labels, and the
 // crystal with its value (see THE CRYSTAL).
 let hudRailsKey = "";
@@ -15947,7 +15961,10 @@ document.addEventListener("click", (e) => {
   const strip = e.target.closest && e.target.closest("#hud-left .hud-hazard");
   if (strip) showHazardInfo(strip.dataset.hazard, strip.dataset.state, strip.dataset.from);
   const listBtn = e.target.closest && e.target.closest(".hud-list-btn");
-  if (listBtn) showRunList(listBtn.dataset.list);
+  if (listBtn) {
+    if (listBtn.dataset.list === "howto") showHowToPlay(); // (the main menu's, see THE MAIN MENU)
+    else showRunList(listBtn.dataset.list);
+  }
 });
 
 // ---- THE RUN'S LISTS: the hazards seen so far this run (banned ones stay on it, marked "(banned)"), and the cards
@@ -16026,6 +16043,14 @@ function showBonusSlotInfo() {
   );
   if (isSpongeSpent()) {
     add(`Used up for now: ${getSpongeLockText().toLowerCase()}.`, "margin-top: 10px; font-weight: 900;");
+  } else if (!locked && getStashAbility() === "vault") {
+    // (see THE VAULT IS FOR KEEPS)
+    add(
+      isVaultModeRun()
+        ? "Vault Mode: your card is in here for the whole run."
+        : "A card goes in on the table setup screen, and never comes out.",
+      `margin-top: 10px; font-size: 12px; color: ${THEME.grey};`
+    );
   } else if (!locked) {
     add("Cards go in and come out on the table setup screen.", `margin-top: 10px; font-size: 12px; color: ${THEME.grey};`);
   }
@@ -16051,6 +16076,18 @@ function updateHudRails() {
   if (!left || !right) return;
   const row = document.getElementById("table-row");
   if (row) row.classList.toggle("hud-hidden", !!RuleState.runEnded);
+  left.classList.toggle("is-menu", !!UIState.isMainMenu);
+  right.classList.toggle("is-menu", !!UIState.isMainMenu);
+  // (the main menu's rails are lifetime stats, see THE MAIN MENU)
+  if (UIState.isMainMenu) {
+    const rails = getMainMenuRails();
+    const menuKey = "menu:" + rails.left + rails.right;
+    if (menuKey === hudRailsKey) return;
+    hudRailsKey = menuKey;
+    left.innerHTML = rails.left;
+    right.innerHTML = rails.right;
+    return;
+  }
 
   const shop = RuleState.isShopActive;
   const tier = Math.min(THEME.tierFelts.length - 1, Math.floor((Math.max(1, RuleState.currentStage) - 1) / 10));
@@ -16166,6 +16203,492 @@ function updateHudRails() {
       : "");
 }
 
+// ================= GAME MODES =================
+// Classic: the game as it's always been, 50 tables. Vault Mode: a Classic run in every way but two. The run starts with
+// its bonus slot already unlocked as The Vault, holding the card the player picked in the main menu's Vault Mode box
+// (see openVaultPicker), and its Tier 3 has no ability pick (see getTierOffers). The card stays in The Vault all run,
+// as any Vault card does (see THE VAULT IS FOR KEEPS). A won Vault Mode run keeps its final score as that card's best
+// (GlobalStats.vaultBest, see recordRunEnd), shown in the box, so every card is a run to beat, and to beat again.
+// Endless: not in the game yet (its pocket on the main menu is locked, "Coming soon").
+// The mode is saved with the run (billiards_run_mode, billiards_vault_card) and named in the play log (mode=).
+// Vault Mode offers every card but the Ban Me cards and the few that would do nothing from The Vault:
+const VAULT_MODE_EXCLUDED = ["replace_mod", "hazard_preview", "crystal_mod", "investment_mod", "scrap_for_shots"];
+const VAULT_PICKER_COLORS = ["meta", "utility", "money", "anti_blue"]; // (the box's tabs, in this order)
+const VAULT_PICKER_INTRO = "It starts in your Vault and stays there all run. Beat Table 50 with it to set its best score.";
+function isVaultModeRun() {
+  return RuleState.runMode === "vault";
+}
+function getRunModeLogName() {
+  return isVaultModeRun() ? "vault:" + (RuleState.vaultModeCard || "?") : "classic";
+}
+function getVaultModeCards() {
+  return CardLibrary.filter((d) => d.category !== "ban_me" && !VAULT_MODE_EXCLUDED.includes(d.id));
+}
+function hasVaultBest(id) {
+  return Object.prototype.hasOwnProperty.call(GlobalStats.vaultBest, id);
+}
+function countVaultCardsBeaten(cards = getVaultModeCards()) {
+  return cards.filter((d) => hasVaultBest(d.id)).length;
+}
+// (a card's name in the box, before any run: its placeholders left as they're written, "X bullet(s)...", since there's
+// no run to fill them in from)
+function vaultCardName(def) {
+  return def.title.replace(/\[(.*?)\]/g, "$1");
+}
+
+// ================= THE MAIN MENU =================
+// The opening table. It's shown only when no run is in progress: the first time the game is opened, and after a run
+// ends (the end screen's tap) or is reset ("Hold to reset run"). Opening the game with a run in progress always goes
+// straight back into the run (see hasRunInProgress). A run started from the menu is saved straight away, before its
+// first table (see startRun), so reopening the game on its first screens starts that same run again.
+// It's a table like the shop: drawn and played with the game's own pieces (the felt, cushions, pockets of type
+// "shop_menu_<mode>" drawn and caught like the shop's, the cue ball on its spot), with everything around the table as
+// it is in a run (the empty hand, the locked bonus slot...). Its table text is "WELCOME TO POOLHAUS" and the three
+// modes as cards dealt in a fan, each with its pocket over the middle of its bottom edge: Vault Mode on the left,
+// Classic in the middle (on top), Endless on the right. Endless is locked: dimmed, "Coming soon", and its pocket
+// crossed out so the ball rolls over it (see isShopPocketAvailable). Shooting the cue ball into Classic starts a
+// Classic run; into Vault Mode, it opens the Vault Mode box (the ball goes back to its spot, as it does off the table).
+// The rails beside the table show lifetime stats instead of the run's, and the How to play button (see
+// getMainMenuRails). While the menu is up (UIState.isMainMenu) nothing is saved or logged, and shots cost nothing.
+// Positions are in the shop's layout units (see shopUnit).
+const MAIN_MENU = {
+  felt: THEME.green,
+  // (drawn in this order: Classic last, on top)
+  cards: [
+    { mode: "vault", x: 106, y: 452, tilt: -7 },
+    { mode: "endless", x: 414, y: 452, tilt: 7 },
+    { mode: "classic", x: 260, y: 424, tilt: 0 }
+  ],
+  cardScale: 1.32,
+  cue: { x: 260, y: 745 }
+};
+const MAIN_MENU_MODES = {
+  classic: { name: "Classic", band: THEME.yellow, shape: "triangle" },
+  vault: { name: "Vault Mode", band: THEME.red, shape: "square" },
+  endless: { name: "Endless", band: THEME.blue, shape: "circle", locked: true }
+};
+const MAIN_MENU_START_MS = 450; // (Classic's run starts once its ball has dropped in)
+function getMainMenuPockets() {
+  return MAIN_MENU.cards.map((c) => {
+    let a = (c.tilt * Math.PI) / 180;
+    let d = (SHOP_CARD_H / 2) * MAIN_MENU.cardScale;
+    return { x: shopUnit(c.x - Math.sin(a) * d), y: shopUnit(c.y + Math.cos(a) * d), type: "shop_menu_" + c.mode };
+  });
+}
+// A run is in progress: one saved with its table (the usual save), or one started from the menu whose first table
+// hasn't been saved yet (only its mode and seed are, see startRun). A finished run counts until its end screen is
+// tapped away, so reopening the game on an end screen shows it again.
+function hasRunInProgress() {
+  return SaveStore.get("billiards_saved_state_exists") === "true" || !!SaveStore.get("billiards_run_mode");
+}
+function openMainMenu() {
+  UIState.isMainMenu = true;
+  ["action-mod-menu", "dev-mod-menu", "tip-modal", "ban-confirm", "decision-warning"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = "none";
+  });
+  UIState.isTransitioning = false;
+  UIState.isPostWinPlayout = false;
+  UIState.isFastForwarding = false;
+  UIState.isCallingShot = false;
+  UIState.ballInHandSpots = null;
+  UIState.lightningScorches = [];
+  UIState.winRings = [];
+  UIState.scorchNodes = [];
+  PhysicsState.shotInFlight = false;
+  applyCardEffects(); // (the menu's table: see the top of applyCardEffects)
+  buildTableGeometry();
+  instantiateTable([
+    { id: "cue", x: shopUnit(MAIN_MENU.cue.x), y: shopUnit(MAIN_MENU.cue.y), label: "white", color: THEME.white }
+  ]);
+  UIState.hasStarted = false;
+  UIState.isTableFrozen = true;
+  engine.timing.timeScale = 0;
+  renderUI();
+  AudioSys.playProceduralStageMusic();
+}
+// The cue ball went into a mode's pocket (see collectPocketingEvents)
+function chooseMainMenuMode(mode) {
+  AudioSys.buttonPress();
+  if (mode === "classic") {
+    UIState.isTransitioning = true; // (no more shots while the ball drops in)
+    setTimeout(() => startRun("classic"), MAIN_MENU_START_MS);
+  } else if (mode === "vault") {
+    UIState.isTableFrozen = true;
+    engine.timing.timeScale = 0;
+    openVaultPicker();
+  }
+}
+// Leaves the menu and starts a run: Classic, or Vault Mode with its card already in The Vault (see GAME MODES)
+function startRun(mode, vaultCardId = null) {
+  const menu = document.getElementById("action-mod-menu");
+  const playBtn = document.getElementById("action-play-btn");
+  if (menu) menu.style.display = "none";
+  if (playBtn) {
+    playBtn.innerText = "PLAY";
+    playBtn.disabled = false;
+    playBtn.style.opacity = "";
+  }
+  UIState.isMainMenu = false;
+  UIState.isTransitioning = false;
+  RuleState.runMode = mode === "vault" ? "vault" : "classic";
+  RuleState.vaultModeCard = mode === "vault" ? vaultCardId : null;
+  RuleState.runSeed = Math.floor(Math.random() * 9999999);
+  RuleState.colorTaxHazardColor = rollColorTaxColor(RuleState.runSeed); // (see COLOR_TAX_COLORS)
+  if (mode === "vault") {
+    RuleState.stashAbility = "vault";
+    CardState.heldCard = { id: vaultCardId, ttl: RuleState.durationCap }; // (its duration is never used: it never counts down)
+    // (it counts as a card taken this run, as it would have been in Classic: see the final score)
+    RuleState.modUsageTracker[vaultCardId] = (RuleState.modUsageTracker[vaultCardId] || 0) + 1;
+    GlobalStats.vaultLastCard = vaultCardId;
+    saveGlobalStats();
+  }
+  // Saved before the first table, so reopening the game on the run's first screens (the Tier 1 pick, the first New
+  // Card) starts this same run again: same seed, mode and card (see hasRunInProgress)
+  try {
+    SaveStore.writeAll({
+      billiards_run_mode: RuleState.runMode,
+      billiards_vault_card: RuleState.vaultModeCard || "",
+      billiards_run_seed: String(RuleState.runSeed),
+      billiards_color_tax: RuleState.colorTaxHazardColor,
+      billiards_stash_ability: RuleState.stashAbility,
+      billiards_held_mod: JSON.stringify(CardState.heldCard),
+      billiards_mod_usage: JSON.stringify(RuleState.modUsageTracker)
+    });
+  } catch (err) {}
+  // (the menu's table goes; the run's first table is dealt once its first screens are done)
+  instantiateTable([]);
+  applyCardEffects();
+  buildTableGeometry();
+  renderUI();
+  generateStage();
+}
+
+// ---- The menu's table text: the title, then the mode cards (see THE MAIN MENU)
+function drawMainMenu() {
+  const U = shopUnit;
+  const font = (px, weight = "900") => `${weight} ${U(px)}px 'Archivo', sans-serif`;
+  const spacing = (px) => {
+    if ("letterSpacing" in ctx) ctx.letterSpacing = px + "px";
+  };
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = THEME.white;
+  ctx.font = font(17);
+  spacing(U(5));
+  ctx.fillText("WELCOME TO", U(262), U(88)); // (a touch right of centre: the letter spacing trails after the last letter)
+  spacing(0);
+  // (POOLHAUS as large as fits, up to 66 units)
+  ctx.font = font(66);
+  let titleW = ctx.measureText("POOLHAUS").width;
+  if (titleW > U(440)) ctx.font = font((66 * U(440)) / titleW);
+  ctx.fillText("POOLHAUS", U(260), U(136));
+
+  const vaultCards = getVaultModeCards();
+  const corners = {
+    classic: String(BaseConfig.FINAL_STAGE), // (its tables)
+    vault: `${countVaultCardsBeaten(vaultCards)}/${vaultCards.length}`, // (the cards beaten)
+    endless: "—"
+  };
+  MAIN_MENU.cards.forEach((c) => {
+    const m = MAIN_MENU_MODES[c.mode];
+    drawMainMenuCard(m, corners[c.mode], U(c.x), U(c.y), c.tilt, U(MAIN_MENU.cardScale));
+    if (m.locked) {
+      // (dimmed, with a "Coming soon" tag across it)
+      const s = U(MAIN_MENU.cardScale);
+      ctx.save();
+      ctx.translate(U(c.x), U(c.y));
+      ctx.rotate((c.tilt * Math.PI) / 180);
+      ctx.fillStyle = withAlpha(THEME.ink, 0.45);
+      ctx.fillRect((-SHOP_CARD_W / 2) * s, (-SHOP_CARD_H / 2) * s, SHOP_CARD_W * s, SHOP_CARD_H * s);
+      ctx.restore();
+      drawShopTag("Coming soon", U(c.x + 4), U(c.y - 6), -8, U(1.05));
+    }
+  });
+
+  ctx.fillStyle = withAlpha(THEME.white, 0.9);
+  ctx.font = font(14, "700");
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("Shoot the cue ball into a pocket to pick a mode", U(260), U(812));
+  ctx.restore();
+  ctx.textBaseline = "alphabetic";
+}
+// A mode's card, drawn like the shop's cards (see drawShopCard): the colored band with the mode's shape and "MODE", a
+// black corner box (corner), the name, and the shape again, large
+function drawMainMenuCard(m, corner, cx, cy, tiltDeg, scale) {
+  const w = SHOP_CARD_W;
+  const h = SHOP_CARD_H;
+  const left = -w / 2;
+  const top = -h / 2;
+  const edge = 3;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate((tiltDeg * Math.PI) / 180);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = THEME.ink; // (the card's shadow, then its border)
+  ctx.fillRect(left + 6.5, top + 6.5, w, h);
+  ctx.fillRect(left, top, w, h);
+  ctx.fillStyle = THEME.white;
+  ctx.fillRect(left + edge, top + edge, w - 2 * edge, h - 2 * edge);
+  const x0 = left + edge;
+  const y0 = top + edge;
+  const innerW = w - 2 * edge;
+  const bandH = 20;
+  ctx.fillStyle = m.band;
+  ctx.fillRect(x0, y0, innerW, bandH - edge);
+  ctx.fillStyle = THEME.ink;
+  ctx.fillRect(x0, y0 + bandH - edge, innerW, edge);
+  const bandMid = y0 + (bandH - edge) / 2;
+  ctx.fillStyle = themeTextOn(m.band);
+  fillCategoryShape(m.shape, x0 + 10, bandMid, 4);
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.font = "900 8px 'Archivo', sans-serif";
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0.5px";
+  ctx.fillText("MODE", x0 + 18, bandMid + 0.5);
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  ctx.font = "900 12px 'Archivo', sans-serif";
+  const cornerW = Math.max(20, ctx.measureText(corner).width + 8);
+  ctx.fillStyle = THEME.ink;
+  ctx.fillRect(x0 + innerW - cornerW, y0, cornerW, bandH);
+  ctx.fillStyle = THEME.white;
+  ctx.textAlign = "center";
+  ctx.fillText(corner, x0 + innerW - cornerW / 2, y0 + bandH / 2 + 0.5);
+  // (the name, a word a line)
+  ctx.fillStyle = THEME.ink;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.font = "900 19px 'Archivo', sans-serif";
+  m.name.split(" ").forEach((word, k) => ctx.fillText(word, x0 + 7, y0 + 27 + k * 21));
+  // (the shape, large, in the lower half, clear of the pocket over the bottom edge)
+  const sy = 18;
+  const g = 22;
+  ctx.fillStyle = m.band;
+  ctx.strokeStyle = THEME.ink;
+  ctx.lineWidth = 2.5;
+  ctx.lineJoin = "miter";
+  ctx.beginPath();
+  if (m.shape === "triangle") {
+    ctx.moveTo(0, sy - g);
+    ctx.lineTo(g * 1.1, sy + g * 0.9);
+    ctx.lineTo(-g * 1.1, sy + g * 0.9);
+    ctx.closePath();
+  } else if (m.shape === "circle") {
+    ctx.arc(0, sy, g, 0, Math.PI * 2);
+  } else {
+    ctx.rect(-g * 0.9, sy - g * 0.9, g * 1.8, g * 1.8);
+  }
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ---- The menu's rails: lifetime stats. Left: the best Classic score, runs finished in every mode, and wins (Classic and
+// Vault Mode: Endless won't count), then How to play. Right: the Vault Mode cards beaten out of all of them, and the
+// furthest Endless run (a dash until Endless is in the game).
+function getMainMenuRails() {
+  const label = (t) => `<div class="hud-label">${t}</div>`;
+  const vaultCards = getVaultModeCards();
+  return {
+    left:
+      label("Best classic") +
+      `<div class="hud-mid">${GlobalStats.classicBest > 0 ? GlobalStats.classicBest : "—"}</div>` +
+      label("Runs") +
+      `<div class="hud-big">${GlobalStats.runsCompleted}</div>` +
+      label("Wins") +
+      `<div class="hud-big">${GlobalStats.runsWon}</div>` +
+      `<div class="hud-fill"></div>` +
+      `<button type="button" class="hud-list-btn" data-list="howto" aria-label="How to play"><span>How to play</span></button>`,
+    right:
+      label("Vault runs") +
+      `<div class="hud-big">${countVaultCardsBeaten(vaultCards)}</div>` +
+      label(`of ${vaultCards.length}`) +
+      label("Best endless") +
+      `<div class="hud-big">${GlobalStats.endlessBest > 0 ? GlobalStats.endlessBest : "—"}</div>` +
+      label("tables") +
+      `<div class="hud-fill"></div>`
+  };
+}
+
+// ---- How to play (the main menu's left rail): HOW_TO_PLAY as a list, in the same box as a hazard's
+function showHowToPlay() {
+  const modal = document.getElementById("tip-modal");
+  const content = document.getElementById("tip-modal-content");
+  if (!modal || !content) return;
+  modal.querySelector("h3").textContent = "How to play";
+  modal.querySelector(".dev-menu-header").style.background = THEME.ink;
+  content.innerHTML = "";
+  const list = document.createElement("ul");
+  list.style.cssText = "margin: 0; padding-left: 20px; list-style: disc; text-align: left;";
+  HOW_TO_PLAY.forEach((text, i) => {
+    const item = document.createElement("li");
+    item.style.cssText = `font-size: 15px; font-weight: 400; line-height: 1.35;${i ? " margin-top: 10px;" : ""}`;
+    item.textContent = text;
+    list.appendChild(item);
+  });
+  content.appendChild(list);
+  modalOverlay.style.display = "block";
+  modal.style.display = "flex";
+}
+
+// ---- THE VAULT MODE BOX (the main menu's Vault Mode pocket): pick the card for a Vault Mode run, one color at a time.
+// At the top, the picked card shown whole (as the setup screen shows its New Card), with what it does and its best
+// score; under it a tab for each color, with how many of its cards are beaten; then that color's cards as rows, each
+// with its best score on a yellow tag (a dash until it's beaten). Tapping a row picks it. It opens on the card last
+// played, or on nothing picked yet ("Start vault run" waits for a pick). Closing it leaves the cue ball on its spot.
+function openVaultPicker() {
+  const menu = document.getElementById("action-mod-menu");
+  const title = document.getElementById("action-menu-title");
+  const top = document.getElementById("action-new-mod-section");
+  const list = document.getElementById("action-mod-list");
+  const playBtn = document.getElementById("action-play-btn");
+  const closeBtn = document.getElementById("action-close-btn");
+  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const cards = getVaultModeCards();
+  const ofColor = (cat) =>
+    cards.filter((d) => d.category === cat).sort((a, b) => vaultCardName(a).localeCompare(vaultCardName(b)));
+  const scoreTag = (id) =>
+    hasVaultBest(id)
+      ? `<span class="vault-score">${GlobalStats.vaultBest[id]}</span>`
+      : `<span class="vault-score is-none" aria-label="Not beaten yet">—</span>`;
+  let pick = cards.some((d) => d.id === GlobalStats.vaultLastCard) ? GlobalStats.vaultLastCard : null;
+  let tab = pick ? cards.find((d) => d.id === pick).category : VAULT_PICKER_COLORS[0];
+
+  // (the setup screen's extras stay hidden here)
+  ["action-playlog-row", "action-reset-run-btn", "action-countdown-text"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = "none";
+  });
+  title.innerText = `Vault Mode · ${countVaultCardsBeaten(cards)}/${cards.length} beaten`;
+  closeBtn.style.display = "block";
+  closeBtn.onclick = () => {
+    menu.style.display = "none";
+    AudioSys.buttonPress();
+  };
+  playBtn.parentElement.style.display = "block";
+  playBtn.onclick = () => {
+    if (!pick) return;
+    AudioSys.buttonPress();
+    startRun("vault", pick);
+  };
+
+  const render = () => {
+    // The picked card
+    top.style.display = "block";
+    top.innerHTML = "";
+    const row = document.createElement("div");
+    row.className = "setup-new-card-row";
+    const holder = document.createElement("div");
+    holder.className = "setup-new-card";
+    const text = document.createElement("div");
+    text.className = "setup-new-card-text";
+    const def = pick ? cards.find((d) => d.id === pick) : null;
+    if (def) {
+      const cardEl = createCardDOM({ id: def.id, ttl: 0 }, "proposed");
+      cardEl.querySelector(".mod-card-title").textContent = vaultCardName(def);
+      // (a lock where its duration would be: in The Vault it never counts down)
+      cardEl.querySelector(".mod-ttl").innerHTML = lockIcon(THEME.white, 'width="11" height="11" aria-label="Never counts down"');
+      holder.appendChild(cardEl);
+      text.innerHTML =
+        `<div class="setup-new-card-label"><span class="setup-new-card-eyebrow">In the vault:</span> ${esc(vaultCardName(def))}</div>` +
+        `<div class="setup-new-card-tip">${parseCardTextHTML(def.description || "")}</div>` +
+        `<div class="vault-pick-best">Best score ${scoreTag(def.id)}</div>`;
+    } else {
+      holder.innerHTML = `<div class="mod-card empty-slot">?</div>`;
+      text.innerHTML =
+        `<div class="setup-new-card-label"><span class="setup-new-card-eyebrow">Vault Mode</span> Pick a card</div>` +
+        `<div class="setup-new-card-tip">${VAULT_PICKER_INTRO}</div>`;
+    }
+    row.appendChild(holder);
+    row.appendChild(text);
+    top.appendChild(row);
+
+    // The color tabs
+    const tabs = document.createElement("div");
+    tabs.className = "vault-tabs";
+    tabs.setAttribute("role", "tablist");
+    VAULT_PICKER_COLORS.forEach((cat) => {
+      const colorCards = ofColor(cat);
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `vault-tab ${CategoryConfig[cat].class}`;
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", cat === tab ? "true" : "false");
+      b.innerHTML =
+        `<span class="setup-chip"></span><span>${CategoryConfig[cat].name}</span>` +
+        `<span class="vault-tab-count">${countVaultCardsBeaten(colorCards)}/${colorCards.length}</span>`;
+      b.onclick = () => {
+        if (tab === cat) return;
+        tab = cat;
+        AudioSys.buttonPress();
+        render();
+        list.scrollTop = 0;
+      };
+      tabs.appendChild(b);
+    });
+    top.appendChild(tabs);
+
+    // That color's cards
+    list.innerHTML = "";
+    ofColor(tab).forEach((d) => {
+      const r = document.createElement("button");
+      r.type = "button";
+      r.className = `dev-mod-item setup-row vault-pick-row ${CategoryConfig[d.category].class}` + (d.id === pick ? " is-picked" : "");
+      r.setAttribute("aria-pressed", d.id === pick ? "true" : "false");
+      r.innerHTML = `<span class="setup-chip"></span><span class="setup-row-title">${esc(vaultCardName(d))}</span>` + scoreTag(d.id);
+      r.onclick = () => {
+        if (pick === d.id) return;
+        pick = d.id;
+        AudioSys.buttonPress();
+        const scroll = list.scrollTop;
+        render();
+        list.scrollTop = scroll;
+      };
+      list.appendChild(r);
+    });
+
+    playBtn.innerText = "Start vault run";
+    playBtn.disabled = !pick;
+    playBtn.style.opacity = pick ? "" : "0.5";
+  };
+  render();
+  menu.style.display = "flex";
+}
+
+// The end screens of a Vault Mode run: one line naming its card, and (on a win) a note after it in red, "New best!" or
+// the card's best. Shrunk to fit the width if the card's name is long. (See drawEndGame.)
+function drawEndScreenVaultLine(y, zs, note) {
+  const def = CardLibrary.find((d) => d.id === RuleState.vaultModeCard);
+  if (!def) return;
+  ctx.save();
+  ctx.textBaseline = "middle";
+  const text = `Vault Mode: ${parseCardTextPlain(def.title, CardState.heldCard)}`;
+  let px = 13 * zs;
+  const fontOf = (weight) => `${weight} ${px}px 'Archivo', sans-serif`;
+  ctx.font = fontOf("bold");
+  let textW = ctx.measureText(text).width;
+  ctx.font = fontOf("900");
+  let noteW = note ? ctx.measureText(note).width : 0;
+  if (textW + noteW > WIDTH * 0.88) {
+    px *= (WIDTH * 0.88) / (textW + noteW);
+    textW *= px / (13 * zs);
+    noteW *= px / (13 * zs);
+  }
+  const left = WIDTH / 2 - (textW + noteW) / 2;
+  ctx.textAlign = "left";
+  ctx.fillStyle = THEME.ink;
+  ctx.font = fontOf("bold");
+  ctx.fillText(text, left, y);
+  if (note) {
+    ctx.fillStyle = THEME.red;
+    ctx.font = fontOf("900");
+    ctx.fillText(note, left + textW, y);
+  }
+  ctx.restore();
+}
+
 // ---- THE CRYSTAL: while a crystal is growing, it sits in the table's top-right corner with its value beside it, and
 // grows as its value does (RuleState.crystalSize). It's the project's crystal.png drawn with a black outline and white
 // inside: the black silhouette drawn around a white one. If the image hasn't loaded, a drawn crystal in the same
@@ -16245,10 +16768,14 @@ function drawCrystal(zs) {
 }
 
 function drawOverlayText() {
+  // (the main menu's table text is its own: the title and the mode cards, see THE MAIN MENU)
+  if (UIState.isMainMenu) {
+    drawMainMenu();
+    return;
+  }
   let zs = PhysicsState.zoomScale || 1.0;
-  // (set by drawGameStats to where the hazard lines end this frame; the tutorial, tip and shot hint go below it)
+  // (set by drawGameStats to where the hazard lines end this frame; the tip and shot hint go below it)
   UIState.tableTextBottom = 0;
-  UIState.nextHazardLineY = 0; // (set by drawGameStats when it draws the "Next hazard" line)
 
   let baseY = HEIGHT / 3 - 40 * zs;
   if (RuleState.isShowInfoActive) {
@@ -16258,9 +16785,8 @@ function drawOverlayText() {
   // (cash, bans, the tier and table, spare shots and the hazards are in the rails beside the table: see HUD RAILS)
   drawShopOverlays(zs);
   drawGameStats(zs, baseY);
-  // while the shot hint is showing it takes the place of the tutorial / tip (they come back once the table stops)
+  // while the shot hint is showing it takes the place of the tip (it comes back once the table stops)
   let isShotHintShowing = getShotHintLines().length > 0;
-  if (!isShotHintShowing) drawTutorial(zs, baseY);
   if (!isShotHintShowing) drawTip(zs, baseY);
   drawShotHint(zs, baseY);
   drawCrystal(zs);
@@ -16420,6 +16946,15 @@ function drawEndGame() {
         lineY + 20 * zs
       );
     }
+    // (Vault Mode: the run's card, and whether this is its best score, in the gap between the final score and the
+    // graph, see GAME MODES)
+    if (isVaultModeRun() && t > 4500) {
+      let best = GlobalStats.vaultBest[RuleState.vaultModeCard];
+      let note = best === undefined ? "" : finalScore >= best ? " · New best!" : ` · Best: ${best}`;
+      let gapTop = startY + lh * 3.8 + 34 * zs;
+      let gapBottom = HEIGHT * 0.48 - 22 * zs;
+      drawEndScreenVaultLine((gapTop + gapBottom) / 2, zs, note);
+    }
   } else {
     ctx.fillStyle = THEME.white;
     ctx.font = "bold " + Math.floor(14 * zs) + "px 'Archivo', sans-serif";
@@ -16436,6 +16971,7 @@ function drawEndGame() {
       WIDTH / 2,
       HEIGHT * 0.32
     );
+    if (isVaultModeRun()) drawEndScreenVaultLine(HEIGHT * 0.32 + 30 * zs, zs, "");
   }
 
   if (RuleState.tierRatioHistory && RuleState.tierRatioHistory.length > 0) {
@@ -16563,11 +17099,11 @@ function drawEndGame() {
 
     ctx.fillStyle = THEME.ink;
     ctx.font = "bold " + Math.floor(20 * zs) + "px 'Archivo', sans-serif";
-    if (isEndScreenTapReady()) ctx.fillText("Tap anywhere to restart", WIDTH / 2, HEIGHT * 0.88);
+    if (isEndScreenTapReady()) ctx.fillText("Tap anywhere to continue", WIDTH / 2, HEIGHT * 0.88);
   } else {
     ctx.fillStyle = THEME.ink;
     ctx.font = "bold " + Math.floor(24 * zs) + "px 'Archivo', sans-serif";
-    if (isEndScreenTapReady()) ctx.fillText("Tap anywhere to restart", WIDTH / 2, HEIGHT * 0.65);
+    if (isEndScreenTapReady()) ctx.fillText("Tap anywhere to continue", WIDTH / 2, HEIGHT * 0.65);
   }
 
   ctx.restore();
@@ -17850,7 +18386,7 @@ function draw() {
   const lightsOut = isLightsOutActive();
   const lightningFlash = UIState.flashAlpha; // drawFelt fades it as it draws
 
-  // ---- TABLE LAYERS. The TABLE TEXT (the tip, tutorial, "Next hazard", the shot hint, the shop's cards and labels, the crystal,
+  // ---- TABLE LAYERS. The TABLE TEXT (the tip, the main menu's title and cards, "Next hazard", the shot hint, the shop's cards and labels, the crystal,
   // trivia: drawOverlayText and drawTrivia) is the BOTTOM layer: drawn straight onto the felt, before pockets, holes,
   // effects and balls, so they always cover it. NEVER draw table text later in the frame than this: anything drawn
   // after it lands on top of it, and table text must never cover a ball or anything else on the table. On the dark
@@ -18500,12 +19036,13 @@ function handlePointerEnd() {
       }
 
       let wasInFlight = PhysicsState.shotInFlight;
+      const isMenuShot = UIState.isMainMenu; // (the main menu's shots are no run's: not marked, logged or counted)
       // (a shot taken while the last one is still rolling is the same shot for spare shots, so it's already marked)
-      if (!wasInFlight) markShotInProgress();
+      if (!wasInFlight && !isMenuShot) markShotInProgress();
       // (re-shots while moving: a fresh shot starts the count again, see canTakeShot)
       PhysicsState.movingReshotsUsed = wasInFlight ? (PhysicsState.movingReshotsUsed || 0) + 1 : 0;
       PhysicsState.shotInFlight = true;
-      PlayLog.startShot(wasInFlight);
+      if (!isMenuShot) PlayLog.startShot(wasInFlight);
       PhysicsState.shotFrames = 0;
       PhysicsState.earthquakeTriggeredThisShot = false;
       PhysicsState.balls.forEach((b) => (b.isBlackHoleSettled = false)); // (see BLACK HOLES: attraction jitter)
@@ -18530,7 +19067,7 @@ function handlePointerEnd() {
           b.bountyHits = new Set();
         });
         currentStrokeId = Date.now();
-        if (!RuleState.isShopActive) {
+        if (!RuleState.isShopActive && !isMenuShot) {
           RuleState.currentStageShots++;
         }
 
@@ -18918,6 +19455,7 @@ function getHandSlotsUsed() {
 }
 // What each tier can offer (how the two are drawn: see THE TIER REWARD BAG). Tier 3 has two picks:
 // the bonus slot's ability, the pick that defines the rest of the run, and then a reward drawn like any other tier's.
+// (In Vault Mode, only the reward: its slot is already The Vault, see GAME MODES.)
 const TIER_OFFER_POOLS = [
   ["card", "cash", "duration_cap", "hand_slot", "spares"], // Tier 1
   ["card", "cash", "duration_cap", "hand_slot", "spares"], // Tier 2
@@ -18974,7 +19512,8 @@ function getTierOffers() {
   let tierPool = TIER_OFFER_POOLS[tier];
   let random = getStableRandom("tierOffers");
   let groups = [];
-  if (tierPool.includes("abilities")) {
+  // (Vault Mode's slot is The Vault from the start: no ability pick, so its Tier 3 has only the reward pick)
+  if (tierPool.includes("abilities") && !isVaultModeRun()) {
     let abilities = Object.keys(STASH_ABILITY_DEFS)
       .filter((id) => id !== getStashAbility())
       .map((id) => "ability:" + id);
@@ -19471,6 +20010,7 @@ function renderMenuCountdown(context, playBtn) {
 // itself through renderList). m holds the values openActionMenu worked out for it.
 function renderActionList(m) {
   const { context, currentMaxTtl, eightBallScrapReward, isNullifierActive, list, menu, onCompleteCallback, preGameScrapReward, shopScrapReward } = m;
+  const menuState = m; // (kept between redraws: vaultConfirmId, the hand card whose "To vault" is waiting for Confirm)
   const renderList = () => renderActionList(m);
   list.innerHTML = "";
 
@@ -19527,8 +20067,13 @@ function renderActionList(m) {
       let isPendingTarget =
         CardState.pendingMutation &&
         CardState.pendingMutation.targetMod.id === mod.id;
+      // (a Vault card is in for good: nothing here can take it out, sell it or recharge it, see THE VAULT IS FOR KEEPS)
+      const isVaultSlotCard = isStashCard && isVaultCard(mod);
+      let vaultConfirmNote = false; // (set by "To vault" while it waits for Confirm)
 
-      if (context === "pre_game" && !isPendingTarget) {
+      if (isVaultSlotCard) {
+        // (no buttons in any of these menus)
+      } else if (context === "pre_game" && !isPendingTarget) {
         if (mod.id === "category_filter" && !isStashCard) {
           const changeBtn = document.createElement("button");
           changeBtn.className = "action-btn";
@@ -19616,11 +20161,23 @@ function renderActionList(m) {
         // Cards move in and out of the stash slot only here, on the table setup screen (see STASH ABILITIES):
         // [Stash] on a hand card while the slot is free, [Add to hand] on the slot card while the hand has room.
         // Both happen straight away, so the card works (or stops) from this table on.
+        // (into The Vault it's for good, so that asks first: the first press turns the button into Confirm and says so
+        // under the card's name, see THE VAULT IS FOR KEEPS)
         if (!isStashCard && !CardState.heldCard && !mod.queuedForRemoval && !isStashSlotLocked() && !isSpongeSpent()) {
+          const intoVault = getStashAbility() === "vault";
+          const isConfirming = intoVault && menuState.vaultConfirmId === mod.id;
           const toSlotBtn = document.createElement("button");
-          toSlotBtn.className = "action-btn";
-          toSlotBtn.innerText = "To bonus";
+          toSlotBtn.className = "action-btn" + (isConfirming ? " is-confirm" : "");
+          toSlotBtn.innerText = intoVault ? (isConfirming ? "Confirm" : "To vault") : "To bonus";
+          if (isConfirming) vaultConfirmNote = true;
           toSlotBtn.onclick = () => {
+            if (intoVault && !isConfirming) {
+              menuState.vaultConfirmId = mod.id;
+              AudioSys.buttonPress();
+              renderList();
+              return;
+            }
+            menuState.vaultConfirmId = null;
             CardState.activeCards = CardState.activeCards.filter((m) => m !== mod);
             CardState.heldCard = mod;
             PlayLog.event("to_slot", mod.id);
@@ -19758,15 +20315,20 @@ function renderActionList(m) {
         parseCardTextHTML(modDef.title, mod) +
         (mod.isPaused ? ` <span class="setup-row-note">Recharging</span>` : "") +
         // (a bonus slot card its ability keeps out of play: every ability but The Vault and Extra Seat)
-        (isStashCard && getSlotCardInPlay() !== mod ? `<span class="setup-row-note is-below">Inactive card</span>` : "");
+        (isStashCard && getSlotCardInPlay() !== mod ? `<span class="setup-row-note is-below">Inactive card</span>` : "") +
+        // (The Vault's card is there for good; a hand card about to go in says so: see THE VAULT IS FOR KEEPS)
+        (isVaultSlotCard ? `<span class="setup-row-note is-below">Stays all run</span>` : "") +
+        (vaultConfirmNote ? `<span class="setup-row-note is-below is-warning">Stays in The Vault for the rest of the run</span>` : "");
       if (mod.isPaused) textSpan.style.opacity = "0.5";
       item.appendChild(textSpan);
 
       if (mod.ttl !== undefined) {
         const ttl = document.createElement("span");
         ttl.className = "mod-ttl setup-ttl";
-        // (a Pawn shop card shows what it will sell for, as on the card itself: see createCardDOM)
-        ttl.textContent = isStashCard && getStashAbility() === "pawn_shop" ? "$" + getPawnShopPrice(mod) : mod.ttl;
+        // (a Pawn shop card shows what it will sell for, as on the card itself: see createCardDOM; a Vault card never
+        // counts down, so it shows the lock it has on the card)
+        if (isVaultSlotCard) ttl.innerHTML = lockIcon(THEME.white, 'width="10" height="10" aria-label="Never counts down"');
+        else ttl.textContent = isStashCard && getStashAbility() === "pawn_shop" ? "$" + getPawnShopPrice(mod) : mod.ttl;
         item.appendChild(ttl);
       }
       item.appendChild(btnContainer);
@@ -20515,7 +21077,9 @@ function tidyLoadedCards() {
 }
 tidyLoadedCards();
 
-generateStage();
+// Opening the game: straight back into the run in progress, if there is one; otherwise the main menu (see THE MAIN MENU)
+if (hasRunInProgress()) generateStage();
+else openMainMenu();
 startFixedStepPhysics();
 draw();
 
