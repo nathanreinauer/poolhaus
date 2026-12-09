@@ -1674,6 +1674,15 @@ const AudioSys = {
     this.playSFX("wall_bump", vol);
   },
 
+  // The table setup box's New Card slamming down (see playSetupStamp): a deep thud (the cushion bump, slowed right
+  // down), a low boom under it, and the slap of the card
+  stamp: function () {
+    if (this.ctx.state === "suspended") return;
+    this.playSFX("wall_bump", 1.0, 0.55);
+    this.playTone(110, "sine", 0.22, 0.45, 45);
+    this.playNoise(0.05, 0.25);
+  },
+
   spareLost: function () {
     if (this.ctx.state === "suspended") return;
     this.playTone(400, "triangle", 0.05, 0.1, 200);
@@ -16074,6 +16083,7 @@ function updateHudRails() {
   const left = document.getElementById("hud-left");
   const right = document.getElementById("hud-right");
   if (!left || !right) return;
+  updateModeLabel();
   const row = document.getElementById("table-row");
   if (row) row.classList.toggle("hud-hidden", !!RuleState.runEnded);
   left.classList.toggle("is-menu", !!UIState.isMainMenu);
@@ -16485,6 +16495,25 @@ function drawMainMenuCard(m, corner, cx, cy, tiltDeg, scale) {
   ctx.restore();
 }
 
+// ---- THE MODE LABEL: the run's mode in white on the table's bottom wall (its ink frame), "CLASSIC" or "VAULT MODE",
+// for the whole run, end screens included. Not on the main menu, whose table shows the modes. (Placed by #mode-label
+// in style.css; it's in the table's row, and taps go through it to the table.)
+function updateModeLabel() {
+  let label = document.getElementById("mode-label");
+  if (!label) {
+    const row = document.getElementById("table-row");
+    if (!row) return;
+    label = document.createElement("div");
+    label.id = "mode-label";
+    row.appendChild(label);
+  }
+  const text = UIState.isMainMenu ? "" : isVaultModeRun() ? "Vault Mode" : "Classic";
+  if (label.dataset.text === text) return;
+  label.dataset.text = text;
+  label.textContent = text;
+  label.style.display = text ? "" : "none";
+}
+
 // ---- The menu's rails: lifetime stats. Left: the best Classic score, runs finished in every mode, and wins (Classic and
 // Vault Mode: Endless won't count), then How to play. Right: the Vault Mode cards beaten out of all of them, and the
 // furthest Endless run (a dash until Endless is in the game).
@@ -16535,7 +16564,8 @@ function showHowToPlay() {
 
 // ---- THE VAULT MODE BOX (the main menu's Vault Mode pocket): pick the card for a Vault Mode run, one color at a time.
 // At the top, the picked card shown whole (as the setup screen shows its New Card), with what it does and its best
-// score; under it a tab for each color, with how many of its cards are beaten; then that color's cards as rows, each
+// score; under it a tab for each color (its symbol), with how many of its cards are beaten; then that color's cards
+// as rows under its name, each
 // with its best score on a yellow tag (a dash until it's beaten). Tapping a row picks it. It opens on the card last
 // played, or on nothing picked yet ("Start vault run" waits for a pick). Closing it leaves the cue ball on its spot.
 function openVaultPicker() {
@@ -16616,9 +16646,11 @@ function openVaultPicker() {
       b.className = `vault-tab ${CategoryConfig[cat].class}`;
       b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", cat === tab ? "true" : "false");
-      b.innerHTML =
-        `<span class="setup-chip"></span><span>${CategoryConfig[cat].name}</span>` +
-        `<span class="vault-tab-count">${countVaultCardsBeaten(colorCards)}/${colorCards.length}</span>`;
+      // (the color's symbol and its count: the name is the list's heading, and too long for a tab on a phone)
+      const beaten = countVaultCardsBeaten(colorCards);
+      b.setAttribute("aria-label", `${CategoryConfig[cat].name}: ${beaten} of ${colorCards.length} beaten`);
+      b.title = CategoryConfig[cat].name;
+      b.innerHTML = `<span class="setup-chip"></span><span class="vault-tab-count">${beaten}/${colorCards.length}</span>`;
       b.onclick = () => {
         if (tab === cat) return;
         tab = cat;
@@ -16630,8 +16662,12 @@ function openVaultPicker() {
     });
     top.appendChild(tabs);
 
-    // That color's cards
+    // That color's cards, under its name
     list.innerHTML = "";
+    const heading = document.createElement("div");
+    heading.className = "vault-list-heading";
+    heading.textContent = `${CategoryConfig[tab].name} cards:`;
+    list.appendChild(heading);
     ofColor(tab).forEach((d) => {
       const r = document.createElement("button");
       r.type = "button";
@@ -18725,14 +18761,7 @@ function getDragVector() {
   tipModalTitle.innerText = "Card Tip";
   const tipModalCloseBtn = document.createElement("button");
   tipModalCloseBtn.id = "tip-close-btn";
-  tipModalCloseBtn.innerText = "X";
-  tipModalCloseBtn.style.background = THEME.red;
-  tipModalCloseBtn.style.color = THEME.white;
-  tipModalCloseBtn.style.border = "none";
-  tipModalCloseBtn.style.borderRadius = "0";
-  tipModalCloseBtn.style.cursor = "pointer";
-  tipModalCloseBtn.style.fontWeight = "bold";
-  tipModalCloseBtn.style.padding = "6px 12px";
+  tipModalCloseBtn.innerText = "X"; // (styled with the other boxes' close buttons in style.css)
 
   tipModalHeader.appendChild(tipModalTitle);
   tipModalHeader.appendChild(tipModalCloseBtn);
@@ -20343,8 +20372,16 @@ function renderActionList(m) {
 }
 
 // As the table setup box opens, its New Card stamps down and the box shakes as it lands (.is-stamping and .is-shaking in
-// style.css). The card's holder is new each time the box opens, so it plays once per opening.
+// style.css), with a thud as it lands (AudioSys.stamp, at the stamp's 55% mark). The card's holder is new each time the
+// box opens, so it plays once per opening.
+const SETUP_STAMP_LAND_MS = 275; // (55% of the stamp's 0.5s: where it lands)
 function playSetupStamp(holder, menu) {
+  const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  clearTimeout(UIState.setupStampSoundTimer);
+  UIState.setupStampSoundTimer = setTimeout(() => {
+    // (only if the box is still up: it can be closed in the moment before)
+    if (menu.style.display !== "none") AudioSys.stamp();
+  }, reduceMotion ? 0 : SETUP_STAMP_LAND_MS);
   holder.classList.add("is-stamping");
   menu.classList.remove("is-shaking");
   void menu.offsetWidth; // (so the shake starts again if the box was shaken a moment ago)
