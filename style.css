@@ -57,6 +57,26 @@ body {
   display: flex;
   justify-content: center;
   flex-shrink: 0;
+  position: relative; /* (for the mode label on the frame, below) */
+}
+/* The run's mode, in white on the frame's bottom edge (see THE MODE LABEL in script.js). The rails either side are
+   the same width, so the table is centred in the row and so is this; it sits in the frame's 12px. */
+#mode-label {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  height: 12px;
+  line-height: 12px;
+  color: var(--white);
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.3em;
+  padding-left: 0.3em; /* (evens out the spacing after the last letter, so the word stays centred) */
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2; /* (over the table, which is z-index 1; under every box and the overlay behind them) */
 }
 canvas {
   /* (ink behind the table's drawing: where the drawing's edge falls between screen pixels it blends into black,
@@ -947,19 +967,33 @@ body.card-zoom-open #ui-container {
   letter-spacing: 1px;
 }
 
+/* Every box's close button (the action box's, the hazard / tip box's, the developer menu's): a red square with a
+   white edge, so it always reads as a square whatever color the header behind it is (ink, red or grey). It never
+   shrinks, however long the title. */
 #dev-close-btn,
-#action-close-btn {
+#action-close-btn,
+#tip-close-btn {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  margin-left: 10px;
+  padding: 0;
   background: var(--red);
   color: var(--white);
-  border: none;
+  border: 2px solid var(--white);
   border-radius: 0;
   cursor: pointer;
+  font-family: "Archivo", sans-serif;
+  font-size: 13px;
   font-weight: 900;
-  padding: 6px 12px;
+  line-height: 26px;
+  text-align: center;
 }
 
 #dev-close-btn:active,
-#action-close-btn:active {
+#action-close-btn:active,
+#tip-close-btn:active {
   background: var(--red-dark);
 }
 
@@ -1483,32 +1517,49 @@ body.card-zoom-open #ui-container {
 .vault-tabs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
   margin-top: 12px;
 }
+/* (each tab is its color's symbol and count: the color's name heads the list below, since "Destructive" is too long
+   for a tab on a phone) */
 .vault-tab {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 6px 0 5px;
+  gap: 4px;
+  padding: 6px 2px 5px;
   border: 2px solid var(--ink);
   border-radius: 0;
   background: var(--white);
   color: var(--ink);
   cursor: pointer;
   font-family: "Archivo", sans-serif;
-  font-size: 8px;
+  font-size: 10px;
   font-weight: 900;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+}
+.vault-tab .setup-chip {
+  width: 24px;
+  height: 24px;
+}
+.vault-tab .setup-chip::before {
+  width: 11px;
+  height: 11px;
 }
 .vault-tab[aria-selected="true"] {
   background: var(--ink);
   color: var(--white);
 }
-.vault-tab-count {
-  opacity: 0.75;
+.vault-tab[aria-selected="true"] .setup-chip {
+  border-color: var(--white);
+}
+.vault-list-heading {
+  flex-shrink: 0;
+  padding-top: 4px;
+  margin-bottom: 4px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 900;
+  text-transform: uppercase;
 }
 .dev-mod-item.setup-row.vault-pick-row {
   width: 100%;
