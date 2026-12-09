@@ -1377,6 +1377,15 @@ body.card-zoom-open #ui-container {
 .tier-offer:active {
   transform: translate(2px, 2px);
 }
+/* (Vault Mode's hazard offers, one above the other: each as tall as its text, see openTierScreen) */
+.tier-offer-stack .tier-offer {
+  flex: 0 0 auto;
+}
+/* (a pick in a group of two picks, waiting for the second: outlined; tap it again to take it back) */
+.tier-offer.is-picked {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
 .tier-offer-head {
   padding: 5px 9px;
   border-bottom: 2px solid var(--ink);
