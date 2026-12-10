@@ -82,7 +82,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 32;
+const GAME_VERSION = 33;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -115,7 +115,8 @@ const GAME_CHANGELOG = [
   "v29: Game modes and a main menu. The game opens on a menu table when no run is in progress (first launch, after a run ends or is reset); a run in progress always reopens straight into play. Shoot the cue ball into a mode's pocket: Classic (the game as before), Vault Mode, or Endless (coming soon). Vault Mode: pick one card (any but the Ban Me cards, Replace, Hazard preview, Crystal, Investment and Scrap for shots); the run starts with the bonus slot unlocked as The Vault holding it, and Tier 3 has only its reward pick (no ability pick). A won Vault Mode run keeps its score as that card's best. In every mode, The Vault keeps its card for the rest of the run: no more Add to hand, and it can't be sold or recharged (putting a card in asks for a Confirm). The tutorial on tables 1 to 5 moved to the menu's How to play: those tables show tips like the rest. A Vault or Extra Seat card now counts for the hazard shuffle card when a table's card-shuffle hazard is set up. Play log: mode= in each run's header.",
   "v30: Vault Mode is shorter: 3 tiers (30 tables) instead of 5. Its tiers climb by themselves instead of tier picks: hand slots 3, 4, 5; duration cap 5, 6, 7; blue balls up to 2, 4, 8; spare shots as before (12, +2 a tier). Every tier starts with a free card, 1 of 3. Hazards: none in Tier 1, one in Tier 2, then two NEW hazards together on every table of Tier 3; the hazard preview card in Tier 2 (or the shop before Tier 3) shows both. Its last tier uses the final tier's table color and music. Vault Mode best scores from the 50-table version were cleared. Classic is unchanged. Fixed: two long hazard names in 'Next hazards' wrap instead of running off the table.",
   "v31: Vault Mode's tier screens: the player picks the tier's hazards, all new ones: 1 of 2 in Tier 2, 2 of 3 in Tier 3 (both on every table of it). Each tier's first New Card is the player's pick, 1 of 3 (Take or Ban it as usual), instead of a free card into the hand. The hazard preview card shows the next tier's offers. In the shop between tiers, the hand slots and duration cap stay the finished tier's until the next tier starts.",
-  "v32: Vault Mode's tier screens only pick hazards: a tier's first New Card is a normal random one again (no 1 of 3)."
+  "v32: Vault Mode's tier screens only pick hazards: a tier's first New Card is a normal random one again (no 1 of 3).",
+  "v33: Bullets destroy blue walls ('Blue balls become walls') like any blue ball, and fly on through, instead of bouncing off them (logged as hitting a blue ball, never as a bank: trick-shot rules unchanged). Tier screens (abilities, rewards, Vault Mode's hazards): tapping an offer only selects it; Go confirms once every pick is made. Fire carries over with no limit: every patch has a 25% chance of burning again on the next table, every table (a carried patch used to never carry again). In the dark, the white ball and the red ball are always lit, whichever is the cue. The crystal is drawn with its own lines only (no outline added), in ink or white to suit the felt, and its value in the same color. Monty Hall with 'Pockets are locked': 'Try one more time' locks the pockets again (they stayed open), and Monty's ?/check marks show on pockets that are locked for now. Vault Mode starts with 8 spare shots (was 12; still +2 at the start of Tiers 2 and 3). Classic still starts with 12."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -171,7 +172,7 @@ const PLAYLOG_TUNABLES = [
   "CHAIN_LIGHTNING_RANGE", "WALL_HIT_CASH", "INTEREST_PERCENT", "CONSOLATION_PRIZE",
   "BLUE_BOUNTY_REWARD", "EXTRA_BAN_SLOTS", "START_DURATION_CAP", "DURATION_CAP_PICK", "WIN_SETTLE_MAX_MS",
   "POST_WIN_FAST_FORWARD", "SHOTGUN_BULLETS", "SHOTGUN_SPREAD_DEGREES", "BULLET_TRAIL_SPACING", "BULLET_TRAIL_MAX",
-  "FIRE_ZONE_SIZE", "FIRE_CARRY_CHANCE"
+  "FIRE_ZONE_SIZE", "FIRE_CARRY_CHANCE", "VAULT_STARTING_SHOTS"
 ];
 
 const PlayLog = {
@@ -847,6 +848,28 @@ function withAlpha(hex, a) {
 function themeTextOn(color) {
   return [THEME.ink, THEME.red, THEME.blue].includes(color) ? THEME.white : THEME.ink;
 }
+// The color for lines and text drawn straight onto a felt of any color ("#rrggbb" or "rgb(r, g, b)"): ink or white,
+// whichever stands out more against it (by contrast ratio), so ink on the light tier felts and white on the shop's blue
+function inkOnFelt(color) {
+  let rgb = null;
+  if (typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)) rgb = rgbOf(color).split(", ").map(Number);
+  else if (typeof color === "string") {
+    const m = color.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+    if (m) rgb = [m[1], m[2], m[3]].map(Number);
+  }
+  if (!rgb) return THEME.ink;
+  const lum = (c) => {
+    const v = c.map((x) => {
+      x /= 255;
+      return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  };
+  const felt = lum(rgb);
+  const onInk = (felt + 0.05) / (lum(rgbOf(THEME.ink).split(", ").map(Number)) + 0.05);
+  const onWhite = (1.05) / (felt + 0.05);
+  return onInk >= onWhite ? THEME.ink : THEME.white;
+}
 
 // ("Scrap" was renamed "Sell" for players, since a hazard really does destroy cards; the code, ids and saved keys
 // still say scrap: shop_scrap, getScrapReward, scrap outcomes...)
@@ -878,6 +901,7 @@ const BaseConfig = {
   RELEASE_AIM_LOOKBACK_MS: 80,
   // Spare shots: STARTING_SHOTS at the start of a run, then TIER_SPARE_REWARDS[tier] more at the start of each tier
   STARTING_SHOTS: 12,
+  VAULT_STARTING_SHOTS: 8, // (Vault Mode's run starts with fewer: see getStartingShots)
   TIER_SPARE_REWARDS: [0, 2, 2, 2, 2],
   FINAL_STAGE: 50,
   STARTING_CURRENCY: 15,
@@ -1005,9 +1029,14 @@ const BaseConfig = {
 // - hazardOffers, hazardPicks: the tier's hazards are the player's pick, on the tier screen, out of new ones (never
 //   one the run has had): none in Tier 1, 1 of 2 in Tier 2, 2 of 3 in Tier 3 (both on every table of it). See
 //   getVaultHazardOffers.
-// Spare shots work as in Classic (12, then +2 at each tier start: TIER_SPARE_REWARDS). In the shop between two tiers,
+// Spare shots: 8 to start (VAULT_STARTING_SHOTS, Classic's is 12), then +2 at each tier start as in Classic
+// (TIER_SPARE_REWARDS). In the shop between two tiers,
 // the hand slots and duration cap are still the tier just finished's: the next tier's start when it does. See GAME
 // MODES.
+// The spare shots a run starts with: Vault Mode's own, or Classic's (mode: the run's, or a saved run's at load)
+function getStartingShots(mode = RuleState.runMode) {
+  return mode === "vault" ? BaseConfig.VAULT_STARTING_SHOTS : BaseConfig.STARTING_SHOTS;
+}
 const VAULT_MODE_TIERS = {
   handSlots: [3, 4, 5],
   durationCaps: [5, 6, 7],
@@ -1096,7 +1125,7 @@ const CATEGORY_SHAPE_CLIPS = {
 const GameTips = [
   "There are four different ball sizes in the game.",
   "A white dot inside a ball means it's a TARGET ball.",
-  "A white cross inside a ball means it's a PENALTY ball.",
+  'A white "X" inside a ball means it\'s a PENALTY ball.',
   "A small ring inside a ball means it's the CUE ball, the one you shoot.",
   "Balls come in four types: White (cue ball), Red (target ball), Blue (penalty ball), and Black (8 ball).",
   "The 8 Ball is magic. There's a 50% chance it will appear in each tier, and winning a table by pocketing it gives a reward.",
@@ -3067,7 +3096,7 @@ const RuleState = {
   shotsRemaining:
     SaveStore.get("billiards_shots_remaining") !== null
       ? parseInt(SaveStore.get("billiards_shots_remaining"), 10)
-      : BaseConfig.STARTING_SHOTS,
+      : getStartingShots(SaveStore.get("billiards_run_mode")),
   runEnded: SaveStore.get("billiards_run_ended") === "true",
   runWon: SaveStore.get("billiards_run_won") === "true",
   // (the time actually played, see RUN TIME; a run saved before this was counted starts from the old estimate)
@@ -3155,7 +3184,7 @@ const RuleState = {
       ? SaveStore.get("billiards_lost_spare") === "true"
       : (SaveStore.get("billiards_shots_remaining") !== null
           ? parseInt(SaveStore.get("billiards_shots_remaining"), 10)
-          : BaseConfig.STARTING_SHOTS) < BaseConfig.STARTING_SHOTS,
+          : getStartingShots(SaveStore.get("billiards_run_mode"))) < getStartingShots(SaveStore.get("billiards_run_mode")),
 
   scrapUsedThisStage: false,
   freeShotUsedThisStage:
@@ -3973,7 +4002,7 @@ const CardLibrary = [
     id: "blue_walls",
     category: "utility",
     title: "Blue balls become walls",
-    description: "Blue balls will now be immovable squares.",
+    description: "Blue balls will now be immovable squares. Bullets destroy them too.",
     execute: () => (PhysicsState.isBlueWalls = true)
   },
   {
@@ -6235,6 +6264,10 @@ function triggerMontyHall(pTarget, events, props) {
       if (checkCardActive("red_is_cue")) {
         RuleState.playerRoles = ["red"];
       }
+
+      // The table starts again, so locked pockets lock again, as on any reset (see resetStage): the red must touch a
+      // white again before any pocket opens. Monty's own closed pockets stay closed whatever happens.
+      PhysicsState.isTargetUnlocked = false;
 
       buildTableGeometry();
       instantiateTable(PhysicsState.initialTableSnapshot, true);
@@ -9762,9 +9795,23 @@ function handleBulletImpacts(
 
     let isOtherWall = isABullet ? isBWall : isAWall;
 
+    // ---- BULLETS BREAK BLUE WALLS: a blue wall ("Blue balls become walls") is still a blue ball, so a bullet destroys
+    // it like any other blue ball and flies on, rather than bouncing off it. It's logged as a bullet hitting a blue
+    // ball, not as a wall hit: a bullet bouncing off a cushion was never logged, so bullets never make bank shots
+    // (trick-shot Rule 3 is unchanged). A ghost blue wall has no collisions at all, so never gets here.
+    if (other.isSquare && other.label === "blue" && !RuleState.ghostRoles.includes("blue")) {
+      if (!bullet.hitBodies) bullet.hitBodies = new Set();
+      if (bullet.hitBodies.has(other) || other.destroyByMissile) return true;
+      bullet.hitBodies.add(other);
+      appendImpactLog(bodyA, bodyB, false, false, props);
+      other.destroyByMissile = true;
+      other.impactAngle = Math.atan2(bullet.velocity.y, bullet.velocity.x);
+      return true;
+    }
+
     if (isOtherWall) {
       // Bullets bounce once, plus extra bounces from the bullet bounce card. A bullet with no bounces left stops where
-      // it hits the cushion (or blue wall), in a little puff: it never flies on through it (see stopBulletAtWall).
+      // it hits the cushion, in a little puff: it never flies on through it (see stopBulletAtWall).
       // (Pockets never catch bullets: see bounceBulletsOffPockets.)
       let hasBonusBounces = PhysicsState.isBulletBounceBonus;
       // Point the wall's normal toward the bullet (the wall's centre is deep inside the wall). A bullet already
@@ -13368,7 +13415,7 @@ function isFastForwardActive() {
 function getMaxBulletBounces() {
   return 1 + (PhysicsState.isBulletBounceBonus ? BaseConfig.BULLET_BONUS_BOUNCES : 0);
 }
-// A bullet out of bounces that hits a cushion (or a blue wall) ends there: it's put back on the cushion's face, along the
+// A bullet out of bounces that hits a cushion ends there: it's put back on the cushion's face, along the
 // wall's normal (nx, ny: pointing out of the wall) by how far it got past it (pastFace), and goes in a small puff.
 // (Bullets used to fly on through the cushion after their last bounce and off the table, which looked like passing
 // through it.) It's stopped there too, so it isn't drawn inside the cushion before it's cleared away.
@@ -13572,11 +13619,7 @@ function addScorchNode(node) {
   let alreadyBurning = UIState.scorchNodes.find(
     (n) => n.radius >= node.radius * 0.8 && Math.hypot(n.x - node.x, n.y - node.y) < node.radius * 0.5
   );
-  if (alreadyBurning) {
-    // (a carried-over patch lit again on this table counts as born here: see FIRE CARRIES OVER)
-    if (!node.carriedOver) alreadyBurning.carriedOver = false;
-    return;
-  }
+  if (alreadyBurning) return;
   UIState.scorchNodes.push(node);
   if (UIState.scorchNodes.length > MAX_SCORCH_NODES) {
     UIState.scorchNodes.shift();
@@ -13950,8 +13993,11 @@ function isLightsOutActive() {
 
 function getLightsOutLights() {
   const lights = [];
+  // The cue ball(s), the white ball and the red ball always carry a light, whichever of them is the cue (e.g. with Red
+  // is Cue, the white ball is still lit)
   PhysicsState.balls.forEach((b) => {
-    if (RuleState.playerRoles.includes(b.label) || b.label === "red") {
+    if (b.isWeaponBullet) return;
+    if (RuleState.playerRoles.includes(b.label) || b.label === "red" || b.label === "white") {
       lights.push({
         x: b.position.x,
         y: b.position.y,
@@ -16515,6 +16561,7 @@ function startRun(mode, vaultCardId = null) {
   UIState.isTransitioning = false;
   RuleState.runMode = mode === "vault" ? "vault" : "classic";
   RuleState.vaultModeCard = mode === "vault" ? vaultCardId : null;
+  RuleState.shotsRemaining = getStartingShots(); // (Vault Mode starts with fewer)
   RuleState.runSeed = Math.floor(Math.random() * 9999999);
   RuleState.colorTaxHazardColor = rollColorTaxColor(RuleState.runSeed); // (see COLOR_TAX_COLORS)
   if (mode === "vault") {
@@ -16532,6 +16579,7 @@ function startRun(mode, vaultCardId = null) {
       billiards_run_mode: RuleState.runMode,
       billiards_vault_card: RuleState.vaultModeCard || "",
       billiards_run_seed: String(RuleState.runSeed),
+      billiards_shots_remaining: String(RuleState.shotsRemaining),
       billiards_color_tax: RuleState.colorTaxHazardColor,
       billiards_stash_ability: RuleState.stashAbility,
       billiards_held_mod: JSON.stringify(CardState.heldCard),
@@ -16898,12 +16946,13 @@ function drawEndScreenVaultLine(y, zs, note) {
 }
 
 // ---- THE CRYSTAL: while a crystal is growing, it sits in the table's top-right corner with its value beside it, and
-// grows as its value does (RuleState.crystalSize). It's the project's crystal.png drawn with a black outline and white
-// inside: the black silhouette drawn around a white one. If the image hasn't loaded, a drawn crystal in the same
-// style stands in for it.
+// grows as its value does (RuleState.crystalSize). It's the project's crystal.png, its own lines only (no outline
+// added around them), in ink or white, whichever reads better on the felt it's on (see inkOnFelt): ink on the tier
+// felts, white on the shop's blue. Its value and the line under it take the same color. If the image hasn't loaded,
+// a drawn crystal in the same lines stands in for it.
 const crystalImg = new Image();
-let crystalInk = null; // (the image as a flat black silhouette)
-let crystalWhite = null; // (the image as a flat white silhouette)
+let crystalInk = null; // (the image's lines in ink)
+let crystalWhite = null; // (the image's lines in white)
 function tintCrystal(color) {
   const c = document.createElement("canvas");
   c.width = crystalImg.width;
@@ -16925,13 +16974,14 @@ function drawCrystal(zs) {
   if (!RuleState.isCrystalGrowing) return;
   let cSize = RuleState.crystalSize * zs;
   let valText = `$${RuleState.crystalValue}`;
+  let lineColor = inkOnFelt(PhysicsState.tableColor);
   ctx.save();
   ctx.font = "900 " + Math.floor(15 * zs) + "px 'Archivo', sans-serif";
   let rightWidth = ctx.measureText(valText).width + cSize + 6 * zs;
   let left = WIDTH - 40 * zs - rightWidth;
   let midY = 40 * zs + 7.5 * zs;
 
-  ctx.fillStyle = THEME.ink; // (the line under the crystal and its value)
+  ctx.fillStyle = lineColor; // (the line under the crystal and its value)
   ctx.fillRect(left, 58 * zs, rightWidth, 2 * zs);
   ctx.textAlign = "right";
   ctx.textBaseline = "top";
@@ -16939,16 +16989,11 @@ function drawCrystal(zs) {
 
   let x = left;
   let y = midY - cSize / 2;
-  if (crystalInk && crystalWhite) {
-    // (the black silhouette in a ring of small offsets makes the outline; the white one goes on top)
-    let o = Math.max(1.5, cSize * 0.06);
-    for (let a = 0; a < 8; a++) {
-      let ang = (a / 8) * Math.PI * 2;
-      ctx.drawImage(crystalInk, x + Math.cos(ang) * o, y + Math.sin(ang) * o, cSize, cSize);
-    }
-    ctx.drawImage(crystalWhite, x, y, cSize, cSize);
+  let lines = lineColor === THEME.white ? crystalWhite : crystalInk;
+  if (lines) {
+    ctx.drawImage(lines, x, y, cSize, cSize);
   } else {
-    // (no image: an angular crystal, white with a black outline and one facet line)
+    // (no image: an angular crystal's outline and facet lines)
     let cx = x + cSize / 2;
     let h = cSize / 2;
     ctx.beginPath();
@@ -16958,9 +17003,7 @@ function drawCrystal(zs) {
     ctx.lineTo(cx - h * 0.38, midY + h);
     ctx.lineTo(cx - h * 0.6, midY - h * 0.3);
     ctx.closePath();
-    ctx.fillStyle = THEME.white;
-    ctx.fill();
-    ctx.strokeStyle = THEME.ink;
+    ctx.strokeStyle = lineColor;
     ctx.lineWidth = 2;
     ctx.lineJoin = "miter";
     ctx.stroke();
@@ -17216,7 +17259,7 @@ function drawEndGame() {
       {
         label: "Start",
         ratio: 1.0,
-        spares: BaseConfig.STARTING_SHOTS,
+        spares: getStartingShots(),
         money: BaseConfig.STARTING_CURRENCY
       },
       ...RuleState.tierRatioHistory
@@ -17400,10 +17443,11 @@ function drawPockets(which = "bumper") {
       ctx.stroke();
     }
 
-    // (closed pockets show a barrier instead of a mark: see drawPocketBarriers. Monty Hall's marks stay on the pockets
-    // still open.)
+    // (closed pockets show a barrier: see drawPocketBarriers. Monty Hall's marks go on every pocket it hasn't closed
+    // itself, even one that's shut for now by something else, such as the "Pockets are locked" hazard: the barrier says
+    // the pocket is shut until it opens, the mark that it's still in the game.)
     let exclusions = [];
-    if (!isPocketLocked(p)) {
+    if (!p.isMontyClosed && !p.type.startsWith("shop")) {
       if (p.isMontyTested) {
         exclusions.push({ color: THEME.yellow, type: "check" });
       } else if (RuleState.isMontyHallActive) {
@@ -17492,6 +17536,14 @@ function drawPockets(which = "bumper") {
             offsetX = inX * (idx === 0 ? 6 : idx === 1 ? 14 : 22);
             offsetY = inY * (idx === 0 ? 22 : idx === 1 ? 14 : 6);
           }
+        }
+        // (a side pocket with a barrier across its mouth: the mark sits out in front of the line, in the part of the
+        // pocket on the felt's side, so the line doesn't run through it. A corner pocket's barrier cuts across the
+        // corner well in front of its mark.)
+        if ((inX === 0 || inY === 0) && isEdgePocket(p) && getPocketBarriers(p).length > 0) {
+          let front = BaseConfig.CUSHION_DEPTH * BaseConfig.CHUNK_SCALE + 9;
+          if (inY === 0) offsetX = inX * front;
+          else offsetY = inY * front;
         }
         drawMark(offsetX, offsetY, ex);
       });
@@ -18853,20 +18905,20 @@ function canTakeShot(players) {
   return !isTableMoving;
 }
 
-// ---- FIRE CARRIES OVER: when a table is won, each patch of fire born on it has a FIRE_CARRY_CHANCE chance of burning
-// again in the same place on the next table (scaled to that table's size: see fitScorchNodesToTable). A patch that was
-// itself carried over never carries again, so no patch of fire lasts more than two tables. (This used to take the "Fire
-// lasts between tables" card, which carried all of it, every table.) The shop isn't a table: fire carried into it
+// ---- FIRE CARRIES OVER: when a table is won, each patch of fire on it has a FIRE_CARRY_CHANCE chance of burning
+// again in the same place on the next table (scaled to that table's size: see fitScorchNodesToTable). Every patch rolls
+// again at the end of every table, however many tables it has already carried over, so fire that isn't fed dies out on
+// its own (each patch outlasts n more tables with a chance of FIRE_CARRY_CHANCE^n). (This used to take the "Fire lasts
+// between tables" card, which carried all of it, every table; then for a while a carried patch never carried again.) The shop isn't a table: fire carried into it
 // waits there and comes back on the table after it. A table that resets (a lost shot, or a ban) starts again with the
 // fire it started with, the fire carried into it, and loses what was lit since (see resetStage).
 function captureCarriedFire() {
   if (RuleState.isShopActive) return; // (leaving the shop: keep what was carried in)
   RuleState.carriedScorchNodes = (UIState.scorchNodes || [])
-    .filter((n) => !n.carriedOver && Math.random() < BaseConfig.FIRE_CARRY_CHANCE)
+    .filter(() => Math.random() < BaseConfig.FIRE_CARRY_CHANCE)
     .map((n) => ({
       ...n,
       life: 1800,
-      carriedOver: true,
       tableW: n.tableW || WIDTH,
       tableH: n.tableH || HEIGHT
     }));
@@ -19843,7 +19895,7 @@ function buildTierAnnounceHtml() {
 
   let spareLine = "";
   let spareReward = BaseConfig.TIER_SPARE_REWARDS[tier] || 0;
-  if (tier === 0) spareLine = line(`Spare shots set to ${BaseConfig.STARTING_SHOTS}`, "spares");
+  if (tier === 0) spareLine = line(`Spare shots set to ${getStartingShots()}`, "spares");
   else if (spareReward > 0) spareLine = line(`Spare shots increased by +${spareReward}`, "spares");
 
   let capNote = isPreviousTierCapsActive() ? " (2 lower this tier)" : "";
@@ -19904,7 +19956,7 @@ function showTierPickOnScreen(offer, section, btn) {
     }
     el.textContent =
       tier === 0
-        ? `Spare shots set to ${BaseConfig.STARTING_SHOTS + BaseConfig.TIER_PICK_SPARES}`
+        ? `Spare shots set to ${getStartingShots() + BaseConfig.TIER_PICK_SPARES}`
         : `Spare shots increased by +${(BaseConfig.TIER_SPARE_REWARDS[tier] || 0) + BaseConfig.TIER_PICK_SPARES}`;
     pop(el, `+${BaseConfig.TIER_PICK_SPARES}`);
   } else if (offer === "cash") {
@@ -19935,6 +19987,8 @@ function openTierScreen(onDone) {
   const finish = () => {
     menu.style.display = "none";
     playBtn.innerText = playText;
+    playBtn.disabled = false;
+    ["background", "color", "cursor", "visibility"].forEach((k) => (playBtn.style[k] = ""));
     renderUI();
     onDone();
   };
@@ -19948,47 +20002,56 @@ function openTierScreen(onDone) {
   if (offers.length === 0) {
     // (legacy runs: news only)
     playBtn.parentElement.style.display = "block";
-    ["action-playlog-row", "action-reset-run-btn"].forEach((id) => {
+    ["action-playlog-row", "action-reset-run-btn", "action-countdown-text"].forEach((id) => {
       let el = document.getElementById(id);
       if (el) el.style.display = "none";
     });
     playBtn.innerText = "Continue"; // (Vault Mode's Tier 1 too: it has no hazard to pick)
     playBtn.onclick = finish;
   } else {
-    playBtn.parentElement.style.display = "none";
-    // One pick from each group of offers (Tier 3 has two: an ability, then a reward). Each pick happens straight away and
-    // shows itself (see showTierPickOnScreen), except a card reward, whose menu takes over the screen: it waits until
-    // every pick is made. The screen closes after the last pick, once that pick has had its moment on screen.
-    let groupsLeft = drawn.groups.length;
-    let cardRewardWaiting = false;
-    const pickMade = (shown) => {
-      groupsLeft--;
-      if (groupsLeft > 0) return;
-      if (cardRewardWaiting) {
-        menu.style.display = "none";
-        applyTierOffer("card", finish);
-      } else if (shown) {
-        setTimeout(finish, TIER_PICK_SHOW_MS);
-      } else {
-        finish();
-      }
+    // ---- PICK, THEN CONFIRM: tapping an offer only selects it (outlined, with a check). Nothing happens until every
+    // group has all its picks and "Go" is pressed: most groups are one pick (tapping another offer switches to it), Vault
+    // Mode's Tier 3 hazards are two (a third tap lets go of the oldest pick). Tapping a picked offer takes it back.
+    // On Go, the picks happen group by group, in order, and each shows itself (see showTierPickOnScreen); a card
+    // reward, whose menu takes over the screen, comes last. The screen closes once the picks have had their moment.
+    playBtn.parentElement.style.display = "block";
+    ["action-playlog-row", "action-reset-run-btn", "action-countdown-text"].forEach((id) => {
+      let el = document.getElementById(id);
+      if (el) el.style.display = "none";
+    });
+    playBtn.innerText = "Go";
+    const groupPicks = drawn.groups.map(() => []); // (each group's picked buttons, oldest first)
+    const allBtns = [];
+    let confirmed = false;
+    const refreshGo = () => {
+      let ready = drawn.groups.every((group, g) => groupPicks[g].length === (group.picks || 1));
+      playBtn.disabled = !ready;
+      playBtn.style.background = ready ? "" : THEME.stone;
+      playBtn.style.color = ready ? "" : THEME.grey;
+      playBtn.style.cursor = ready ? "" : "not-allowed";
     };
-    drawn.groups.forEach((group) => {
+    drawn.groups.forEach((group, g) => {
       let heading = document.createElement("div");
       heading.innerHTML = `<div class="tier-pick-heading">${group.heading}</div>`;
       list.appendChild(heading);
       let btnContainer = document.createElement("div");
+      btnContainer.className = "tier-offer-group";
       btnContainer.style.display = "flex";
       // (side by side; Vault Mode's hazard offers one above the other)
       btnContainer.style.flexDirection = group.stacked ? "column" : "row";
       if (group.stacked) btnContainer.classList.add("tier-offer-stack");
       btnContainer.style.gap = "10px";
       btnContainer.style.padding = "10px";
-      // (most groups are one pick; Vault Mode's Tier 3 hazards are two. Until a group's last pick, a picked offer is
-      // outlined and can be tapped again to take it back.)
       const picksNeeded = group.picks || 1;
-      let pickedBtns = [];
-      let picked = false;
+      btnContainer.dataset.picks = String(picksNeeded);
+      const showPicks = () => {
+        let full = groupPicks[g].length === picksNeeded;
+        btnContainer.querySelectorAll(".tier-offer").forEach((b) => {
+          b.classList.toggle("is-picked", groupPicks[g].includes(b));
+          b.classList.toggle("is-unpicked", full && !groupPicks[g].includes(b));
+        });
+        refreshGo();
+      };
       group.offers.forEach((offer) => {
         let def = getTierOfferDef(offer);
         let btn = document.createElement("button");
@@ -19998,51 +20061,68 @@ function openTierScreen(onDone) {
           `<div class="tier-offer-head" style="background: ${def.color}; color: ${themeTextOn(def.color)}">${kind}</div>` +
           `<div class="tier-offer-body"><div class="tier-offer-name">${def.label()}</div><div class="tier-offer-tip">${def.tip()}</div></div>`;
         btn.onclick = () => {
-          if (picked) return;
-          if (pickedBtns.includes(btn)) {
-            pickedBtns = pickedBtns.filter((b) => b !== btn);
-            btn.classList.remove("is-picked");
-            AudioSys.buttonPress();
-            return;
-          }
-          pickedBtns.push(btn);
+          if (confirmed) return;
           AudioSys.buttonPress();
-          if (pickedBtns.length < picksNeeded) {
-            btn.classList.add("is-picked");
-            return;
+          if (groupPicks[g].includes(btn)) {
+            groupPicks[g] = groupPicks[g].filter((b) => b !== btn);
+          } else {
+            groupPicks[g].push(btn);
+            if (groupPicks[g].length > picksNeeded) groupPicks[g].shift();
           }
-          picked = true;
-          // (the picked offers stay, all looking the same; the others in the group fade away completely, keeping their
-          // places so the picked ones don't jump; and that group can't be pressed again)
-          btnContainer.querySelectorAll(".tier-offer").forEach((b) => {
-            b.classList.remove("is-picked");
-            b.style.pointerEvents = "none";
-            if (!pickedBtns.includes(b)) {
-              b.style.transition = "opacity 0.2s ease, visibility 0s linear 0.2s";
-              b.style.opacity = "0";
-              b.style.visibility = "hidden";
-            }
-          });
-          if (offer === "card") {
-            cardRewardWaiting = true;
-            pickMade(false);
-            return;
-          }
-          // (each picked offer in the order picked; the last one's showing is the group's)
-          const offersPicked = pickedBtns.map((b) => b.dataset.offer);
-          const applyFrom = (i) =>
-            applyTierOffer(offersPicked[i], () =>
-              i + 1 < offersPicked.length
-                ? applyFrom(i + 1)
-                : pickMade(showTierPickOnScreen(offersPicked[i], newModSection, pickedBtns[i]))
-            );
-          applyFrom(0);
+          showPicks();
         };
         btn.dataset.offer = offer;
         btnContainer.appendChild(btn);
+        allBtns.push(btn);
       });
       list.appendChild(btnContainer);
     });
+    refreshGo();
+    playBtn.onclick = () => {
+      if (confirmed || playBtn.disabled) return;
+      confirmed = true;
+      playBtn.disabled = true;
+      playBtn.style.visibility = "hidden"; // (kept in its place, so the box doesn't jump while the picks show)
+      // (the picked offers stay, all looking the same; the others fade away completely, keeping their places so the
+      // picked ones don't jump; and nothing can be pressed again)
+      const picked = groupPicks.flat();
+      allBtns.forEach((b) => {
+        b.classList.remove("is-picked", "is-unpicked");
+        b.style.pointerEvents = "none";
+        if (!picked.includes(b)) {
+          b.style.transition = "opacity 0.2s ease, visibility 0s linear 0.2s";
+          b.style.opacity = "0";
+          b.style.visibility = "hidden";
+        }
+      });
+      // (in group order, each group's picks in the order picked; a card reward waits for the end)
+      const offersPicked = groupPicks.map((btns) => btns.map((b) => ({ offer: b.dataset.offer, btn: b }))).flat();
+      const cardRewardWaiting = offersPicked.some((p) => p.offer === "card");
+      const now = offersPicked.filter((p) => p.offer !== "card");
+      let shown = false;
+      const afterPicks = () => {
+        const end = () => {
+          if (cardRewardWaiting) {
+            menu.style.display = "none";
+            applyTierOffer("card", finish);
+          } else {
+            finish();
+          }
+        };
+        if (shown) setTimeout(end, TIER_PICK_SHOW_MS);
+        else end();
+      };
+      const applyFrom = (i) => {
+        if (i >= now.length) return afterPicks();
+        applyTierOffer(now[i].offer, () => {
+          // (a group's last pick shows itself, as when picks happened one at a time)
+          let isGroupLast = i + 1 >= now.length || now[i + 1].btn.parentElement !== now[i].btn.parentElement;
+          if (isGroupLast && showTierPickOnScreen(now[i].offer, newModSection, now[i].btn)) shown = true;
+          applyFrom(i + 1);
+        });
+      };
+      applyFrom(0);
+    };
   }
   menu.style.display = "flex";
 }
@@ -20088,6 +20168,7 @@ function openActionMenu(context, onCompleteCallback) {
     playBtn.style.color = "";
     playBtn.style.opacity = "";
     playBtn.style.cursor = "";
+    playBtn.style.visibility = "";
   }
 
   // (the list, redrawn after every button press: see renderActionList)
