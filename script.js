@@ -82,7 +82,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 33;
+const GAME_VERSION = 34;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -116,7 +116,8 @@ const GAME_CHANGELOG = [
   "v30: Vault Mode is shorter: 3 tiers (30 tables) instead of 5. Its tiers climb by themselves instead of tier picks: hand slots 3, 4, 5; duration cap 5, 6, 7; blue balls up to 2, 4, 8; spare shots as before (12, +2 a tier). Every tier starts with a free card, 1 of 3. Hazards: none in Tier 1, one in Tier 2, then two NEW hazards together on every table of Tier 3; the hazard preview card in Tier 2 (or the shop before Tier 3) shows both. Its last tier uses the final tier's table color and music. Vault Mode best scores from the 50-table version were cleared. Classic is unchanged. Fixed: two long hazard names in 'Next hazards' wrap instead of running off the table.",
   "v31: Vault Mode's tier screens: the player picks the tier's hazards, all new ones: 1 of 2 in Tier 2, 2 of 3 in Tier 3 (both on every table of it). Each tier's first New Card is the player's pick, 1 of 3 (Take or Ban it as usual), instead of a free card into the hand. The hazard preview card shows the next tier's offers. In the shop between tiers, the hand slots and duration cap stay the finished tier's until the next tier starts.",
   "v32: Vault Mode's tier screens only pick hazards: a tier's first New Card is a normal random one again (no 1 of 3).",
-  "v33: Bullets destroy blue walls ('Blue balls become walls') like any blue ball, and fly on through, instead of bouncing off them (logged as hitting a blue ball, never as a bank: trick-shot rules unchanged). Tier screens (abilities, rewards, Vault Mode's hazards): tapping an offer only selects it; Go confirms once every pick is made. Fire carries over with no limit: every patch has a 25% chance of burning again on the next table, every table (a carried patch used to never carry again). In the dark, the white ball and the red ball are always lit, whichever is the cue. The crystal is drawn with its own lines only (no outline added), in ink or white to suit the felt, and its value in the same color. Monty Hall with 'Pockets are locked': 'Try one more time' locks the pockets again (they stayed open), and Monty's ?/check marks show on pockets that are locked for now. Vault Mode starts with 8 spare shots (was 12; still +2 at the start of Tiers 2 and 3). Classic still starts with 12."
+  "v33: Bullets destroy blue walls ('Blue balls become walls') like any blue ball, and fly on through, instead of bouncing off them (logged as hitting a blue ball, never as a bank: trick-shot rules unchanged). Tier screens (abilities, rewards, Vault Mode's hazards): tapping an offer only selects it; Go confirms once every pick is made. Fire carries over with no limit: every patch has a 25% chance of burning again on the next table, every table (a carried patch used to never carry again). In the dark, the white ball and the red ball are always lit, whichever is the cue. The crystal is drawn with its own lines only (no outline added), in ink or white to suit the felt, and its value in the same color. Monty Hall with 'Pockets are locked': 'Try one more time' locks the pockets again (they stayed open), and Monty's ?/check marks show on pockets that are locked for now. Vault Mode starts with 8 spare shots (was 12; still +2 at the start of Tiers 2 and 3). Classic still starts with 12.",
+  "v34: End screens: two buttons, Retry (Play again after a win: a new run of the same mode, and in Vault Mode the same card) and Main menu, instead of tap anywhere. Tier screens: a hazard drawn at random (Classic's tier hazard, Vault Mode's hazard offers) shuffles through other hazards' names before it lands; Vault offers can be picked once they've landed. Vault Mode's music: Tier 1 plays from Classic's Tier 1 and 2 songs, Tier 2 from Classic's Tier 3 and 4 songs, the last tier as Classic's last. Main menu: Lifetime stats button on the right rail. 'Fined $X for N empty slots' (was 'Taxed'). Vault Mode shops: Hazards so far also lists the next tier's previewed hazard offers. Choose where the cue ball starts: each spot's tap zone is about twice as wide, and the nearest spot wins."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -1024,8 +1025,10 @@ const BaseConfig = {
 // - handSlots, durationCaps: the hand slots and the duration cap, set by the tier (no picks; see getHandSize and
 //   getCurrentMaxTtl). The short caps make cards turn over quickly, so a run sees plenty of them.
 // - blueCaps: the most blue balls a table can have (each table rolls 1 to this). It doubles for the last tier.
-// - look: which of Classic's tiers each one borrows its table color and music from: the last tier gets Classic's
-//   final tier's, so it looks and sounds like a finale.
+// - look: which of Classic's tiers each one borrows its table color from: the last tier gets Classic's final tier's,
+//   so it looks like a finale.
+// - songs: which of Classic's tiers' music pools each one plays from (see TIER SONG POOLS): Tier 1 has Classic's Tiers
+//   1 and 2 between them, Tier 2 Classic's Tiers 3 and 4, and the last tier Classic's last, so every song is heard.
 // - hazardOffers, hazardPicks: the tier's hazards are the player's pick, on the tier screen, out of new ones (never
 //   one the run has had): none in Tier 1, 1 of 2 in Tier 2, 2 of 3 in Tier 3 (both on every table of it). See
 //   getVaultHazardOffers.
@@ -1033,6 +1036,21 @@ const BaseConfig = {
 // (TIER_SPARE_REWARDS). In the shop between two tiers,
 // the hand slots and duration cap are still the tier just finished's: the next tier's start when it does. See GAME
 // MODES.
+// ---- TIER SONG POOLS: each of Classic's tiers' songs (AudioSys.playlist ids). Each half of a tier (tables 1-5, 6-10)
+// plays one song from its tier's pool, in an order shuffled by the run's seed. Vault Mode's three tiers play from
+// Classic's pools combined (VAULT_MODE_TIERS.songs).
+const TIER_SONG_POOLS = [["TC", "LL", "FS"], ["A", "WD", "SB"], ["SAB", "SJ"], ["LE", "PS"], ["HH"]];
+function getTierSongPool(tier) {
+  if (isVaultModeRun()) return vaultTierValue(VAULT_MODE_TIERS.songs, tier).flatMap((t) => TIER_SONG_POOLS[t]);
+  return TIER_SONG_POOLS[Math.min(tier, TIER_SONG_POOLS.length - 1)];
+}
+// Which of this run's tiers a song belongs to (for "Playing music from Tier N"), or null
+function getSongTierName(id) {
+  const tiers = isVaultModeRun() ? VAULT_MODE_TIERS.songs.length : TIER_SONG_POOLS.length;
+  for (let t = 0; t < tiers; t++) if (getTierSongPool(t).includes(id)) return `Tier ${t + 1}`;
+  return null;
+}
+
 // The spare shots a run starts with: Vault Mode's own, or Classic's (mode: the run's, or a saved run's at load)
 function getStartingShots(mode = RuleState.runMode) {
   return mode === "vault" ? BaseConfig.VAULT_STARTING_SHOTS : BaseConfig.STARTING_SHOTS;
@@ -1042,6 +1060,7 @@ const VAULT_MODE_TIERS = {
   durationCaps: [5, 6, 7],
   blueCaps: [2, 4, 8],
   look: [0, 2, 4],
+  songs: [[0, 1], [2, 3], [4]],
   hazardOffers: [0, 2, 3],
   hazardPicks: [0, 1, 2]
 };
@@ -1463,13 +1482,7 @@ const AudioSys = {
     if (!isShop) {
       let stage = RuleState.currentStage;
       let tier = Math.floor((stage - 1) / 10);
-      let look = getTierLook(tier); // (Vault Mode's tiers borrow Classic's music: see VAULT MODE'S TIERS)
-
-      if (look === 0) poolIds = ["TC", "LL", "FS"];
-      else if (look === 1) poolIds = ["A", "WD", "SB"];
-      else if (look === 2) poolIds = ["SAB", "SJ"];
-      else if (look === 3) poolIds = ["LE", "PS"];
-      else poolIds = ["HH"];
+      poolIds = getTierSongPool(tier); // (Vault Mode's tiers pool Classic's: see TIER SONG POOLS)
 
       let chunkIndex = Math.floor(((stage - 1) % 10) / 5);
       chunkIndex = Math.min(chunkIndex, poolIds.length - 1);
@@ -1523,12 +1536,7 @@ const AudioSys = {
         pickedOffTierName = "The Shop";
       } else {
         targetTrack = this.playlist.find((t) => t.id === pickedId);
-        if (["TC", "LL", "FS"].includes(pickedId)) pickedOffTierName = "Tier 1";
-        else if (["A", "WD", "SB"].includes(pickedId))
-          pickedOffTierName = "Tier 2";
-        else if (["SAB", "SJ"].includes(pickedId)) pickedOffTierName = "Tier 3";
-        else if (["LE", "PS"].includes(pickedId)) pickedOffTierName = "Tier 4";
-        else if (["HH"].includes(pickedId)) pickedOffTierName = "Tier 5";
+        pickedOffTierName = getSongTierName(pickedId);
       }
     } else if (isMontyActive) {
       targetTrack = this.montyTrack;
@@ -3321,7 +3329,8 @@ const UIState = {
   isDrawingDarkTable: false, // drawing the table under "blue balls are invisible in the dark" (see captureLitScene)
   frameScale: 1, // how many 60Hz frames the current screen frame stands for (see draw)
   lastDrawTime: 0,
-  endScreenShownAt: 0, // when the end-of-run screen first appeared (taps to restart wait a moment, see pointerdown)
+  endScreenShownAt: 0, // when the end-of-run screen first appeared (its buttons wait a moment, see END SCREEN BUTTONS)
+  endScreenButtons: null, // (the end screen's buttons where they were last drawn, for taps)
   isAnimatingMods: false
 };
 
@@ -4467,7 +4476,7 @@ const HazardLibrary = [
 
           setTimeout(() => {
             addNotification(
-              `Taxed $${amountLost} for ${emptySlots} empty slot${emptySlots > 1 ? "s" : ""}`, "bad"
+              `Fined $${amountLost} for ${emptySlots} empty slot${emptySlots > 1 ? "s" : ""}`, "bad"
             );
           }, 100);
         }
@@ -7958,7 +7967,7 @@ function resetStage(opts = {}) {
   AudioSys.playProceduralStageMusic();
 }
 
-// Ends the run (the end screen's tap, or "Hold to reset run") and goes to the main menu: the next run starts from there
+// Ends the run (the end screen's "Main menu", or "Hold to reset run") and goes to the main menu: the next run starts from there
 // (see THE MAIN MENU)
 function resetGameRun() {
   clearRunState();
@@ -8070,6 +8079,7 @@ function clearRunState() {
   RuleState.carriedScorchNodes = [];
   UIState.scorchNodes = [];
   UIState.endScreenShownAt = 0; // (the next run's end screen gets its own tap delay)
+  UIState.endScreenButtons = null;
   UIState.isPenaltyPending = false;
   UIState.isEightBallRewardOpen = false;
   UIState.cardsChangedAfterWin = false;
@@ -14262,8 +14272,14 @@ function getBallInHandSpots() {
 function tryPlaceBallInHand(pos) {
   if (!isCuePlacementPending()) return false;
   let cue = getBallInHandCue();
-  let tapRadius = (cue.customRadius + BALL_BORDER_PADDING) * 1.8;
-  let spot = getBallInHandSpots().find((s) => Math.hypot(pos.x - s.x, pos.y - s.y) < tapRadius);
+  // (a generous zone round each spot, so a finger doesn't have to land on the little circle: about four ball widths
+  // across. Where two zones overlap, the nearer spot wins.)
+  let tapRadius = (cue.customRadius + BALL_BORDER_PADDING) * 4;
+  let spot = getBallInHandSpots()
+    .map((s) => ({ s, d: Math.hypot(pos.x - s.x, pos.y - s.y) }))
+    .filter((c) => c.d < tapRadius)
+    .sort((a, b) => a.d - b.d)
+    .map((c) => c.s)[0];
   if (!spot) return false;
 
   Body.setPosition(cue, { x: spot.x, y: spot.y });
@@ -16160,6 +16176,7 @@ document.addEventListener("click", (e) => {
   const listBtn = e.target.closest && e.target.closest(".hud-list-btn");
   if (listBtn) {
     if (listBtn.dataset.list === "howto") showHowToPlay(); // (the main menu's, see THE MAIN MENU)
+    else if (listBtn.dataset.list === "stats") showLifetimeStats(); // (the main menu's too)
     else showRunList(listBtn.dataset.list);
   }
 });
@@ -16185,11 +16202,27 @@ function getBannedCardLines() {
     })
     .filter(Boolean);
 }
+// Vault Mode: the next tier's hazard offers, once the preview card has shown them (see previewVaultHazards). They aren't
+// the run's hazards yet (one is picked on the tier screen), so "Hazards so far" lists them on their own, under the tier
+// they're for. (In Classic a previewed hazard is already one of the run's: it's in the list itself.)
+function getPreviewedVaultHazards() {
+  if (!isVaultModeRun() || !Array.isArray(RuleState.previewedNextHazards)) return null;
+  let tier = RuleState.isShopActive ? getTierIndex() : getTierIndex() + 1;
+  let ids = RuleState.previewedNextHazards.filter(Boolean);
+  if (!ids.length) return null;
+  let picks = getVaultHazardPicks(tier, ids.length);
+  return {
+    heading: `Previewed for Tier ${tier + 1}`,
+    note: picks >= ids.length ? "" : `You'll pick ${picks} of these on the tier screen.`,
+    lines: ids.map(hazardTitleWithBan)
+  };
+}
 function showRunList(kind) {
   const modal = document.getElementById("tip-modal");
   const content = document.getElementById("tip-modal-content");
   if (!modal || !content) return;
   let lines = kind === "banned" ? getBannedCardLines() : getRunHazardLines();
+  let previewed = kind === "banned" ? null : getPreviewedVaultHazards();
   modal.querySelector("h3").textContent = kind === "banned" ? "Banned cards" : "Hazards so far";
   modal.querySelector(".dev-menu-header").style.background = kind === "banned" ? THEME.ink : THEME.red;
   content.innerHTML = "";
@@ -16210,6 +16243,28 @@ function showRunList(kind) {
       list.appendChild(item);
     });
     content.appendChild(list);
+  }
+  if (previewed) {
+    const head = document.createElement("div");
+    head.className = "stats-heading";
+    head.style.marginTop = "14px";
+    head.textContent = previewed.heading;
+    content.appendChild(head);
+    const list = document.createElement("ul");
+    list.style.cssText = "margin: 6px 0 0; padding-left: 20px; list-style: disc; text-align: left;";
+    previewed.lines.forEach((text, i) => {
+      const item = document.createElement("li");
+      item.style.cssText = `font-size: 15px; font-weight: 400; line-height: 1.3;${i ? " margin-top: 8px;" : ""}`;
+      item.textContent = text;
+      list.appendChild(item);
+    });
+    content.appendChild(list);
+    if (previewed.note) {
+      const note = document.createElement("div");
+      note.style.cssText = `margin-top: 8px; font-size: 12px; color: ${THEME.grey};`;
+      note.textContent = previewed.note;
+      content.appendChild(note);
+    }
   }
   modalOverlay.style.display = "block";
   modal.style.display = "flex";
@@ -16439,7 +16494,7 @@ function getBlueCap(tier) {
     ? vaultTierValue(VAULT_MODE_TIERS.blueCaps, tier)
     : BaseConfig.BASE_BLUE_CAP + tier * BaseConfig.BLUE_CAP_TIER_INCREMENT;
 }
-// Which of Classic's tiers this tier looks and sounds like (its table color and music)
+// Which of Classic's tiers this tier looks like: its table color (its music: see TIER SONG POOLS)
 function getTierLook(tier) {
   return isVaultModeRun() ? vaultTierValue(VAULT_MODE_TIERS.look, tier) : tier;
 }
@@ -16466,7 +16521,7 @@ function vaultCardName(def) {
 
 // ================= THE MAIN MENU =================
 // The opening table. It's shown only when no run is in progress: the first time the game is opened, and after a run
-// ends (the end screen's tap) or is reset ("Hold to reset run"). Opening the game with a run in progress always goes
+// ends (the end screen's "Main menu") or is reset ("Hold to reset run"). Opening the game with a run in progress always goes
 // straight back into the run (see hasRunInProgress). A run started from the menu is saved straight away, before its
 // first table (see startRun), so reopening the game on its first screens starts that same run again.
 // It's a table like the shop: drawn and played with the game's own pieces (the felt, cushions, pockets of type
@@ -16505,7 +16560,7 @@ function getMainMenuPockets() {
 }
 // A run is in progress: one saved with its table (the usual save), or one started from the menu whose first table
 // hasn't been saved yet (only its mode and seed are, see startRun). A finished run counts until its end screen is
-// tapped away, so reopening the game on an end screen shows it again.
+// left (by either of its buttons), so reopening the game on an end screen shows it again.
 function hasRunInProgress() {
   return SaveStore.get("billiards_saved_state_exists") === "true" || !!SaveStore.get("billiards_run_mode");
 }
@@ -16736,7 +16791,7 @@ function updateModeLabel() {
 
 // ---- The menu's rails: lifetime stats. Left: the best Classic score, runs finished in every mode, and wins (Classic and
 // Vault Mode: Endless won't count), then How to play. Right: the Vault Mode cards beaten out of all of them, and the
-// furthest Endless run (a dash until Endless is in the game).
+// furthest Endless run (a dash until Endless is in the game), then Lifetime stats (all of them: see showLifetimeStats).
 function getMainMenuRails() {
   const label = (t) => `<div class="hud-label">${t}</div>`;
   const vaultCards = getVaultModeCards();
@@ -16757,7 +16812,8 @@ function getMainMenuRails() {
       label("Best endless") +
       `<div class="hud-big">${GlobalStats.endlessBest > 0 ? GlobalStats.endlessBest : "—"}</div>` +
       label("tables") +
-      `<div class="hud-fill"></div>`
+      `<div class="hud-fill"></div>` +
+      `<button type="button" class="hud-list-btn" data-list="stats" aria-label="Lifetime stats"><span>Lifetime stats</span></button>`
   };
 }
 
@@ -16778,6 +16834,106 @@ function showHowToPlay() {
     list.appendChild(item);
   });
   content.appendChild(list);
+  modalOverlay.style.display = "block";
+  modal.style.display = "flex";
+}
+
+// ---- LIFETIME STATS (the main menu's right rail): every lifetime stat the game keeps (GlobalStats), in the same box as
+// How to play, as rows of a name and its value under a few headings. (Most of these were once on the retired "Show
+// stats" card's table text.)
+function getLifetimeStatSections() {
+  const G = GlobalStats;
+  const dash = "—";
+  const pct = (a, b) => (b > 0 ? `${Math.round((a / b) * 100)}% (${a} of ${b})` : dash);
+  const cardName = (id) => {
+    const def = CardLibrary.find((d) => d.id === id);
+    return def ? vaultCardName(def) : id;
+  };
+  const vaultScores = Object.values(G.vaultBest || {});
+  const vaultCards = getVaultModeCards();
+  const picks = CardLibrary.filter((d) => d.category !== "ban_me")
+    .map((d) => ({ id: d.id, count: G.globalModPicks[d.id] || 0 }))
+    .sort((a, b) => b.count - a.count);
+  const most = picks.length && picks[0].count > 0 ? `${cardName(picks[0].id)} (${picks[0].count}x)` : dash;
+  const leastPick = picks.length ? picks[picks.length - 1] : null;
+  const least = leastPick && picks[0].count > 0 ? `${cardName(leastPick.id)} (${leastPick.count}x)` : dash;
+  const winners = Object.entries(G.winningModTicks || {})
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map((e, i) => `${i + 1}. ${cardName(e[0])}`);
+  return [
+    {
+      heading: "Runs",
+      rows: [
+        ["Runs played", G.runsCompleted],
+        ["Wins", G.runsWon],
+        ["Losses", G.runsLost],
+        ["Win rate", G.runsCompleted > 0 ? `${Math.round((G.runsWon / G.runsCompleted) * 100)}%` : dash],
+        ["Time played", G.totalRunTimeMs > 0 ? formatRunTime(G.totalRunTimeMs) : dash],
+        ["Average winning run", G.runsWon > 0 ? formatRunTime(G.winningRunTimeMs / G.runsWon) : dash]
+      ]
+    },
+    {
+      heading: "Bests",
+      rows: [
+        ["Best Classic score", G.classicBest > 0 ? G.classicBest : dash],
+        ["Best Vault Mode score", vaultScores.length ? Math.max(...vaultScores) : dash],
+        ["Vault Mode cards beaten", `${countVaultCardsBeaten(vaultCards)} of ${vaultCards.length}`],
+        ["Furthest table reached", G.bestStageReached > 0 ? G.bestStageReached : dash],
+        ["Most spare shots in a win", G.runsWon > 0 ? G.maxSpareShots : dash],
+        ["Most blues destroyed (1 table)", G.maxBluesDestroyedOneTable],
+        ["Most cash earned (1 run)", `$${G.maxCurrencyEarnedOneRun}`],
+        ["Largest crystal grown", `$${G.maxCrystalSeen}`],
+        ["Largest crystal sold", `$${G.maxCrystalSold}`]
+      ]
+    },
+    {
+      heading: "Games of chance",
+      rows: [
+        ["Trivia answered right", pct(G.triviaCorrect, G.triviaAttempts)],
+        ["Monty Hall won", pct(G.montyCorrect, G.montyAttempts)],
+        ["Monty Hall switches won", pct(G.montySwitchWins, G.montySwitches)]
+      ]
+    },
+    {
+      heading: "Cards",
+      rows: [
+        ["Most taken", most],
+        ["Least taken", least],
+        ["Most played in wins", winners.length ? winners.join("\n") : dash]
+      ],
+      stacked: true // (card names are long: each value goes under its name)
+    }
+  ];
+}
+function showLifetimeStats() {
+  const modal = document.getElementById("tip-modal");
+  const content = document.getElementById("tip-modal-content");
+  if (!modal || !content) return;
+  modal.querySelector("h3").textContent = "Lifetime stats";
+  modal.querySelector(".dev-menu-header").style.background = THEME.ink;
+  content.innerHTML = "";
+  getLifetimeStatSections().forEach((section, i) => {
+    const head = document.createElement("div");
+    head.className = "stats-heading";
+    if (i) head.style.marginTop = "14px";
+    head.textContent = section.heading;
+    content.appendChild(head);
+    section.rows.forEach(([name, value]) => {
+      const row = document.createElement("div");
+      row.className = "stats-row" + (section.stacked ? " is-stacked" : "");
+      const n = document.createElement("span");
+      n.className = "stats-name";
+      n.textContent = name;
+      const v = document.createElement("span");
+      v.className = "stats-value";
+      v.textContent = String(value);
+      row.appendChild(n);
+      row.appendChild(v);
+      content.appendChild(row);
+    });
+  });
+  content.scrollTop = 0;
   modalOverlay.style.display = "block";
   modal.style.display = "flex";
 }
@@ -17043,14 +17199,72 @@ function drawOverlayText() {
   drawCrystal(zs);
 }
 
-// ---- The end-of-run screen only takes a tap to restart once it has been up for a moment (and says so then), so a
-// stray tap, or a finger still on the table from the last shot, doesn't wipe the results before they're read
+// ---- The end-of-run screen's buttons only show (and take taps) once it has been up for a moment, so a stray tap, or a
+// finger still on the table from the last shot, doesn't leave the results before they're read
 const END_SCREEN_TAP_DELAY_MS = 2500;
 function isEndScreenTapReady() {
   return (
     !!UIState.endScreenShownAt &&
     performance.now() - UIState.endScreenShownAt >= END_SCREEN_TAP_DELAY_MS
   );
+}
+// ---- END SCREEN BUTTONS: two buttons side by side at the bottom of the end screen. "Retry" ("Play again" after a win)
+// starts a new run of the same mode straight away (Vault Mode: with the same card in The Vault); "Main menu" goes back
+// to the menu. A tap anywhere else does nothing. They're drawn on the canvas with the rest of the end screen; their
+// boxes (table units, as getCanvasPos gives taps) are kept in UIState.endScreenButtons for the taps (see pointerdown).
+function drawEndScreenButtons(zs, centerY) {
+  if (!isEndScreenTapReady()) {
+    UIState.endScreenButtons = null;
+    return;
+  }
+  const w = 156 * zs;
+  const h = 46 * zs;
+  const gap = 16 * zs;
+  const buttons = [
+    { id: "retry", label: RuleState.runWon ? "Play again" : "Retry", x: WIDTH / 2 - gap / 2 - w, fill: THEME.yellow },
+    { id: "menu", label: "Main menu", x: WIDTH / 2 + gap / 2, fill: THEME.white }
+  ].map((b) => ({ ...b, y: centerY - h / 2, w, h }));
+  UIState.endScreenButtons = buttons;
+  // (they pop in as they appear)
+  const age = performance.now() - UIState.endScreenShownAt - END_SCREEN_TAP_DELAY_MS;
+  const pop = age < 220 ? 0.85 + 0.15 * Math.sin((Math.min(1, age / 220) * Math.PI) / 2) : 1;
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "900 " + Math.floor(17 * zs) + "px 'Archivo', sans-serif";
+  buttons.forEach((b) => {
+    ctx.save();
+    ctx.translate(b.x + w / 2, b.y + h / 2);
+    ctx.scale(pop, pop);
+    ctx.fillStyle = THEME.ink; // (a hard shadow, as the cards have)
+    ctx.fillRect(-w / 2 + 4 * zs, -h / 2 + 4 * zs, w, h);
+    ctx.fillStyle = b.fill;
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.strokeStyle = THEME.ink;
+    ctx.lineWidth = 3 * zs;
+    ctx.strokeRect(-w / 2, -h / 2, w, h);
+    ctx.fillStyle = THEME.ink;
+    ctx.fillText(b.label.toUpperCase(), 0, 1 * zs);
+    ctx.restore();
+  });
+  ctx.restore();
+}
+// The end screen's button under a tap, if any (with a little slack around each, for fingers)
+function getEndScreenButtonAt(pos) {
+  const slack = 6 * (PhysicsState.zoomScale || 1);
+  return (UIState.endScreenButtons || []).find(
+    (b) => pos.x >= b.x - slack && pos.x <= b.x + b.w + slack && pos.y >= b.y - slack && pos.y <= b.y + b.h + slack
+  );
+}
+// "Retry" / "Play again": a new run of the mode just played, as if it had been picked on the menu (Vault Mode: the same
+// card again, if it can still be picked)
+function retryRun() {
+  const mode = RuleState.runMode;
+  const card = RuleState.vaultModeCard;
+  clearRunState();
+  openMainMenu();
+  if (mode === "vault" && card && getVaultModeCards().some((d) => d.id === card)) startRun("vault", card);
+  else startRun("classic");
 }
 // A run's play time as the end screens show it: "4m 12s", or "1h 4m 12s"
 function formatRunTime(ms) {
@@ -17351,13 +17565,9 @@ function drawEndGame() {
       ctx.fillText((point.ratio || 0).toFixed(2), px, startDataY + 44 * zs);
     });
 
-    ctx.fillStyle = THEME.ink;
-    ctx.font = "bold " + Math.floor(20 * zs) + "px 'Archivo', sans-serif";
-    if (isEndScreenTapReady()) ctx.fillText("Tap anywhere to continue", WIDTH / 2, HEIGHT * 0.88);
+    drawEndScreenButtons(zs, HEIGHT * 0.885);
   } else {
-    ctx.fillStyle = THEME.ink;
-    ctx.font = "bold " + Math.floor(24 * zs) + "px 'Archivo', sans-serif";
-    if (isEndScreenTapReady()) ctx.fillText("Tap anywhere to continue", WIDTH / 2, HEIGHT * 0.65);
+    drawEndScreenButtons(zs, HEIGHT * 0.65);
   }
 
   ctx.restore();
@@ -18999,6 +19209,8 @@ function getDragVector() {
   tipModalContent.style.color = THEME.ink;
   tipModalContent.style.fontSize = "14px";
   tipModalContent.style.lineHeight = "1.4";
+  tipModalContent.style.maxHeight = "70vh"; // (a long list, such as Lifetime stats, scrolls inside the box)
+  tipModalContent.style.overflowY = "auto";
 
   tipModal.appendChild(tipModalHeader);
   tipModal.appendChild(tipModalContent);
@@ -19137,7 +19349,13 @@ canvas.addEventListener("pointerdown", (e) => {
   }
 
   if (RuleState.runEnded) {
-    if (isEndScreenTapReady()) resetGameRun();
+    // (only the end screen's buttons take taps: see END SCREEN BUTTONS)
+    if (!isEndScreenTapReady()) return;
+    const btn = getEndScreenButtonAt(getCanvasPos(e));
+    if (!btn) return;
+    AudioSys.buttonPress();
+    if (btn.id === "retry") retryRun();
+    else resetGameRun();
     return;
   }
 
@@ -19873,6 +20091,7 @@ function buildTierAnnounceHtml() {
   let hazardName = "None";
   let hazardTip = "";
   let hazardHtml = null;
+  let hazardDrawn = false; // (a hazard drawn at random, which shuffles in: see HAZARDS SHUFFLE IN)
   if (vault && tier >= 1) {
     // (Vault Mode: the tier's hazards are picked below, from its offers: see VAULT MODE'S HAZARD PICKS)
     hazardHtml = "";
@@ -19881,6 +20100,7 @@ function buildTierAnnounceHtml() {
     if (hDef) {
       hazardName = hDef.title;
       hazardTip = getHazardDescription(hDef.id);
+      hazardDrawn = true;
     }
   } else if (!vault && tier >= getFinalTierIndex()) {
     hazardName = "Assorted, two at a time";
@@ -19888,7 +20108,7 @@ function buildTierAnnounceHtml() {
   }
   if (hazardHtml === null)
     hazardHtml =
-      `<div class="tier-hazard"><div class="tier-hazard-head">Hazard</div>` +
+      `<div class="tier-hazard"${hazardDrawn ? ' data-drawn="1"' : ""}><div class="tier-hazard-head">Hazard</div>` +
       `<div class="tier-hazard-body"><div class="tier-hazard-name">${hazardName}</div>` +
       (hazardTip ? `<div class="tier-hazard-tip">${hazardTip}</div>` : "") +
       `</div></div>`;
@@ -20061,7 +20281,7 @@ function openTierScreen(onDone) {
           `<div class="tier-offer-head" style="background: ${def.color}; color: ${themeTextOn(def.color)}">${kind}</div>` +
           `<div class="tier-offer-body"><div class="tier-offer-name">${def.label()}</div><div class="tier-offer-tip">${def.tip()}</div></div>`;
         btn.onclick = () => {
-          if (confirmed) return;
+          if (confirmed || btn.classList.contains("is-shuffling")) return;
           AudioSys.buttonPress();
           if (groupPicks[g].includes(btn)) {
             groupPicks[g] = groupPicks[g].filter((b) => b !== btn);
@@ -20125,6 +20345,76 @@ function openTierScreen(onDone) {
     };
   }
   menu.style.display = "flex";
+  shuffleTierHazards(newModSection, list);
+}
+
+// ---- HAZARDS SHUFFLE IN: on the tier screen, each hazard that was drawn at random (Classic's tier hazard, Vault Mode's
+// hazard offers) flicks through other hazards' names for a moment before it lands on its own, the way a New Card's
+// duration does (see startTtlShuffleAnimation), to show it's a random draw. A name keeps the size of the one it lands
+// on, so nothing jumps; its description shows once it lands; each lands a little after the one above it. Vault Mode's
+// offers can't be picked until they've landed. (Tier 1's "None" and the final tier's "Assorted" aren't draws: they
+// don't shuffle.)
+const HAZARD_SHUFFLE_TICK_MS = 50;
+const HAZARD_SHUFFLE_TICKS = 18; // (the first lands after this many ticks, each next one HAZARD_SHUFFLE_STAGGER later)
+const HAZARD_SHUFFLE_STAGGER = 5;
+function shuffleTierHazards(section, list) {
+  const targets = [];
+  const box = section && section.querySelector('.tier-hazard[data-drawn="1"]');
+  if (box) targets.push({ name: box.querySelector(".tier-hazard-name"), tip: box.querySelector(".tier-hazard-tip"), btn: null });
+  if (list) {
+    list.querySelectorAll('.tier-offer[data-offer^="hazard:"]').forEach((btn) => {
+      targets.push({ name: btn.querySelector(".tier-offer-name"), tip: btn.querySelector(".tier-offer-tip"), btn });
+    });
+  }
+  const titles = HazardLibrary.map((h) => h.title);
+  const live = targets.filter((t) => t.name && titles.length > 1);
+  if (!live.length) return;
+  live.forEach((t, i) => {
+    t.final = t.name.textContent;
+    t.stopAt = HAZARD_SHUFFLE_TICKS + i * HAZARD_SHUFFLE_STAGGER;
+    t.shown = t.final;
+    t.name.style.height = t.name.offsetHeight + "px";
+    t.name.style.overflow = "hidden";
+    t.name.style.whiteSpace = "nowrap";
+    t.name.style.textOverflow = "ellipsis";
+    if (t.tip) t.tip.style.visibility = "hidden";
+    if (t.btn) {
+      t.btn.classList.add("is-shuffling");
+      t.btn.style.pointerEvents = "none";
+    }
+  });
+  const land = (t) => {
+    t.landed = true;
+    t.name.textContent = t.final;
+    ["height", "overflow", "whiteSpace", "textOverflow"].forEach((k) => (t.name.style[k] = ""));
+    if (t.tip) t.tip.style.visibility = "";
+    if (t.btn) {
+      t.btn.classList.remove("is-shuffling");
+      t.btn.style.pointerEvents = "";
+    }
+    t.name.classList.remove("hazard-landed");
+    void t.name.offsetWidth; // (restarts the landing pop)
+    t.name.classList.add("hazard-landed");
+  };
+  let tick = 0;
+  const timer = setInterval(() => {
+    tick++;
+    live.forEach((t) => {
+      if (t.landed) return;
+      if (tick >= t.stopAt) return land(t);
+      let next = t.shown;
+      for (let tries = 0; tries < 6 && (next === t.shown || next === t.final); tries++) {
+        next = titles[Math.floor(Math.random() * titles.length)];
+      }
+      t.shown = next;
+      t.name.textContent = next;
+    });
+    // (done once they've all landed, or the screen has gone)
+    if (live.every((t) => t.landed) || !live.some((t) => document.body.contains(t.name))) {
+      live.forEach((t) => !t.landed && land(t));
+      clearInterval(timer);
+    }
+  }, HAZARD_SHUFFLE_TICK_MS);
 }
 
 function openActionMenu(context, onCompleteCallback) {
