@@ -1698,3 +1698,60 @@ body.card-zoom-open #ui-container {
     animation: card-rip-fade 0.4s linear forwards;
   }
 }
+
+/* ---- Lifetime stats (the main menu's right rail, see LIFETIME STATS in script.js): headings, then rows of a stat's
+   name and its value (a card's name goes under its stat instead: .is-stacked) */
+.stats-heading {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-bottom: 2px solid var(--ink);
+  padding-bottom: 3px;
+  margin-bottom: 4px;
+}
+.stats-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 0;
+  font-size: 14px;
+  line-height: 1.3;
+}
+.stats-row + .stats-row {
+  border-top: 1px solid var(--stone);
+}
+.stats-name {
+  color: var(--grey);
+}
+.stats-value {
+  font-weight: 900;
+  text-align: right;
+  white-space: nowrap;
+}
+.stats-row.is-stacked {
+  display: block;
+}
+.stats-row.is-stacked .stats-value {
+  display: block;
+  text-align: left;
+  white-space: pre-line;
+}
+
+/* ---- A hazard on the tier screen, shuffling in (see HAZARDS SHUFFLE IN in script.js): an offer can't be picked until
+   its name has landed; the name gives a little pop as it does */
+.tier-offer.is-shuffling {
+  cursor: default;
+}
+.tier-offer.is-shuffling:active {
+  transform: none;
+}
+.hazard-landed {
+  animation: hazard-land 0.22s ease-out;
+  transform-origin: left center;
+}
+@keyframes hazard-land {
+  0% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
