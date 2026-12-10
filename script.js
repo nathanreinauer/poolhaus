@@ -82,7 +82,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 31;
+const GAME_VERSION = 32;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -114,7 +114,8 @@ const GAME_CHANGELOG = [
   "v28: Fire carries over less: each patch has a 25% chance of burning again on the next table (was 50%). Bullets that pass over fire on the table catch fire and leave a trail of fire, like balls do. The Sponge soaks up one hazard at a time: in the final tier, one of the table's two, picked at random each table. Fixed: on a won table, if anything moved while the New Card's choice was up, Take and Ban stayed disabled once it was at rest again.",
   "v29: Game modes and a main menu. The game opens on a menu table when no run is in progress (first launch, after a run ends or is reset); a run in progress always reopens straight into play. Shoot the cue ball into a mode's pocket: Classic (the game as before), Vault Mode, or Endless (coming soon). Vault Mode: pick one card (any but the Ban Me cards, Replace, Hazard preview, Crystal, Investment and Scrap for shots); the run starts with the bonus slot unlocked as The Vault holding it, and Tier 3 has only its reward pick (no ability pick). A won Vault Mode run keeps its score as that card's best. In every mode, The Vault keeps its card for the rest of the run: no more Add to hand, and it can't be sold or recharged (putting a card in asks for a Confirm). The tutorial on tables 1 to 5 moved to the menu's How to play: those tables show tips like the rest. A Vault or Extra Seat card now counts for the hazard shuffle card when a table's card-shuffle hazard is set up. Play log: mode= in each run's header.",
   "v30: Vault Mode is shorter: 3 tiers (30 tables) instead of 5. Its tiers climb by themselves instead of tier picks: hand slots 3, 4, 5; duration cap 5, 6, 7; blue balls up to 2, 4, 8; spare shots as before (12, +2 a tier). Every tier starts with a free card, 1 of 3. Hazards: none in Tier 1, one in Tier 2, then two NEW hazards together on every table of Tier 3; the hazard preview card in Tier 2 (or the shop before Tier 3) shows both. Its last tier uses the final tier's table color and music. Vault Mode best scores from the 50-table version were cleared. Classic is unchanged. Fixed: two long hazard names in 'Next hazards' wrap instead of running off the table.",
-  "v31: Vault Mode's tier screens: the player picks the tier's hazards, all new ones: 1 of 2 in Tier 2, 2 of 3 in Tier 3 (both on every table of it). Each tier's first New Card is the player's pick, 1 of 3 (Take or Ban it as usual), instead of a free card into the hand. The hazard preview card shows the next tier's offers. In the shop between tiers, the hand slots and duration cap stay the finished tier's until the next tier starts."
+  "v31: Vault Mode's tier screens: the player picks the tier's hazards, all new ones: 1 of 2 in Tier 2, 2 of 3 in Tier 3 (both on every table of it). Each tier's first New Card is the player's pick, 1 of 3 (Take or Ban it as usual), instead of a free card into the hand. The hazard preview card shows the next tier's offers. In the shop between tiers, the hand slots and duration cap stay the finished tier's until the next tier starts.",
+  "v32: Vault Mode's tier screens only pick hazards: a tier's first New Card is a normal random one again (no 1 of 3)."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -1004,8 +1005,6 @@ const BaseConfig = {
 // - hazardOffers, hazardPicks: the tier's hazards are the player's pick, on the tier screen, out of new ones (never
 //   one the run has had): none in Tier 1, 1 of 2 in Tier 2, 2 of 3 in Tier 3 (both on every table of it). See
 //   getVaultHazardOffers.
-// - cardChoices: each tier's first New Card is the player's pick, 1 of this many (the game's "choose the next card"
-//   menu, after the tier screen; see advanceStageCards). It's a New Card like any other: Take it or Ban it.
 // Spare shots work as in Classic (12, then +2 at each tier start: TIER_SPARE_REWARDS). In the shop between two tiers,
 // the hand slots and duration cap are still the tier just finished's: the next tier's start when it does. See GAME
 // MODES.
@@ -1015,8 +1014,7 @@ const VAULT_MODE_TIERS = {
   blueCaps: [2, 4, 8],
   look: [0, 2, 4],
   hazardOffers: [0, 2, 3],
-  hazardPicks: [0, 1, 2],
-  cardChoices: 3
+  hazardPicks: [0, 1, 2]
 };
 const VAULT_MODE_FINAL_STAGE = VAULT_MODE_TIERS.handSlots.length * 10;
 
@@ -1141,7 +1139,7 @@ const GameTips = [
 const CLASSIC_ONLY_TIP_WORDS = ["Tier 3", "Table 50", "final tier", "first four tiers", "Tier rewards", "Each tier adds"];
 const VAULT_MODE_TIPS = [
   "A Vault Mode run is 3 tiers. You pick its hazards: none in the first tier, 1 of 2 in the second, then 2 of 3 in the last, both at once.",
-  "In Vault Mode, you pick each tier's first New Card: 1 of 3. Hand slots, the duration cap and blue balls go up by themselves.",
+  "In Vault Mode there are no tier rewards to pick: hand slots, the duration cap and blue balls go up by themselves.",
   `To win in Vault Mode, beat Table ${VAULT_MODE_FINAL_STAGE}.`,
   "A shop appears at the end of each of Vault Mode's first two tiers."
 ];
@@ -6378,11 +6376,6 @@ function advanceStageCards(onComplete) {
   }
 
   CardState.comboChoicePending = false;
-
-  // (Vault Mode: a tier's first New Card is the player's pick, on top of any other choices: see VAULT MODE'S TIERS)
-  if (isVaultModeRun() && RuleState.currentStage % 10 === 1 && !RuleState.isShopActive) {
-    nextModChoices += VAULT_MODE_TIERS.cardChoices;
-  }
 
   if (nextModChoices > 1 && availableCards.length > 0) {
     let actualChoices = Math.min(nextModChoices, availableCards.length);
@@ -16367,8 +16360,8 @@ function updateHudRails() {
 // with the bonus slot already unlocked as The Vault, holding the card the player picked in the main menu's Vault Mode
 // box (see openVaultPicker); the card stays in The Vault all run, as any Vault card does (see THE VAULT IS FOR KEEPS).
 // The run is 3 tiers (30 tables) with a fixed climb: hand slots, duration cap and blue balls set by the tier. Instead
-// of the tier picks, the player picks the tier's hazards (none, then 1 of 2, then 2 of 3, all new) and its first New
-// Card (1 of 3). See VAULT MODE'S TIERS, by BaseConfig. There's no ability pick. A won Vault Mode run keeps its final score as that card's best
+// of the tier picks, the player picks the tier's hazards (none, then 1 of 2, then 2 of 3, all new). See VAULT MODE'S
+// TIERS, by BaseConfig. There's no ability pick. A won Vault Mode run keeps its final score as that card's best
 // (GlobalStats.vaultBest, see recordRunEnd), shown in the box, so every card is a run to beat, and to beat again.
 // Every rule that depends on the run's length asks getFinalStage / getFinalTierIndex, never FINAL_STAGE directly.
 // Endless: not in the game yet (its pocket on the main menu is locked, "Coming soon").
@@ -19727,7 +19720,7 @@ function shuffledWith(random, list) {
 function getTierOffers() {
   if (RuleState.progression === "legacy") return { groups: [], offers: [], bag: RuleState.tierOfferBag };
   // (Vault Mode: no reward picks and no bag. From Tier 2 on, the tier's hazards are picked here, from offers: see VAULT
-  // MODE'S HAZARD PICKS. Its first New Card is picked after this screen, see advanceStageCards.)
+  // MODE'S HAZARD PICKS.)
   if (isVaultModeRun()) {
     let tier = Math.floor((RuleState.currentStage - 1) / 10);
     let hazards = RuleState.vaultHazardOffers || [];
@@ -19959,8 +19952,7 @@ function openTierScreen(onDone) {
       let el = document.getElementById(id);
       if (el) el.style.display = "none";
     });
-    // (Vault Mode's Tier 1 has nothing to pick here either: its first card is picked next, see advanceStageCards)
-    playBtn.innerText = isVaultModeRun() ? "Pick your first card" : "Continue";
+    playBtn.innerText = "Continue"; // (Vault Mode's Tier 1 too: it has no hazard to pick)
     playBtn.onclick = finish;
   } else {
     playBtn.parentElement.style.display = "none";
