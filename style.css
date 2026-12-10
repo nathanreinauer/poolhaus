@@ -1381,10 +1381,20 @@ body.card-zoom-open #ui-container {
 .tier-offer-stack .tier-offer {
   flex: 0 0 auto;
 }
-/* (a pick in a group of two picks, waiting for the second: outlined; tap it again to take it back) */
+/* (a picked offer, waiting for Go: outlined, with a check in its strip; tap it again to take it back. Once a group
+   has all its picks, the offers not picked fade back a little.) */
 .tier-offer.is-picked {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
+}
+.tier-offer.is-picked .tier-offer-head::after {
+  content: "\2713";
+  float: right;
+  font-size: 12px;
+  line-height: 1;
+}
+.tier-offer.is-unpicked {
+  opacity: 0.55;
 }
 .tier-offer-head {
   padding: 5px 9px;
