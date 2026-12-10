@@ -82,7 +82,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 34;
+const GAME_VERSION = 35;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -117,7 +117,8 @@ const GAME_CHANGELOG = [
   "v31: Vault Mode's tier screens: the player picks the tier's hazards, all new ones: 1 of 2 in Tier 2, 2 of 3 in Tier 3 (both on every table of it). Each tier's first New Card is the player's pick, 1 of 3 (Take or Ban it as usual), instead of a free card into the hand. The hazard preview card shows the next tier's offers. In the shop between tiers, the hand slots and duration cap stay the finished tier's until the next tier starts.",
   "v32: Vault Mode's tier screens only pick hazards: a tier's first New Card is a normal random one again (no 1 of 3).",
   "v33: Bullets destroy blue walls ('Blue balls become walls') like any blue ball, and fly on through, instead of bouncing off them (logged as hitting a blue ball, never as a bank: trick-shot rules unchanged). Tier screens (abilities, rewards, Vault Mode's hazards): tapping an offer only selects it; Go confirms once every pick is made. Fire carries over with no limit: every patch has a 25% chance of burning again on the next table, every table (a carried patch used to never carry again). In the dark, the white ball and the red ball are always lit, whichever is the cue. The crystal is drawn with its own lines only (no outline added), in ink or white to suit the felt, and its value in the same color. Monty Hall with 'Pockets are locked': 'Try one more time' locks the pockets again (they stayed open), and Monty's ?/check marks show on pockets that are locked for now. Vault Mode starts with 8 spare shots (was 12; still +2 at the start of Tiers 2 and 3). Classic still starts with 12.",
-  "v34: End screens: two buttons, Retry (Play again after a win: a new run of the same mode, and in Vault Mode the same card) and Main menu, instead of tap anywhere. Tier screens: a hazard drawn at random (Classic's tier hazard, Vault Mode's hazard offers) shuffles through other hazards' names before it lands; Vault offers can be picked once they've landed. Vault Mode's music: Tier 1 plays from Classic's Tier 1 and 2 songs, Tier 2 from Classic's Tier 3 and 4 songs, the last tier as Classic's last. Main menu: Lifetime stats button on the right rail. 'Fined $X for N empty slots' (was 'Taxed'). Vault Mode shops: Hazards so far also lists the next tier's previewed hazard offers. Choose where the cue ball starts: each spot's tap zone is about twice as wide, and the nearest spot wins."
+  "v34: End screens: two buttons, Retry (Play again after a win: a new run of the same mode, and in Vault Mode the same card) and Main menu, instead of tap anywhere. Tier screens: a hazard drawn at random (Classic's tier hazard, Vault Mode's hazard offers) shuffles through other hazards' names before it lands; Vault offers can be picked once they've landed. Vault Mode's music: Tier 1 plays from Classic's Tier 1 and 2 songs, Tier 2 from Classic's Tier 3 and 4 songs, the last tier as Classic's last. Main menu: Lifetime stats button on the right rail. 'Fined $X for N empty slots' (was 'Taxed'). Vault Mode shops: Hazards so far also lists the next tier's previewed hazard offers. Choose where the cue ball starts: each spot's tap zone is about twice as wide, and the nearest spot wins.",
+  "v35: Fixed Take and Ban staying disabled after a scratch or penalty reset (until a tap happened to redraw them): the reset table redraws its buttons and starts with nothing left 'moving' from the old one, and a check twice a second redraws Take and Ban if they ever fall out of step. Slow balls: a ball crawling below the at-rest speed that would still roll into a pocket counts as moving, so the shot waits for it to drop in instead of charging a spare first; any other crawling ball stops dead once the shot is judged. Blue walls burn up under 'Walls are on fire' (once a shot is taken on the table), paying like any blue ball. End screen buttons show at once, faded, and can be tapped after 1s (was: hidden for 2.5s). The drawing and physics loops carry on after an error in a frame (logged in the play log) instead of stopping. New Card slam: no click; three quieter echo thumps after the thud."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -1749,12 +1750,36 @@ const AudioSys = {
   },
 
   // The table setup box's New Card slamming down (see playSetupStamp): a deep thud (the cushion bump, slowed right
-  // down), a low boom under it, and the slap of the card
+  // down) with a low boom under it, then three smaller thuds after it, each quieter and a little deeper, like an echo.
+  // (It used to have a short burst of noise for the card's slap, which sounded like a click: gone.)
   stamp: function () {
     if (this.ctx.state === "suspended") return;
-    this.playSFX("wall_bump", 1.0, 0.55);
+    this.playBufferAt("wall_bump", 1.0, 0.55, 0, 0.6);
     this.playTone(110, "sine", 0.22, 0.45, 45);
-    this.playNoise(0.05, 0.25);
+    [
+      [0.15, 0.38, 0.52],
+      [0.3, 0.17, 0.49],
+      [0.45, 0.07, 0.46]
+    ].forEach(([delay, vol, rate]) => this.playBufferAt("wall_bump", vol, rate, delay, 0.4));
+  },
+  // A loaded sound, scheduled `delay` seconds from now on the audio clock, faded in over a few milliseconds and out over
+  // `dur` seconds, so it neither starts nor stops with a click (playSFX starts at full volume and some sounds are cut
+  // off short)
+  playBufferAt: function (name, vol, rate, delay, dur) {
+    const buf = this.sfxBuffers[name];
+    if (this.ctx.state === "suspended" || !buf) return;
+    const t = this.ctx.currentTime + delay;
+    const source = this.ctx.createBufferSource();
+    const gain = this.ctx.createGain();
+    source.buffer = buf;
+    source.playbackRate.value = rate;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(vol, t + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    source.connect(gain);
+    gain.connect(this.ctx.destination);
+    source.start(t);
+    source.stop(t + dur + 0.02);
   },
 
   spareLost: function () {
@@ -4268,7 +4293,7 @@ const CardLibrary = [
     id: "walls_fire",
     category: "anti_blue",
     title: "Walls are on fire",
-    description: "Any ball that touches a wall catches fire. Fire destroys blue balls after a few seconds.",
+    description: "Any ball that touches a wall catches fire. Fire destroys blue balls after a few seconds (blue walls too).",
     execute: () => (PhysicsState.isWallsFire = true)
   },
   // RETIRED for now: "Fire lasts between tables". Fire carries over by default instead (see FIRE CARRIES OVER).
@@ -5164,6 +5189,37 @@ function isShopPocketAvailable(p) {
   }
 }
 
+// Whether a ball over pocket p drops in: not a closed pocket or a ghost hole (see CLOSED POCKETS: BARRIERS), and a ball
+// no bigger than the pocket (a hole takes balls up to its own size: see BLUE HOLES)
+function canDropIntoPocket(b, p) {
+  if (isPocketLocked(p) || isHoleInactive(p)) return false;
+  return b.customRadius <= (p.isHole ? holeRadius(p) + 0.5 : getPocketRadius(p) * 0.65);
+}
+// ---- SLOW BALLS: A SHOT ISN'T OVER WHILE A BALL IS STILL ROLLING IN. A ball counts as stopped below a crawl
+// (REST_SPEED), but a crawling ball still rolls a little further before it really stops: each physics step takes
+// frictionAir off its speed, so it goes about speed x (1 - frictionAir) / frictionAir further, ~8 table units at the
+// crawl. If that would carry it into a pocket it can drop into, it isn't stopped yet: the shot waits for it to drop in
+// (a spare shot used to be charged for the shot, then the ball rolled in). Any other crawling ball is stopped dead
+// once the shot is judged (see evaluateShotCompletion), so nothing creeps on after it.
+const REST_SPEED = 0.1;
+function willRollIntoPocket(b) {
+  if (!(b.speed > 0.002) || b.isStatic || b.isSquare || b.isWeaponBullet) return false;
+  if (RuleState.ghostRoles.includes(b.label)) return false;
+  if ((RuleState.isWhiteIgnore && b.label === "white") || (RuleState.isBlueIgnore && b.label === "blue")) return false;
+  const player = PhysicsState.balls.find((cb) => RuleState.playerRoles.includes(cb.label));
+  if (player && player.stuckTo && player.stuckTo.has(b)) return false; // (carried by the sticky cue ball)
+  const f = b.frictionAir > 0.0005 ? b.frictionAir : 0;
+  const reach = f ? Math.min(160, (b.speed * (1 - f)) / f) : 160;
+  const dx = b.velocity.x / b.speed;
+  const dy = b.velocity.y / b.speed;
+  for (let d = 0; d <= reach + 0.01; d += 2) {
+    const x = b.position.x + dx * Math.min(d, reach);
+    const y = b.position.y + dy * Math.min(d, reach);
+    const p = getPocketAt(x, y);
+    if (p && canDropIntoPocket(b, p)) return true;
+  }
+  return false;
+}
 function getPocketAt(x, y, extraRadius = 0) {
   for (let p of PhysicsState.activePockets) {
     if (p.type.startsWith("shop") && !isShopPocketAvailable(p)) continue;
@@ -5820,18 +5876,12 @@ function renderNewCardAndButtons(newModSlot, lockBtn, banBtn, totalLocked, isNul
       }
     } else {
       const keepCostStr = isPaidKeeps ? ` ($${currentKeepCost})` : "";
+      const blocked = getTakeBanBlocked();
       if (lockBtn) {
         if (!UIState.isShufflingTtl) {
           lockBtn.innerText = `← Take this${keepCostStr}`;
         }
-        lockBtn.disabled =
-          RuleState.runEnded ||
-          totalLocked >= getHandSize() ||
-          CardState.proposedCard.isBanned ||
-          UIState.isShufflingTtl ||
-          (isPaidKeeps && RuleState.blueCurrency < currentKeepCost) ||
-          !isTableResting() ||
-          PhysicsState.shotInFlight;
+        lockBtn.disabled = blocked.take;
       }
 
       if (banBtn) {
@@ -5840,14 +5890,7 @@ function renderNewCardAndButtons(newModSlot, lockBtn, banBtn, totalLocked, isNul
           banBtn.disabled = true;
         } else {
           banBtn.innerText = `← Ban this ($${currentBanCost})`;
-          banBtn.disabled =
-            RuleState.runEnded ||
-            RuleState.blueCurrency < currentBanCost ||
-            RuleState.bannedCards.length >= getMaxBans() ||
-            CardState.proposedCard.isKept ||
-            UIState.isShufflingTtl ||
-            !isTableResting() ||
-            PhysicsState.shotInFlight;
+          banBtn.disabled = blocked.ban;
         }
       }
     }
@@ -5869,6 +5912,45 @@ function renderNewCardAndButtons(newModSlot, lockBtn, banBtn, totalLocked, isNul
       banBtn.disabled = true;
     }
   }
+}
+
+// ---- TAKE AND BAN: whether each is blocked right now, for a New Card not yet taken (renderUI sets the buttons from
+// this). keepButtonsInStep (from the drawing loop) checks the buttons against it twice a second and redraws them if
+// they've fallen out of step: some moments that change it (a reset table being ready, say) used to leave Take and Ban
+// disabled until something else happened to redraw them, which looked like the game had stuck until a tap.
+function getTakeBanBlocked() {
+  const pc = CardState.proposedCard;
+  if (!pc) return { take: true, ban: true };
+  const totalLocked = CardState.activeCards.filter((m) => !m.queuedForRemoval).length + CardState.pendingCards.length;
+  const isPaidKeeps = DerivedState.isHazardActive("paid_keeps");
+  const busy = RuleState.runEnded || UIState.isShufflingTtl || !isTableResting() || PhysicsState.shotInFlight;
+  return {
+    take:
+      busy ||
+      pc.isKept ||
+      pc.isBanned ||
+      totalLocked >= getHandSize() ||
+      (isPaidKeeps && RuleState.blueCurrency < DerivedState.getKeepCost()),
+    ban:
+      busy ||
+      pc.isKept ||
+      pc.isBanned ||
+      RuleState.blueCurrency < DerivedState.getBanCost() ||
+      RuleState.bannedCards.length >= getMaxBans()
+  };
+}
+let lastButtonsCheck = 0;
+function keepButtonsInStep() {
+  const now = performance.now();
+  if (now - lastButtonsCheck < 500) return;
+  lastButtonsCheck = now;
+  const pc = CardState.proposedCard;
+  if (!pc || pc.isKept || pc.isBanned || UIState.isMainMenu || UIState.isTransitioning) return;
+  const lockBtn = document.getElementById("lock-btn");
+  const banBtn = document.getElementById("ban-btn");
+  if (!lockBtn || !banBtn) return;
+  const blocked = getTakeBanBlocked();
+  if (lockBtn.disabled !== blocked.take || banBtn.disabled !== blocked.ban) renderUI();
 }
 
 function startTtlShuffleAnimation() {
@@ -7913,6 +7995,17 @@ function resetStage(opts = {}) {
   clearPendingWin();
   if (fromBan) PlayLog.noteBanReset();
   PlayLog.onReset();
+  // ---- A RESET ENDS THE SHOT: whatever shot was still going on the old table is over, and the reset table starts with
+  // none (a penalty that resets the table has already charged for its shot: see resolvePenaltyShot). A penalty's reset
+  // comes 2.5s after the pot, and if anything was still moving then (a hard shot, a burning blue, a missile on its way),
+  // the shot used to stay "in flight" on the reset table: the table was frozen with Take and Ban disabled, and the next
+  // tap, unfreezing it, judged that old shot over again and charged a second spare shot for it (often ending the run).
+  // The save below also clears the shot-in-progress mark now, so a reload doesn't charge it again either.
+  PhysicsState.shotInFlight = false;
+  UIState.wasTableMoving = false;
+  PhysicsState.shotFrames = 0;
+  PhysicsState.movingReshotsUsed = 0;
+  PhysicsState.earthquakeTriggeredThisShot = false;
   // the fire this table started with comes back, not fire lit since (see FIRE CARRIES OVER)
   RuleState.carriedScorchNodes = (RuleState.startScorchNodes || []).map((n) => ({ ...n }));
   UIState.scorchNodes = []; // the reset table starts clean (its starting fire is put back below)
@@ -10695,14 +10788,9 @@ function collectPocketingEvents(props) {
 
     if (!isOOB) {
       p = getPocketAt(b.position.x, b.position.y);
-      if (p) {
-        if (isPocketLocked(p) || isHoleInactive(p)) {
-          // (a closed pocket, or a ghost hole, doesn't work for any ball: see CLOSED POCKETS: BARRIERS)
-        } else if (b.customRadius <= (p.isHole ? holeRadius(p) + 0.5 : getPocketRadius(p) * 0.65)) {
-          // (a ball no bigger than the pocket falls in; a hole takes balls up to its own size: see BLUE HOLES)
-          pocketed = true;
-          pocketPos = { x: p.x, y: p.y };
-        }
+      if (p && canDropIntoPocket(b, p)) {
+        pocketed = true;
+        pocketPos = { x: p.x, y: p.y };
       }
     } else if (b.isWeaponBullet || RuleState.isShopActive || UIState.isMainMenu) {
       // (bullets leave play by flying off the table; in the shop and on the main menu, the cue ball is put back by the
@@ -11998,6 +12086,9 @@ function resolvePenaltyShot(failReason, penaltySunk, playerSunk) {
       resetStage();
       UIState.isTransitioning = false;
       spawnPendingMissBlues();
+      // (the reset table is ready: its buttons come back now. Take and Ban used to stay as they were during the shot,
+      // disabled, until a tap happened to redraw them.)
+      renderUI();
     }
   }, 2500);
 
@@ -12678,6 +12769,13 @@ function evaluateShotCompletion() {
   } else if (UIState.wasTableMoving && resting) {
     UIState.wasTableMoving = false;
     PhysicsState.shotFrames = 0;
+    // (the table is at rest: any ball still crawling stops dead, so nothing rolls on after the shot is judged, see
+    // SLOW BALLS. None of them can reach a pocket, or the table wouldn't be at rest.)
+    PhysicsState.balls.forEach((b) => {
+      if (b.isStatic || b.isSquare || b.isWeaponBullet || !(b.speed > 0)) return;
+      Body.setVelocity(b, { x: 0, y: 0 });
+      Body.setAngularVelocity(b, 0);
+    });
 
     if (PhysicsState.shotInFlight) {
       if (!RuleState.isShopActive) {
@@ -17199,9 +17297,10 @@ function drawOverlayText() {
   drawCrystal(zs);
 }
 
-// ---- The end-of-run screen's buttons only show (and take taps) once it has been up for a moment, so a stray tap, or a
-// finger still on the table from the last shot, doesn't leave the results before they're read
-const END_SCREEN_TAP_DELAY_MS = 2500;
+// ---- The end-of-run screen's buttons only take taps once it has been up for a moment, so a stray tap, or a finger
+// still on the table from the last shot, doesn't leave the results before they're read. They show from the start,
+// faded until then (they used to appear only after 2.5s, which looked like the game had stuck).
+const END_SCREEN_TAP_DELAY_MS = 1000;
 function isEndScreenTapReady() {
   return (
     !!UIState.endScreenShownAt &&
@@ -17213,10 +17312,7 @@ function isEndScreenTapReady() {
 // to the menu. A tap anywhere else does nothing. They're drawn on the canvas with the rest of the end screen; their
 // boxes (table units, as getCanvasPos gives taps) are kept in UIState.endScreenButtons for the taps (see pointerdown).
 function drawEndScreenButtons(zs, centerY) {
-  if (!isEndScreenTapReady()) {
-    UIState.endScreenButtons = null;
-    return;
-  }
+  const ready = isEndScreenTapReady();
   const w = 156 * zs;
   const h = 46 * zs;
   const gap = 16 * zs;
@@ -17224,11 +17320,12 @@ function drawEndScreenButtons(zs, centerY) {
     { id: "retry", label: RuleState.runWon ? "Play again" : "Retry", x: WIDTH / 2 - gap / 2 - w, fill: THEME.yellow },
     { id: "menu", label: "Main menu", x: WIDTH / 2 + gap / 2, fill: THEME.white }
   ].map((b) => ({ ...b, y: centerY - h / 2, w, h }));
-  UIState.endScreenButtons = buttons;
-  // (they pop in as they appear)
+  UIState.endScreenButtons = ready ? buttons : null; // (taps: only once ready)
+  // (faded, without their shadow, until they can be tapped; then they pop up into place)
   const age = performance.now() - UIState.endScreenShownAt - END_SCREEN_TAP_DELAY_MS;
-  const pop = age < 220 ? 0.85 + 0.15 * Math.sin((Math.min(1, age / 220) * Math.PI) / 2) : 1;
+  const pop = !ready ? 0.96 : age < 220 ? 0.96 + 0.04 * Math.sin((Math.min(1, age / 220) * Math.PI) / 2) : 1;
   ctx.save();
+  ctx.globalAlpha = ready ? 1 : 0.35;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.font = "900 " + Math.floor(17 * zs) + "px 'Archivo', sans-serif";
@@ -17236,8 +17333,10 @@ function drawEndScreenButtons(zs, centerY) {
     ctx.save();
     ctx.translate(b.x + w / 2, b.y + h / 2);
     ctx.scale(pop, pop);
-    ctx.fillStyle = THEME.ink; // (a hard shadow, as the cards have)
-    ctx.fillRect(-w / 2 + 4 * zs, -h / 2 + 4 * zs, w, h);
+    if (ready) {
+      ctx.fillStyle = THEME.ink; // (a hard shadow, as the cards have)
+      ctx.fillRect(-w / 2 + 4 * zs, -h / 2 + 4 * zs, w, h);
+    }
     ctx.fillStyle = b.fill;
     ctx.fillRect(-w / 2, -h / 2, w, h);
     ctx.strokeStyle = THEME.ink;
@@ -18814,8 +18913,33 @@ function frameScale() {
 function frameLerp(k) {
   return 1 - Math.pow(1 - k, frameScale());
 }
+// ---- THE LOOPS KEEP GOING: the drawing loop (draw) and the physics loop (startFixedStepPhysics) each ask for their next
+// frame whatever happens in this one. An error in a frame used to stop that loop for good (a frozen picture, or balls
+// that never stop, with nothing able to start it again); now it's noted in the play log and the next frame carries on.
+function noteLoopError(where, err) {
+  console.error(`Error in the ${where} loop`, err);
+  try {
+    PlayLog.noteError(`${where}: ${(err && err.message) || err}`);
+  } catch (e) {}
+}
 function draw() {
+  try {
+    drawFrame();
+  } catch (err) {
+    noteLoopError("draw", err);
+    // (a frame cut short can leave the canvas's settings changed: put them back for the next one)
+    try {
+      if (typeof ctx.reset === "function") ctx.reset();
+      else ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+    } catch (e) {}
+  }
+  requestAnimationFrame(draw);
+}
+function drawFrame() {
   updateHudRails(); // (the numbers beside the table: see HUD RAILS)
+  keepButtonsInStep(); // (see TAKE AND BAN)
   let frameNow = performance.now();
   let frameMs = UIState.lastDrawTime ? frameNow - UIState.lastDrawTime : 1000 / 60;
   countPlayTime(frameMs); // (see RUN TIME)
@@ -18972,8 +19096,6 @@ function draw() {
   drawSaveIndicator();
   drawNotifications();
   drawEndGame();
-
-  requestAnimationFrame(draw);
 }
 
 // ---- Missiles still on their way count as the table moving, so a shot doesn't end while a pocket zone is warming up to
@@ -18988,15 +19110,18 @@ function areMissilesPending() {
   return PhysicsState.balls.some((b) => b.missileWarmup > 0);
 }
 
-// A burning blue ball (or mine) that its fire will destroy: the table isn't at rest until it has. Under "Walls are on
-// fire", blue walls are walls: they burn like the cushions do, setting balls alight, and never burn up (they used to
-// burn away right after the table's first shot, paying cash, and kept Take and Ban disabled until then).
+// A burning blue ball (or mine) that its fire will destroy: the table isn't at rest until it has. Blue walls ("Blue
+// balls become walls") are blue balls, and burn up like any other: under "Walls are on fire" they're alight from the
+// start, like the cushions, and burn up once a shot has been taken on the table (UIState.hasStarted: after a reset,
+// the next shot), paying for each like any blue ball destroyed (banked like the rest, so a reset takes it back).
+// (Until that shot they're just burning walls: they don't keep the table from being at rest, so Take and Ban work
+// before it. For a while blue walls under that card never burned up at all.)
 function willBurnUp(b) {
   return (
     !!b.isOnFire &&
     (b.label === "blue" || b.label === "mine") &&
     !b.destroyByFire &&
-    !(b.isSquare && PhysicsState.isWallsFire)
+    !(b.isSquare && !UIState.hasStarted)
   );
 }
 
@@ -19023,7 +19148,7 @@ function isTableResting() {
     )
       return false;
 
-    return b.speed > 0.1;
+    return b.speed > REST_SPEED || willRollIntoPocket(b); // (see SLOW BALLS)
   });
 
   return !moving;
@@ -19109,7 +19234,7 @@ function canTakeShot(players) {
 
     if (isHeld) return false;
 
-    return b.speed > 0.1;
+    return b.speed > REST_SPEED || willRollIntoPocket(b); // (see SLOW BALLS)
   });
 
   return !isTableMoving;
@@ -21666,9 +21791,14 @@ function startFixedStepPhysics() {
       accumulator >= PHYSICS_STEP_MS - PHYSICS_STEP_TOLERANCE_MS &&
       steps < PHYSICS_MAX_STEPS_PER_FRAME * speed
     ) {
-      Engine.update(engine, PHYSICS_STEP_MS);
       accumulator -= PHYSICS_STEP_MS;
       steps++;
+      try {
+        Engine.update(engine, PHYSICS_STEP_MS);
+      } catch (err) {
+        noteLoopError("physics", err); // (see THE LOOPS KEEP GOING)
+        break;
+      }
     }
 
     // If the device can't keep up, drop the backlog instead of spiraling
