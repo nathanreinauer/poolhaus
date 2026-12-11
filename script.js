@@ -82,7 +82,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 36;
+const GAME_VERSION = 37;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -119,7 +119,8 @@ const GAME_CHANGELOG = [
   "v33: Bullets destroy blue walls ('Blue balls become walls') like any blue ball, and fly on through, instead of bouncing off them (logged as hitting a blue ball, never as a bank: trick-shot rules unchanged). Tier screens (abilities, rewards, Vault Mode's hazards): tapping an offer only selects it; Go confirms once every pick is made. Fire carries over with no limit: every patch has a 25% chance of burning again on the next table, every table (a carried patch used to never carry again). In the dark, the white ball and the red ball are always lit, whichever is the cue. The crystal is drawn with its own lines only (no outline added), in ink or white to suit the felt, and its value in the same color. Monty Hall with 'Pockets are locked': 'Try one more time' locks the pockets again (they stayed open), and Monty's ?/check marks show on pockets that are locked for now. Vault Mode starts with 8 spare shots (was 12; still +2 at the start of Tiers 2 and 3). Classic still starts with 12.",
   "v34: End screens: two buttons, Retry (Play again after a win: a new run of the same mode, and in Vault Mode the same card) and Main menu, instead of tap anywhere. Tier screens: a hazard drawn at random (Classic's tier hazard, Vault Mode's hazard offers) shuffles through other hazards' names before it lands; Vault offers can be picked once they've landed. Vault Mode's music: Tier 1 plays from Classic's Tier 1 and 2 songs, Tier 2 from Classic's Tier 3 and 4 songs, the last tier as Classic's last. Main menu: Lifetime stats button on the right rail. 'Fined $X for N empty slots' (was 'Taxed'). Vault Mode shops: Hazards so far also lists the next tier's previewed hazard offers. Choose where the cue ball starts: each spot's tap zone is about twice as wide, and the nearest spot wins.",
   "v35: Fixed Take and Ban staying disabled after a scratch or penalty reset (until a tap happened to redraw them): the reset table redraws its buttons and starts with nothing left 'moving' from the old one, and a check twice a second redraws Take and Ban if they ever fall out of step. Slow balls: a ball crawling below the at-rest speed that would still roll into a pocket counts as moving, so the shot waits for it to drop in instead of charging a spare first; any other crawling ball stops dead once the shot is judged. Blue walls burn up under 'Walls are on fire' (once a shot is taken on the table), paying like any blue ball. End screen buttons show at once, faded, and can be tapped after 1s (was: hidden for 2.5s). The drawing and physics loops carry on after an error in a frame (logged in the play log) instead of stopping. New Card slam: no click; three quieter echo thumps after the thud.",
-  "v36: No gameplay change; groundwork for an Endless mode. Tier math (10 tables a tier) is in one place (TABLES_PER_TIER, getTierOf, getTableInTier, isTierStart, isTierEnd). Each mode's numbers (final table, starting shots, hand size, duration cap and its tier pick, tier spare reward, blue cap, looks, songs, cash cap, excluded cards, spare/ban/keep prices) are read from its sheet in RUN_RULES; a mode without a last table is allowed (no 'of N', no 'Tier 5' text, no tiers-left count). The table's hazards are a list (RuleState.tableHazards, saved as billiards_table_hazards; older saves' two hazard keys still load). The $99 cash cap is BaseConfig.CASH_CAP, which also caps 'Ban this to gain $X' doubling."
+  "v36: No gameplay change; groundwork for an Endless mode. Tier math (10 tables a tier) is in one place (TABLES_PER_TIER, getTierOf, getTableInTier, isTierStart, isTierEnd). Each mode's numbers (final table, starting shots, hand size, duration cap and its tier pick, tier spare reward, blue cap, looks, songs, cash cap, excluded cards, spare/ban/keep prices) are read from its sheet in RUN_RULES; a mode without a last table is allowed (no 'of N', no 'Tier 5' text, no tiers-left count). The table's hazards are a list (RuleState.tableHazards, saved as billiards_table_hazards; older saves' two hazard keys still load). The $99 cash cap is BaseConfig.CASH_CAP, which also caps 'Ban this to gain $X' doubling.",
+  "v37: Fixes. Reopening the game after leaving the shop (on the tier screen or the table setup box) leaves the shop again instead of going back into it: it used to put you back in the shop with the next tier's hazard already seen, and logged the visit twice. Reopening during a won table's playout keeps its fire carry-over (it was lost), and which patches carry over is a stable roll (reloading can't change it). Play log: a table's first line is written once it's dealt (the first table of every tier logged blues=0 new=-, and Vault Mode's hz=-), and its t then counts from the deal; a reset line's $ no longer includes cash banked during the penalty's pause and lost with the table (it could show more than $99)."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -155,6 +156,33 @@ const PLAYLOG_LEGENDS = {
     "(capped) after a run means it hit the size limit and later tables were logged as end lines only; '(N more table(s) not logged)' means even those stopped."
   ]
 };
+// ---- DORMANT CODE (an index): the retired cards below are out of the game (never offered, and tidyLoadedCards takes
+// them out of old saves), but most kept their supporting code on purpose, so a card can come back by uncommenting its
+// definition in CardLibrary (each is there, marked "RETIRED for now"). Until then that code never runs: its checks are
+// always false and its branches never taken. Where each one's code is, by name (line numbers move):
+// - pause_mod: isEffectivelyPaused (checked wherever a card's effect is counted), tickActiveCards (recharging and
+//   un-pausing), renderActionList (the setup screen's Recharge / Resume button), the RECHARGING banner in createCardDOM
+//   and renderBonusSlot (.banner-recharging in style.css), RuleState.pauseUsedThisStage.
+// - nullifier: DerivedState.isNullifierActive and the checks that read it (checkCardActive, applyCardEffects,
+//   getIncomeMultiplier, isMaxNewModsActive, applyTrickShotRewards, advanceStageCards, isNewColorFilterOn,
+//   filterCardsByCategory, setupStagePhase1 / 2, renderNewCardAndButtons' greying, openActionMenu / openSetupScreen).
+// - freeze_mods: DerivedState.isFreezeActive, tickActiveCards (nothing expires), renderHandRows (the locked look),
+//   setupStagePhase1 (no card shuffle while frozen).
+// - category_filter: filterCardsByCategory, CardState.lingeringCategoryFilter, a card's targetCategory (openCardMenu,
+//   addPendingCardsToHand, spinSlotMachine, the setup screen's CHANGE button in renderActionList), and the card text's
+//   {FILTER_TARGET} (fillCardTextPlaceholders).
+// - show_info: RuleState.isShowInfoActive (drawGameStats, drawTip, drawOverlayText).
+// - off_tier_music: AudioSys.playProceduralStageMusic (isOffTierActive).
+// - sticky_cue: PhysicsState.isSticky; processStickyCollision, updateStickyBalls, unstickBall, releaseStuckBall; the
+//   stuckTo checks in collectPocketingEvents, willRollIntoPocket, correctBallHits and the trick-shot scan; the carried
+//   weight in a shot (handlePointerEnd).
+// - sticky_walls: PhysicsState.isStickyWalls (the end of the main collisionStart handler).
+// - chunky_up / chunky_down: RuleState.globalSizeClassOffset (ball size classes in instantiateTable, splitting and
+//   absorbing), syncBallSizesToCards and separateOverlappingBalls (resizing balls already on the table),
+//   PhysicsState.tableSizeOffset.
+// - fire_carries_over: no code of its own. Fire carries over by default now (captureCarriedFire); the card would need
+//   that to check for it again.
+// - red_wall_bullets: removed outright (v24): no code and no commented definition.
 // Cards that were removed from the game (still named in old logs)
 const RETIRED_CARDS = {
   off_tier_music: ["Play music from a different tier", "meta"],
@@ -350,20 +378,11 @@ const PlayLog = {
     let attempt = this.lastStage === stage ? this.lastAttempt + 1 : 1;
     this.lastStage = stage;
     this.lastAttempt = attempt;
-    let hand = this.handIds();
-    let handKey = hand.join(",");
-    let prop = CardState.proposedCard;
-    let hazard = getActiveHazards().join("+") || null;
-    let blues = PhysicsState.balls.filter((b) => b.label === "blue").length;
-    let isEight = getTableInTier(stage) === RuleState.eightBallTableForTier;
-    let header =
-      `T${stage}${attempt > 1 ? ".a" + attempt : ""} tier${getTierOf(stage) + 1} hz=${hazard || "-"} blues=${blues}` +
-      `${isEight ? " 8ball" : ""} new=${prop ? prop.id + ":" + prop.ttl : "-"}` +
-      `${handKey !== this.run.lastHand ? " h=" + (handKey || "-") : ""}`;
-    this.run.lastHand = handKey;
     this.table = {
       stage: stage,
-      header: header,
+      attempt: attempt,
+      prevHand: this.run.lastHand, // (the hand logged before this attempt: h= is only written when it has changed)
+      header: "",
       shots: [],
       extra: { n: 0, kills: 0 },
       events: [],
@@ -375,7 +394,36 @@ const PlayLog = {
       winTime: null,
       playout: null
     };
+    this.writeHeader(this.table);
     return this.table;
+  },
+  // An attempt's first line ("T12 tier2 hz=... blues=... new=... h=..."), from the table as it is now. Written as the
+  // attempt's entry starts, and again once its table has been dealt (see noteDeal): an entry can start before the deal
+  // (the tier screen's offers and pick, a card chosen for the New Card slot, the slot machine...), when the table's
+  // blue balls and New Card aren't there yet (it used to log "blues=0 new=-" for the first table of every tier).
+  writeHeader(t) {
+    let handKey = this.handIds().join(",");
+    let prop = CardState.proposedCard;
+    let hazard = getActiveHazards().join("+") || null;
+    let blues = PhysicsState.balls.filter((b) => b.label === "blue").length;
+    let isEight = getTableInTier(t.stage) === RuleState.eightBallTableForTier;
+    t.header =
+      `T${t.stage}${t.attempt > 1 ? ".a" + t.attempt : ""} tier${getTierOf(t.stage) + 1} hz=${hazard || "-"} blues=${blues}` +
+      `${isEight ? " 8ball" : ""} new=${prop ? prop.id + ":" + prop.ttl : "-"}` +
+      `${handKey !== t.prevHand ? " h=" + (handKey || "-") : ""}`;
+    this.run.lastHand = handKey;
+  },
+  // The table has just been dealt (see setupStagePhase2): an entry already started for it gets its first line again,
+  // now that the deal is on the table, and its time counts from here, as a table's does from its first shot
+  noteDeal() {
+    this.guard(() => {
+      let t = this.table;
+      if (RuleState.isShopActive || !t || t.stage !== RuleState.currentStage || t.dealt) return;
+      if (t.attempt === undefined || t.shots.length || t.extra.n || this.shot) return; // (already in play)
+      this.writeHeader(t);
+      t.dealt = true;
+      t.t0 = this.clock();
+    });
   },
   ensureShop() {
     if (this.shop && this.shop.stage === RuleState.currentStage) return this.shop;
@@ -3465,7 +3513,14 @@ const UIState = {
   lastDrawTime: 0,
   endScreenShownAt: 0, // when the end-of-run screen first appeared (its buttons wait a moment, see END SCREEN BUTTONS)
   endScreenButtons: null, // (the end screen's buttons where they were last drawn, for taps)
-  isAnimatingMods: false
+  isAnimatingMods: false,
+  isRipPausing: false, // moving on waits for a destroyed card's rip to finish (see advanceStageAfterRips)
+  preRippedIds: [], // (the cards that ripped during that wait, so destroying them doesn't rip them again: see destroyCard)
+  pendingSlotSpin: null, // the slot machine's change this table, shown as a spin on the setup screen (see spinSlotMachine)
+  pendingDrip: null, // the Watering Can's cards this table, shown on the setup screen (see dripFaucet)
+  setupShuffles: 0, // shuffles still running in the setup box; Play waits for them (see setupShuffleStarted)
+  setupStampSoundTimer: null, // (the setup box's stamp and shake, see playSetupStamp)
+  setupShakeTimer: null
 };
 
 const PhysicsState = {
@@ -3686,42 +3741,10 @@ const DerivedState = {
     );
   },
 
+  // The New Card can still be taken or banned (see TAKE AND BAN, where the rules are)
   canInteractWithProposed: function () {
-    if (!isTableResting() || PhysicsState.shotInFlight) return false;
-    if (UIState.isRipPausing) return false; // (moving on: a card is ripping, see advanceStageAfterRips)
-
-    if (
-      !CardState.proposedCard ||
-      CardState.proposedCard.isKept ||
-      CardState.proposedCard.isBanned
-    )
-      return false;
-    if (RuleState.isShopActive) return false;
-
-    const totalLocked =
-      CardState.activeCards.filter((m) => !m.queuedForRemoval).length +
-      CardState.pendingCards.length;
-    const propDef = CardLibrary.find(
-      (m) => m.id === CardState.proposedCard.id
-    );
-    if (!propDef) return false;
-
-    const currentBanCost = this.getBanCost();
-    const currentKeepCost = this.getKeepCost();
-    const isPaidKeeps = this.isHazardActive("paid_keeps");
-
-    const canKeep =
-      totalLocked < getHandSize() &&
-      !UIState.isShufflingTtl &&
-      (!isPaidKeeps || RuleState.blueCurrency >= currentKeepCost);
-
-    const canBan =
-      RuleState.blueCurrency >= currentBanCost &&
-      RuleState.bannedCards.length < getMaxBans() &&
-      !UIState.isShufflingTtl;
-
-
-    return canKeep || canBan;
+    const blocked = getTakeBanBlocked();
+    return !blocked.take || !blocked.ban;
   }
 };
 
@@ -6009,27 +6032,33 @@ function renderNewCardAndButtons(newModSlot, lockBtn, banBtn, totalLocked, isNul
   }
 }
 
-// ---- TAKE AND BAN: whether each is blocked right now, for a New Card not yet taken (renderUI sets the buttons from
-// this). keepButtonsInStep (from the drawing loop) checks the buttons against it twice a second and redraws them if
-// they've fallen out of step: some moments that change it (a reset table being ready, say) used to leave Take and Ban
-// disabled until something else happened to redraw them, which looked like the game had stuck until a tap.
+// ---- TAKE AND BAN: whether each is blocked right now, for the New Card. The one place these rules live: the buttons'
+// look (renderUI), their taps (the Take and Ban buttons' handlers check again here as they act), and whether a won table
+// asks "Skip this card?" (DerivedState.canInteractWithProposed) all read this. (They used to be worked out separately
+// in each of those, and had drifted apart.) keepButtonsInStep (from the drawing loop) checks the buttons against it
+// twice a second and redraws them if they've fallen out of step: some moments that change it (a reset table being
+// ready, say) used to leave Take and Ban disabled until something else happened to redraw them, which looked like the
+// game had stuck until a tap.
 function getTakeBanBlocked() {
   const pc = CardState.proposedCard;
-  if (!pc) return { take: true, ban: true };
+  if (!pc || pc.isKept || pc.isBanned || !CardLibrary.some((m) => m.id === pc.id)) return { take: true, ban: true };
   const totalLocked = CardState.activeCards.filter((m) => !m.queuedForRemoval).length + CardState.pendingCards.length;
   const isPaidKeeps = DerivedState.isHazardActive("paid_keeps");
-  const busy = RuleState.runEnded || UIState.isShufflingTtl || !isTableResting() || PhysicsState.shotInFlight;
+  const busy =
+    RuleState.runEnded ||
+    RuleState.shotsRemaining < 0 || // (out of spare shots: the run is ending)
+    RuleState.isShopActive ||
+    UIState.isShufflingTtl ||
+    UIState.isRipPausing || // (moving on: a card is ripping, see advanceStageAfterRips)
+    !isTableResting() ||
+    PhysicsState.shotInFlight;
   return {
     take:
       busy ||
-      pc.isKept ||
-      pc.isBanned ||
       totalLocked >= getHandSize() ||
       (isPaidKeeps && RuleState.blueCurrency < DerivedState.getKeepCost()),
     ban:
       busy ||
-      pc.isKept ||
-      pc.isBanned ||
       RuleState.blueCurrency < DerivedState.getBanCost() ||
       RuleState.bannedCards.length >= getMaxBans()
   };
@@ -7462,6 +7491,8 @@ function generateStage() {
   // This table was won but the game closed before moving on: keep the win and move straight on (checked before any
   // restore, since a won table's save no longer has its target ball and would otherwise be rebuilt and replayed)
   if (resumePendingWin()) return;
+  // The shop was left but the game closed before the next table was set up: leave it again (see LEAVING THE SHOP)
+  if (resumeShopExit()) return;
   UIState.scorchNodes = []; // a new table starts clean (leftover fire is put back once the table is built)
   PhysicsState.isTargetUnlocked = false; // ...and locked pockets start locked
   RuleState.startDealStage = null; // this table's deal is stored once it's dealt (setupStagePhase2)
@@ -7993,6 +8024,7 @@ async function setupStagePhase2(isRestoring) {
     // (in the shop, the carried fire waits for the next table: see captureCarriedFire)
   }
   RuleState.startScorchNodes = fitScorchNodesToTable(UIState.scorchNodes); // the leftover fire this table started with
+  PlayLog.noteDeal(); // (an entry started before the deal gets the dealt table's first line)
 
   UIState.isTransitioning = false;
 
@@ -8009,6 +8041,7 @@ async function setupStagePhase2(isRestoring) {
 
   saveProgress();
   clearPendingWin(); // the new table is saved, so the last table's win is fully behind us
+  clearPendingShopExit(); // ...and so is the shop, if this table came after it
   AudioSys.playProceduralStageMusic();
 }
 
@@ -8090,6 +8123,11 @@ function resetStage(opts = {}) {
   // fromBan: a ban on a table still in play puts it back to its starting point (see redealAfterBan)
   const fromBan = !!opts.fromBan;
   clearPendingWin();
+  // Cash banked on the table is lost with it, including any banked during a penalty's pause (the balls keep moving),
+  // so it goes before the play log writes the attempt's last line: that line's cash is what's actually left (it used to
+  // count the lost cash too, and could show more than the $99 the bank can hold)
+  RuleState.bankedCurrency = 0;
+  RuleState.stageBluesDestroyed = 0;
   if (fromBan) PlayLog.noteBanReset();
   PlayLog.onReset();
   // ---- A RESET ENDS THE SHOT: whatever shot was still going on the old table is over, and the reset table starts with
@@ -8109,9 +8147,7 @@ function resetStage(opts = {}) {
   PhysicsState.isTargetUnlocked = false; // ...and locked pockets lock again
   UIState.lightningScorches = [];
 
-  RuleState.bankedCurrency = 0;
   RuleState.banBulletsFired = false; // (the reset table sets the ban bullets loose again: see spawnBanBullets)
-  RuleState.stageBluesDestroyed = 0;
   RuleState.currentNoScratchStreak = 0;
   RuleState.currentHoleInOneStreak = 0;
   RuleState.scrapUsedThisStage = false;
@@ -10438,6 +10474,7 @@ function processStageAdvancement(isDevWin = false) {
     countDownBreaker();
     RuleState.currentStage++;
   } else {
+    savePendingShopExit(); // (reopening the game from here moves on again instead of going back in: see LEAVING THE SHOP)
     RuleState.isShopActive = false;
     let incomingTier = getTierOf(RuleState.currentStage);
     let reward = getTierSpareReward(incomingTier);
@@ -13308,6 +13345,46 @@ function markPendingWinSkipped() {
     localStorage.setItem("billiards_pending_win", JSON.stringify(pending));
   } catch (err) {}
 }
+// ---- LEAVING THE SHOP: like a won table, leaving the shop isn't saved until the next table has been set up and saved
+// (setupStagePhase2). In between come the tier screen, which shows the coming tier's hazard and rewards, and the table
+// setup box. Reopening the game there used to go back into the shop with that hazard already seen: a free look at it
+// before shopping (what the hazard preview card is for), and the visit was logged twice. So the exit is noted as it
+// happens, and reopening the game with it noted leaves the shop again from the save made in the shop: the tier's spare
+// shots are added once, and everything rolled after it (all seeded, see getStableRandom) comes out the same.
+const PENDING_SHOP_EXIT_KEY = "billiards_pending_shop_exit";
+function savePendingShopExit() {
+  try {
+    localStorage.setItem(PENDING_SHOP_EXIT_KEY, JSON.stringify({ stage: RuleState.currentStage, seed: RuleState.runSeed }));
+  } catch (err) {}
+}
+function clearPendingShopExit() {
+  try {
+    localStorage.removeItem(PENDING_SHOP_EXIT_KEY);
+  } catch (err) {}
+}
+function resumeShopExit() {
+  let pending = null;
+  try {
+    pending = JSON.parse(localStorage.getItem(PENDING_SHOP_EXIT_KEY) || "null");
+  } catch (err) {}
+  // (only on opening the game into the shop that was left: while moving on normally the shop is already closed here)
+  if (
+    !pending ||
+    !RuleState.isShopActive ||
+    RuleState.runEnded ||
+    pending.stage !== RuleState.currentStage ||
+    pending.seed !== RuleState.runSeed
+  ) {
+    return false;
+  }
+  CardState.isRestored = false; // (the shop's saved table is done with: the next table is set up fresh)
+  UIState.isTransitioning = true;
+  applyCardEffects(); // (the shop's look under the tier screen, as when it was left)
+  buildTableGeometry();
+  processStageAdvancement(); // leaves the shop again: its spare shots, then the tier screen
+  return true;
+}
+
 // ---- A shot cut short by closing the game counts as a missed shot. The game saves when the balls stop, so without
 // this a reload mid-shot (or during a penalty's pause) brought back the table from before the shot with the spare
 // shot still there: any bad shot could be undone by reloading. The marker is written when a shot is taken and
@@ -13408,6 +13485,10 @@ function resumePendingWin() {
   UIState.isTransitioning = true;
   UIState.cardsChangedAfterWin = !!pending.cardsChanged;
   UIState.newCardSkippedBeforeReload = !!pending.skipped;
+  // The won table's fire, as last saved (every save during the playout keeps it, see savePendingWin), so moving on
+  // carries it over as it would have without the reload (see FIRE CARRIES OVER). It used to be lost: the table isn't
+  // rebuilt here, and its fire was only put back when a table was.
+  UIState.scorchNodes = safeParse("billiards_scorch_nodes", []);
   // Card effects aren't part of the save (they're set whenever cards are applied), so apply them now: moving on uses
   // them exactly as it would have without the reload (e.g. Interest pays out, next-card filters shape the draw)
   applyCardEffects();
@@ -19384,8 +19465,11 @@ function canTakeShot(players) {
 // fire it started with, the fire carried into it, and loses what was lit since (see resetStage).
 function captureCarriedFire() {
   if (RuleState.isShopActive) return; // (leaving the shop: keep what was carried in)
+  // (a stable roll, like every roll made while moving on: reopening the game then carries the same fire, see
+  // getStableRandom)
+  const carryRandom = getStableRandom("fireCarry");
   RuleState.carriedScorchNodes = (UIState.scorchNodes || [])
-    .filter(() => Math.random() < BaseConfig.FIRE_CARRY_CHANCE)
+    .filter(() => carryRandom() < BaseConfig.FIRE_CARRY_CHANCE)
     .map((n) => ({
       ...n,
       life: 1800,
@@ -21699,35 +21783,15 @@ let isBanLongPress = false;
 if (banBtn) {
   banBtn.addEventListener("click", (e) => {
     if (document.querySelector(".mod-card.expanded")) return;
-    if (RuleState.runEnded || RuleState.shotsRemaining < 0) return;
     if (isBanLongPress) {
       e.preventDefault();
       e.stopPropagation();
       return;
     }
-
-    if (
-      banBtn.disabled ||
-      !CardState.proposedCard ||
-      CardState.proposedCard.isKept ||
-      CardState.proposedCard.isBanned ||
-      !DerivedState.canInteractWithProposed()
-    ) {
-      return;
-    }
+    if (getTakeBanBlocked().ban) return; // (see TAKE AND BAN)
 
     const currentBanCost = DerivedState.getBanCost();
-    const modDef = CardLibrary.find(
-      (m) => m.id === CardState.proposedCard.id
-    );
-
-    if (
-      !modDef ||
-      RuleState.blueCurrency < currentBanCost ||
-      RuleState.bannedCards.length >= getMaxBans()
-    ) {
-      return;
-    }
+    const modDef = CardLibrary.find((m) => m.id === CardState.proposedCard.id);
     // Once a shot has been taken on a table still in play, ask first: the ban puts the table back to its start
     if (isTableInPlay() && RuleState.hasTakenFirstShotThisStage) {
       showBanConfirm(() => performBan(modDef, currentBanCost));
@@ -21736,19 +21800,8 @@ if (banBtn) {
     performBan(modDef, currentBanCost);
   });
   const performBan = (modDef, currentBanCost) => {
-    // (re-checked: the table may have changed while "Are you sure?" was open)
-    if (
-      !CardState.proposedCard ||
-      CardState.proposedCard.id !== modDef.id ||
-      CardState.proposedCard.isKept ||
-      CardState.proposedCard.isBanned ||
-      RuleState.blueCurrency < currentBanCost ||
-      RuleState.bannedCards.length >= getMaxBans() ||
-      !isTableResting() ||
-      PhysicsState.shotInFlight
-    ) {
-      return;
-    }
+    // (checked again: the table may have changed while "Are you sure?" was open)
+    if (!CardState.proposedCard || CardState.proposedCard.id !== modDef.id || getTakeBanBlocked().ban) return;
     const resetsTable = isTableInPlay();
     {
       RuleState.blueCurrency -= currentBanCost;
@@ -21812,8 +21865,7 @@ let isLongPress = false;
 
 lockBtn.addEventListener("pointerdown", (e) => {
   if (document.querySelector(".mod-card.expanded")) return;
-  if (RuleState.runEnded || RuleState.shotsRemaining < 0) return;
-  if (lockBtn.disabled || !DerivedState.canInteractWithProposed()) return;
+  if (!DerivedState.canInteractWithProposed()) return;
 
   isLongPress = false;
   if (!DEV_HOOKS_ENABLED) return;
@@ -21833,32 +21885,15 @@ lockBtn.addEventListener("pointercancel", cancelLongPress);
 
 lockBtn.addEventListener("click", (e) => {
   if (document.querySelector(".mod-card.expanded")) return;
-  if (RuleState.runEnded || RuleState.shotsRemaining < 0) return;
   if (isLongPress) {
     e.preventDefault();
     e.stopPropagation();
     return;
   }
+  if (getTakeBanBlocked().take) return; // (see TAKE AND BAN: this includes affording the "pay to take" hazard's price)
 
-  if (
-    lockBtn.disabled ||
-    !CardState.proposedCard ||
-    CardState.proposedCard.isKept ||
-    CardState.proposedCard.isBanned ||
-    !DerivedState.canInteractWithProposed()
-  ) {
-    return;
-  }
-
-  const currentKeepCost = DerivedState.getKeepCost();
-  const isPaidKeeps = DerivedState.isHazardActive("paid_keeps");
-
-  if (isPaidKeeps) {
-    if (RuleState.blueCurrency >= currentKeepCost) {
-      RuleState.blueCurrency -= currentKeepCost;
-    } else {
-      return;
-    }
+  if (DerivedState.isHazardActive("paid_keeps")) {
+    RuleState.blueCurrency -= DerivedState.getKeepCost();
   }
 
   CardState.proposedCard.isKept = true;
