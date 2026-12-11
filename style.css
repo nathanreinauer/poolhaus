@@ -742,27 +742,17 @@ body.card-zoom-open #ui-container {
   overflow: hidden;
 }
 
+/* The three action buttons' colors. Their size, padding, type and border come from "#action-column .action-btn" above,
+   which outranks a rule on one id (an id plus a class beats an id), so they're set there and only there. */
 #lock-btn {
   flex: 1;
   background: var(--ink);
   color: var(--white);
-  border: none;
-  border-radius: 0;
-  padding: 10px 10px;
-  font-weight: 900;
-  cursor: pointer;
-  font-size: 14px;
 }
 
 #ban-btn {
   background: var(--red);
   color: var(--white);
-  border: none;
-  border-radius: 0;
-  padding: 10px 10px;
-  font-weight: 900;
-  cursor: pointer;
-  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -1048,13 +1038,6 @@ body.card-zoom-open #ui-container {
 #shuffle-btn {
   background: var(--blue);
   color: var(--white);
-  border: none;
-  border-radius: 0;
-  padding: 10px 10px;
-  font-weight: 900;
-  cursor: pointer;
-  font-size: 14px;
-  width: 60px;
   flex-shrink: 0;
   white-space: nowrap;
 }
