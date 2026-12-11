@@ -82,7 +82,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 35;
+const GAME_VERSION = 36;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -118,7 +118,8 @@ const GAME_CHANGELOG = [
   "v32: Vault Mode's tier screens only pick hazards: a tier's first New Card is a normal random one again (no 1 of 3).",
   "v33: Bullets destroy blue walls ('Blue balls become walls') like any blue ball, and fly on through, instead of bouncing off them (logged as hitting a blue ball, never as a bank: trick-shot rules unchanged). Tier screens (abilities, rewards, Vault Mode's hazards): tapping an offer only selects it; Go confirms once every pick is made. Fire carries over with no limit: every patch has a 25% chance of burning again on the next table, every table (a carried patch used to never carry again). In the dark, the white ball and the red ball are always lit, whichever is the cue. The crystal is drawn with its own lines only (no outline added), in ink or white to suit the felt, and its value in the same color. Monty Hall with 'Pockets are locked': 'Try one more time' locks the pockets again (they stayed open), and Monty's ?/check marks show on pockets that are locked for now. Vault Mode starts with 8 spare shots (was 12; still +2 at the start of Tiers 2 and 3). Classic still starts with 12.",
   "v34: End screens: two buttons, Retry (Play again after a win: a new run of the same mode, and in Vault Mode the same card) and Main menu, instead of tap anywhere. Tier screens: a hazard drawn at random (Classic's tier hazard, Vault Mode's hazard offers) shuffles through other hazards' names before it lands; Vault offers can be picked once they've landed. Vault Mode's music: Tier 1 plays from Classic's Tier 1 and 2 songs, Tier 2 from Classic's Tier 3 and 4 songs, the last tier as Classic's last. Main menu: Lifetime stats button on the right rail. 'Fined $X for N empty slots' (was 'Taxed'). Vault Mode shops: Hazards so far also lists the next tier's previewed hazard offers. Choose where the cue ball starts: each spot's tap zone is about twice as wide, and the nearest spot wins.",
-  "v35: Fixed Take and Ban staying disabled after a scratch or penalty reset (until a tap happened to redraw them): the reset table redraws its buttons and starts with nothing left 'moving' from the old one, and a check twice a second redraws Take and Ban if they ever fall out of step. Slow balls: a ball crawling below the at-rest speed that would still roll into a pocket counts as moving, so the shot waits for it to drop in instead of charging a spare first; any other crawling ball stops dead once the shot is judged. Blue walls burn up under 'Walls are on fire' (once a shot is taken on the table), paying like any blue ball. End screen buttons show at once, faded, and can be tapped after 1s (was: hidden for 2.5s). The drawing and physics loops carry on after an error in a frame (logged in the play log) instead of stopping. New Card slam: no click; three quieter echo thumps after the thud."
+  "v35: Fixed Take and Ban staying disabled after a scratch or penalty reset (until a tap happened to redraw them): the reset table redraws its buttons and starts with nothing left 'moving' from the old one, and a check twice a second redraws Take and Ban if they ever fall out of step. Slow balls: a ball crawling below the at-rest speed that would still roll into a pocket counts as moving, so the shot waits for it to drop in instead of charging a spare first; any other crawling ball stops dead once the shot is judged. Blue walls burn up under 'Walls are on fire' (once a shot is taken on the table), paying like any blue ball. End screen buttons show at once, faded, and can be tapped after 1s (was: hidden for 2.5s). The drawing and physics loops carry on after an error in a frame (logged in the play log) instead of stopping. New Card slam: no click; three quieter echo thumps after the thud.",
+  "v36: No gameplay change; groundwork for an Endless mode. Tier math (10 tables a tier) is in one place (TABLES_PER_TIER, getTierOf, getTableInTier, isTierStart, isTierEnd). Each mode's numbers (final table, starting shots, hand size, duration cap and its tier pick, tier spare reward, blue cap, looks, songs, cash cap, excluded cards, spare/ban/keep prices) are read from its sheet in RUN_RULES; a mode without a last table is allowed (no 'of N', no 'Tier 5' text, no tiers-left count). The table's hazards are a list (RuleState.tableHazards, saved as billiards_table_hazards; older saves' two hazard keys still load). The $99 cash cap is BaseConfig.CASH_CAP, which also caps 'Ban this to gain $X' doubling."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -354,9 +355,9 @@ const PlayLog = {
     let prop = CardState.proposedCard;
     let hazard = getActiveHazards().join("+") || null;
     let blues = PhysicsState.balls.filter((b) => b.label === "blue").length;
-    let isEight = ((stage - 1) % 10) + 1 === RuleState.eightBallTableForTier;
+    let isEight = getTableInTier(stage) === RuleState.eightBallTableForTier;
     let header =
-      `T${stage}${attempt > 1 ? ".a" + attempt : ""} tier${Math.floor((stage - 1) / 10) + 1} hz=${hazard || "-"} blues=${blues}` +
+      `T${stage}${attempt > 1 ? ".a" + attempt : ""} tier${getTierOf(stage) + 1} hz=${hazard || "-"} blues=${blues}` +
       `${isEight ? " 8ball" : ""} new=${prop ? prop.id + ":" + prop.ttl : "-"}` +
       `${handKey !== this.run.lastHand ? " h=" + (handKey || "-") : ""}`;
     this.run.lastHand = handKey;
@@ -907,6 +908,7 @@ const BaseConfig = {
   TIER_SPARE_REWARDS: [0, 2, 2, 2, 2],
   FINAL_STAGE: 50,
   STARTING_CURRENCY: 15,
+  CASH_CAP: 99, // the most cash the bank holds (see addCash and getCashCap)
   BAN_COST: 6,
   EVENT_PRIZE: 5,
   FIRE_GRACE_PERIOD_MAX: 1500,
@@ -1021,6 +1023,30 @@ const BaseConfig = {
   AIM_CUE_PATH_LENGTH: 70
 };
 
+// ---- TIERS: a run is tiers of TABLES_PER_TIER tables (tables 1-10 are the first tier, tier 0, 11-20 the next...), and
+// the shop comes after each tier's last table. These are the only places that know that.
+const TABLES_PER_TIER = 10;
+// The tier (counted from 0) that a table is in. (Table 0, which only the main menu has, is tier -1; code that must
+// never see that asks for the tier of Math.max(1, table), as it always has.)
+function getTierOf(stage) {
+  return Math.floor((stage - 1) / TABLES_PER_TIER);
+}
+// Which table of its tier a table is, from 1 to TABLES_PER_TIER
+function getTableInTier(stage) {
+  return ((stage - 1) % TABLES_PER_TIER) + 1;
+}
+// A tier's first table (its tier screen comes before it)
+function isTierStart(stage) {
+  return stage % TABLES_PER_TIER === 1;
+}
+// A tier's last table (the shop comes after it)
+function isTierEnd(stage) {
+  return stage % TABLES_PER_TIER === 0;
+}
+// How many hazard slots a table has (see THE TABLE'S HAZARDS)
+const TABLE_HAZARD_SLOTS = 2;
+
+
 // ---- VAULT MODE'S TIERS: a Vault Mode run is 3 tiers (30 tables), not 5, with a fixed climb instead of the tier
 // picks. Each value is per tier (Tier 1, 2, 3); the rest of BaseConfig is the same as Classic's.
 // - handSlots, durationCaps: the hand slots and the duration cap, set by the tier (no picks; see getHandSize and
@@ -1042,19 +1068,18 @@ const BaseConfig = {
 // Classic's pools combined (VAULT_MODE_TIERS.songs).
 const TIER_SONG_POOLS = [["TC", "LL", "FS"], ["A", "WD", "SB"], ["SAB", "SJ"], ["LE", "PS"], ["HH"]];
 function getTierSongPool(tier) {
-  if (isVaultModeRun()) return vaultTierValue(VAULT_MODE_TIERS.songs, tier).flatMap((t) => TIER_SONG_POOLS[t]);
-  return TIER_SONG_POOLS[Math.min(tier, TIER_SONG_POOLS.length - 1)];
+  return getRunRules().songPool(tier);
 }
 // Which of this run's tiers a song belongs to (for "Playing music from Tier N"), or null
 function getSongTierName(id) {
-  const tiers = isVaultModeRun() ? VAULT_MODE_TIERS.songs.length : TIER_SONG_POOLS.length;
+  const tiers = getRunRules().songTierCount();
   for (let t = 0; t < tiers; t++) if (getTierSongPool(t).includes(id)) return `Tier ${t + 1}`;
   return null;
 }
 
 // The spare shots a run starts with: Vault Mode's own, or Classic's (mode: the run's, or a saved run's at load)
 function getStartingShots(mode = RuleState.runMode) {
-  return mode === "vault" ? BaseConfig.VAULT_STARTING_SHOTS : BaseConfig.STARTING_SHOTS;
+  return getRunRules(mode).startingShots();
 }
 const VAULT_MODE_TIERS = {
   handSlots: [3, 4, 5],
@@ -1065,7 +1090,93 @@ const VAULT_MODE_TIERS = {
   hazardOffers: [0, 2, 3],
   hazardPicks: [0, 1, 2]
 };
-const VAULT_MODE_FINAL_STAGE = VAULT_MODE_TIERS.handSlots.length * 10;
+const VAULT_MODE_FINAL_STAGE = VAULT_MODE_TIERS.handSlots.length * TABLES_PER_TIER;
+
+// ---- RUN RULES: the numbers a game mode sets for its run, one sheet per mode, read through getRunRules (and the
+// getters below, which the rest of the game uses). Every value is read when it's asked for (BaseConfig's tunables can
+// change), and each one is exactly what that mode has always used. What a mode DOES differently (Vault Mode's hazard
+// picks, its card, its end screen) is still checked with isVaultModeRun() where it happens. Endless gets a sheet here.
+// - finalStage: the run's last table (an endless run: Infinity; see hasFinalStage)
+// - startingShots: spare shots at the start
+// - startingHandSize, startingDurationCap: set by startRun when given. Classic and Vault Mode give none: their runs
+//   start from clearRunState's START_HAND_SIZE and START_DURATION_CAP, as they always have
+// - handSize, durationCap: right now (Classic's come from the tier picks; Vault Mode's from the tier)
+// - durationCapPick: what the "Duration cap +N" tier pick adds
+// - tierSpareReward: spare shots added as a tier starts (after its shop)
+// - blueCap: the most blue balls a table of a tier can have (each table rolls 1 to this)
+// - look: which of Classic's tiers a tier takes its table color from
+// - songTierCount, songPool: the run's tiers' music pools (see TIER SONG POOLS)
+// - tiersLeft: tiers still to come, counting the current one (the spare shots card pays one per tier)
+// - cashCap: the most cash the bank can hold (see addCash)
+// - excludedCards: cards this mode leaves out of the run altogether (never offered: see isCardInRun)
+// - shopSparePrice, banCost: their full prices (half price with the half-off card: see DerivedState)
+// - keepCost: the "pay to take a new card" hazard's price in a tier (counted from 1)
+const RUN_RULES = {
+  classic: {
+    finalStage: () => BaseConfig.FINAL_STAGE,
+    startingShots: () => BaseConfig.STARTING_SHOTS,
+    startingHandSize: null,
+    startingDurationCap: null,
+    handSize: () => Math.min(BaseConfig.HAND_SIZE, RuleState.handSize || BaseConfig.HAND_SIZE),
+    durationCap: () =>
+      RuleState.progression === "legacy"
+        ? Math.min(BaseConfig.MAX_MOD_DURATION, 5 + getTierOf(Math.max(1, RuleState.currentStage)))
+        : RuleState.durationCap || BaseConfig.START_DURATION_CAP,
+    durationCapPick: () => BaseConfig.DURATION_CAP_PICK,
+    tierSpareReward: (tier) => BaseConfig.TIER_SPARE_REWARDS[tier] || 0,
+    blueCap: (tier) => BaseConfig.BASE_BLUE_CAP + tier * BaseConfig.BLUE_CAP_TIER_INCREMENT,
+    look: (tier) => tier,
+    songTierCount: () => TIER_SONG_POOLS.length,
+    songPool: (tier) => TIER_SONG_POOLS[Math.min(tier, TIER_SONG_POOLS.length - 1)],
+    tiersLeft: (currentTier) => getRunTierCount() - currentTier,
+    cashCap: () => BaseConfig.CASH_CAP,
+    excludedCards: () => [],
+    shopSparePrice: () => BaseConfig.SHOP_SPARE_COST,
+    banCost: () => BaseConfig.BAN_COST,
+    keepCost: (tierNumber) => tierNumber
+  },
+  vault: {
+    finalStage: () => VAULT_MODE_FINAL_STAGE,
+    startingShots: () => BaseConfig.VAULT_STARTING_SHOTS,
+    startingHandSize: null,
+    startingDurationCap: null,
+    handSize: () => vaultTierValue(VAULT_MODE_TIERS.handSlots, getVaultSetTier()),
+    durationCap: () => vaultTierValue(VAULT_MODE_TIERS.durationCaps, getVaultSetTier()),
+    durationCapPick: () => BaseConfig.DURATION_CAP_PICK, // (Vault Mode has no tier picks: never offered)
+    tierSpareReward: (tier) => BaseConfig.TIER_SPARE_REWARDS[tier] || 0, // (the same as Classic's)
+    blueCap: (tier) => vaultTierValue(VAULT_MODE_TIERS.blueCaps, tier),
+    look: (tier) => vaultTierValue(VAULT_MODE_TIERS.look, tier),
+    songTierCount: () => VAULT_MODE_TIERS.songs.length,
+    songPool: (tier) => vaultTierValue(VAULT_MODE_TIERS.songs, tier).flatMap((t) => TIER_SONG_POOLS[t]),
+    tiersLeft: (currentTier) => getRunTierCount() - currentTier,
+    cashCap: () => BaseConfig.CASH_CAP,
+    excludedCards: () => [],
+    shopSparePrice: () => BaseConfig.SHOP_SPARE_COST,
+    banCost: () => BaseConfig.BAN_COST,
+    keepCost: (tierNumber) => tierNumber
+  }
+};
+// The rules of a mode: the run's, or (at load) a saved run's. Any mode but "vault" plays by Classic's (runs from
+// before game modes have none saved), as isVaultModeRun has always decided.
+function getRunRules(mode = RuleState.runMode) {
+  return mode === "vault" ? RUN_RULES.vault : RUN_RULES.classic;
+}
+// Whether this run has a last table (an endless one wouldn't)
+function hasFinalStage() {
+  return Number.isFinite(getFinalStage());
+}
+function getTierSpareReward(tier) {
+  return getRunRules().tierSpareReward(tier);
+}
+function getDurationCapPick() {
+  return getRunRules().durationCapPick();
+}
+function getTiersLeft(currentTier) {
+  return getRunRules().tiersLeft(currentTier);
+}
+function getCashCap() {
+  return getRunRules().cashCap();
+}
 
 // ---- CARD CATEGORIES: each one's color, name and shape (shown on the card's band, the setup screen's chips and the
 // shop's cards). This is the only place they're defined: the page's .cat-* rules are generated from it (see
@@ -1141,6 +1252,7 @@ const CATEGORY_SHAPE_CLIPS = {
     .join("\n");
   document.head.appendChild(style);
 })();
+
 
 const GameTips = [
   "There are four different ball sizes in the game.",
@@ -1482,10 +1594,10 @@ const AudioSys = {
 
     if (!isShop) {
       let stage = RuleState.currentStage;
-      let tier = Math.floor((stage - 1) / 10);
+      let tier = getTierOf(stage);
       poolIds = getTierSongPool(tier); // (Vault Mode's tiers pool Classic's: see TIER SONG POOLS)
 
-      let chunkIndex = Math.floor(((stage - 1) % 10) / 5);
+      let chunkIndex = Math.floor((getTableInTier(stage) - 1) / 5);
       chunkIndex = Math.min(chunkIndex, poolIds.length - 1);
 
       let seededHash = RuleState.runSeed + tier * 9999 + 1234;
@@ -2229,7 +2341,7 @@ function filterCardsByMagnet(pool) {
 // tier: the first card that soaks up a table claims the tier (RuleState.spongeClaim), and once it leaves the slot the
 // slot locks until the next tier (see isSpongeSpent). Otherwise fresh cards could keep it going all run.
 function getTierIndex() {
-  return Math.floor((RuleState.currentStage - 1) / 10);
+  return getTierOf(RuleState.currentStage);
 }
 // The Sponge is used up for the rest of the tier once the card that claimed it has left the slot, whether it ran out,
 // was taken out or was sold: the slot locks, like before Tier 3, until the next tier starts (see renderBonusSlot; "To
@@ -2488,9 +2600,7 @@ function handleCardRemoval(mod, isManualScrap = false, silent = false) {
   }
 
   if (mod.id === "hazard_preview" && isManualScrap) {
-    let currentTier = Math.floor(
-      (Math.max(1, RuleState.currentStage) - 1) / 10
-    );
+    let currentTier = getTierOf(Math.max(1, RuleState.currentStage));
     let targetTier = RuleState.isShopActive ? currentTier : currentTier + 1;
     let hazardName = "Unknown";
 
@@ -2812,10 +2922,10 @@ function fillCardTextPlaceholders(desc, modObj = null) {
   // (modObj.banPaid: the amount a banned copy actually paid, for the banned-cards list)
   let banVal =
     modObj && modObj.banPaid !== undefined ? modObj.banPaid : baseBanVal * mult;
-  let banNext = Math.min(99, baseBanVal * 2);
+  let banNext = Math.min(getCashCap(), baseBanVal * 2); // (the same doubling as onNewCardSkipped)
 
-  let currentTier = Math.floor((Math.max(1, RuleState.currentStage) - 1) / 10);
-  let uncompletedTiers = getRunTierCount() - currentTier; // (Vault Mode has 3 tiers)
+  let currentTier = getTierOf(Math.max(1, RuleState.currentStage));
+  let uncompletedTiers = getTiersLeft(currentTier); // (Vault Mode has 3 tiers: see RUN RULES)
 
   text = text.replace(
     "Sell a card for $X",
@@ -3183,8 +3293,7 @@ const RuleState = {
   // Hazards whose slot on this table is empty because they're banned, shown as "Hazard: <name> (banned)": for the rest
   // of the tier in tiers 2-4, per table in the final tier
   bannedHazardSlots: safeParse("billiards_banned_hazard_slots", []),
-  currentTableHazard: SaveStore.get("billiards_cur_hazard") || null,
-  currentTableHazard2: SaveStore.get("billiards_cur_hazard2") || null,
+  tableHazards: loadTableHazards(), // (the table's hazard slots: see THE TABLE'S HAZARDS)
   previewedNextHazards: safeParse("billiards_preview_hazards", null),
   // (Vault Mode: the hazards this tier's screen offers to pick from. Not saved: rolled again the same, see
   // getVaultHazardOffers)
@@ -3536,7 +3645,7 @@ const DerivedState = {
       randomModCost: halfOff
         ? Math.floor(BaseConfig.SHOP_RANDOM_MOD_COST / 2)
         : BaseConfig.SHOP_RANDOM_MOD_COST,
-      spareCost: halfOff ? Math.floor(BaseConfig.SHOP_SPARE_COST / 2) : BaseConfig.SHOP_SPARE_COST,
+      spareCost: halfOff ? Math.floor(getRunRules().shopSparePrice() / 2) : getRunRules().shopSparePrice(),
       banSlotCost: halfOff ? Math.floor(BaseConfig.SHOP_BAN_SLOT_COST / 2) : BaseConfig.SHOP_BAN_SLOT_COST
     };
   },
@@ -3556,13 +3665,15 @@ const DerivedState = {
 
   getBanCost: function () {
     const halfOff = this.isHalfOffActive();
-    return halfOff ? Math.floor(BaseConfig.BAN_COST / 2) : BaseConfig.BAN_COST;
+    const cost = getRunRules().banCost(); // (see RUN RULES)
+    return halfOff ? Math.floor(cost / 2) : cost;
   },
 
   getKeepCost: function () {
-    const tier = Math.floor((Math.max(1, RuleState.currentStage) - 1) / 10) + 1;
+    const tier = getTierOf(Math.max(1, RuleState.currentStage)) + 1;
     const halfOff = this.isHalfOffActive();
-    return halfOff ? Math.floor(tier / 2) : tier;
+    const cost = getRunRules().keepCost(tier); // (see RUN RULES: $1 per tier)
+    return halfOff ? Math.floor(cost / 2) : cost;
   },
 
   getActiveShooters: function () {
@@ -3753,10 +3864,8 @@ const CardLibrary = [
     description: "Does nothing if taken. The earlier in the run you ban this, the more spare shots you will get.",
     execute: () => {},
     onBan: () => {
-      let currentTier = Math.floor(
-        (Math.max(1, RuleState.currentStage) - 1) / 10
-      );
-      let uncompletedTiers = getRunTierCount() - currentTier; // (Vault Mode has 3 tiers)
+      let currentTier = getTierOf(Math.max(1, RuleState.currentStage));
+      let uncompletedTiers = getTiersLeft(currentTier); // (Vault Mode has 3 tiers: see RUN RULES)
       RuleState.shotsRemaining += uncompletedTiers;
       UIState.spareShotsAnimStart = performance.now();
       addNotification(`Gained +${uncompletedTiers} spare shots`);
@@ -3789,7 +3898,7 @@ const CardLibrary = [
     onBan: () => {
       // Bans every hazard on this table (both of them in the final tier). For each one: if the shuffle card swapped it,
       // the swapped-in hazard is banned and that slot stays empty for this table; otherwise the hazard itself is banned.
-      let picks = RuleState.isHazardShuffled ? getHazardShuffle() : [null, null];
+      let picks = RuleState.isHazardShuffled ? getHazardShuffle() : getRolledHazards().map(() => null);
       let toBan = [];
       getRolledHazards().forEach((h, i) => {
         if (!h) return;
@@ -3798,8 +3907,7 @@ const CardLibrary = [
           picks[i] = null;
         } else {
           toBan.push(h);
-          if (i === 0) RuleState.currentTableHazard = null;
-          else RuleState.currentTableHazard2 = null;
+          setTableHazardSlot(i, null);
         }
       });
       toBan = toBan.filter((h, i) => toBan.indexOf(h) === i);
@@ -4703,14 +4811,14 @@ function applyCardEffects() {
     return;
   }
 
-  let currentTableInTier = ((RuleState.currentStage - 1) % 10) + 1;
+  let currentTableInTier = getTableInTier(RuleState.currentStage);
   if (currentTableInTier === RuleState.eightBallTableForTier) {
     if (!RuleState.targetRoles.includes("black")) {
       RuleState.targetRoles.push("black");
     }
   }
 
-  let tier = Math.floor((RuleState.currentStage - 1) / 10);
+  let tier = getTierOf(RuleState.currentStage);
   // (Bauhaus: one fixed light color per tier and a black frame, see THEME.tierFelts)
 
   PhysicsState.tableColor = getTierFelt(tier); // (Vault Mode's tiers borrow Classic's: see VAULT MODE'S TIERS)
@@ -5267,16 +5375,8 @@ function getPocketInwardNormal(px, py) {
 // card's duration: a trick shot's +duration can take a card past it, and nothing ever LOWERS a card that's above it
 // (say after the "2 lower this tier" hazard): everything that fills a card up to the cap leaves such a card alone.
 function getCurrentMaxTtl() {
-  let cap;
-  if (isVaultModeRun()) {
-    // (Vault Mode: set by the tier, see VAULT MODE'S TIERS)
-    cap = vaultTierValue(VAULT_MODE_TIERS.durationCaps, getVaultSetTier());
-  } else if (RuleState.progression === "legacy") {
-    let tier = Math.floor((Math.max(1, RuleState.currentStage) - 1) / 10);
-    cap = Math.min(BaseConfig.MAX_MOD_DURATION, 5 + tier);
-  } else {
-    cap = RuleState.durationCap || BaseConfig.START_DURATION_CAP;
-  }
+  // (the run's mode sets it: see RUN RULES. Vault Mode: set by the tier, see VAULT MODE'S TIERS.)
+  let cap = getRunRules().durationCap();
   // "Your duration cap is 2 lower this tier" hazard
   if (isPreviousTierCapsActive()) cap = Math.max(2, cap - 2);
   return cap;
@@ -5285,12 +5385,11 @@ function getCurrentMaxTtl() {
 // (Vault Mode's hand slots and duration cap come from the tier, see VAULT MODE'S TIERS. In the shop the table count has
 // already moved on to the next tier, but the shop is still the finished tier's: its values until the next tier starts.)
 function getVaultSetTier() {
-  let tier = Math.floor((Math.max(1, RuleState.currentStage) - 1) / 10);
+  let tier = getTierOf(Math.max(1, RuleState.currentStage));
   return RuleState.isShopActive ? Math.max(0, tier - 1) : tier;
 }
 function getHandSize() {
-  if (isVaultModeRun()) return vaultTierValue(VAULT_MODE_TIERS.handSlots, getVaultSetTier());
-  return Math.min(BaseConfig.HAND_SIZE, RuleState.handSize || BaseConfig.HAND_SIZE);
+  return getRunRules().handSize(); // (see RUN RULES)
 }
 
 function isPreviousTierCapsActive() {
@@ -5523,11 +5622,7 @@ function saveProgress(force = false) {
       "billiards_banned_hazards",
       JSON.stringify(RuleState.bannedHazards)
     );
-    put(
-      "billiards_cur_hazard",
-      RuleState.currentTableHazard || ""
-    );
-    put("billiards_cur_hazard2", RuleState.currentTableHazard2 || "");
+    put("billiards_table_hazards", JSON.stringify(getRolledHazards())); // (see loadTableHazards)
     put("billiards_preview_hazards", JSON.stringify(RuleState.previewedNextHazards || null));
     put("billiards_hazard_shuffle", JSON.stringify(RuleState.hazardShuffle || null));
     put(
@@ -6377,7 +6472,8 @@ function triggerMontyHall(pTarget, events, props) {
 function onNewCardSkipped(card) {
   if (card.id === "ban_for_money") {
     let shown = card.banValue || RuleState.banForMoneyGlobalValue;
-    RuleState.banForMoneyGlobalValue = Math.min(99, shown * 2);
+    // (it stops at the cash cap: it pays through addCash, so more could never be received)
+    RuleState.banForMoneyGlobalValue = Math.min(getCashCap(), shown * 2);
   }
 }
 // ---- (Older saves only) The New Card used to have its own Stash button, which marked it (isStashed) to move into the
@@ -6393,7 +6489,11 @@ function moveStashedNewCardToStash() {
 // your hand", a mutating card) starts from these two rules, then adds its own
 // A card still in this run: not banned, not deleted ("Skipped cards are destroyed")
 function isCardInRun(id) {
-  return !RuleState.bannedCards.includes(id) && !RuleState.deletedMods.includes(id);
+  return (
+    !RuleState.bannedCards.includes(id) &&
+    !RuleState.deletedMods.includes(id) &&
+    !getRunRules().excludedCards().includes(id) // (a mode can leave some out: see RUN RULES)
+  );
 }
 // A card you already have: in your hand, waiting to be added, or in your bonus slot
 function isCardOwned(id) {
@@ -7275,7 +7375,7 @@ function generateBaseBallConfig() {
     color: THEME.red
   });
 
-  let currentTableInTier = ((RuleState.currentStage - 1) % 10) + 1;
+  let currentTableInTier = getTableInTier(RuleState.currentStage);
   // One table per tier (sometimes) also deals an 8 ball: an ordinary extra target ball (label "black") whose pot
   // wins the table like the red's, plus a reward afterwards. See "THE 8 BALL" above offerEightBallRewardIfWon.
   if (currentTableInTier === RuleState.eightBallTableForTier) {
@@ -7301,7 +7401,7 @@ function generateBaseBallConfig() {
     }
   }
 
-  let tier = Math.floor((RuleState.currentStage - 1) / 10);
+  let tier = getTierOf(RuleState.currentStage);
   let currentBlueCap = getBlueCap(tier); // (Vault Mode's differ: see VAULT MODE'S TIERS)
   let rawNumBlues =
     Math.floor(
@@ -7425,7 +7525,7 @@ function generateStage() {
     const startTable = () => {
       if (RuleState.isShopActive) {
         setupStagePhase1(false);
-      } else if (RuleState.currentStage % 10 === 1) {
+      } else if (isTierStart(RuleState.currentStage)) {
         // The first table of a tier: the tier screen first (its news, hazard and pick), then the New Card
         openTierScreen(() => advanceStageCards(() => setupStagePhase1(false)));
       } else {
@@ -7478,9 +7578,9 @@ function previewVaultHazards(currentTier, targetTier) {
 // The coming table's hazards: at a tier's first table its hazards are rolled; every table, this one's are picked
 // from them (see generateStage)
 function prepareNextTableHazards() {
-  let tier = Math.floor((RuleState.currentStage - 1) / 10);
+  let tier = getTierOf(RuleState.currentStage);
 
-  if (RuleState.currentStage % 10 === 1) {
+  if (isTierStart(RuleState.currentStage)) {
     let pre = RuleState.previewedNextHazard;
     if (pre === "Assorted" || pre === "None") {
       RuleState.previewedNextHazard = null;
@@ -7495,25 +7595,23 @@ function prepareNextTableHazards() {
   }
 
   if (tier === 0) {
-    RuleState.currentTableHazard = null;
-    RuleState.currentTableHazard2 = null;
+    clearTableHazards();
   } else if (isVaultModeRun()) {
     // Vault Mode, Tier 2 on: the tier's hazards are picked on the tier screen (which comes next) from these offers, and
     // stay for the tier; a banned one stays off. See VAULT MODE'S HAZARD PICKS.
-    if (RuleState.currentStage % 10 === 1) {
+    if (isTierStart(RuleState.currentStage)) {
       RuleState.bannedHazardSlots = [];
       RuleState.vaultHazardOffers = getVaultHazardOffers(tier);
       RuleState.previewedNextHazards = null;
       RuleState.previewedNextHazard = null;
-      RuleState.currentTableHazard = null;
-      RuleState.currentTableHazard2 = null;
+      clearTableHazards();
     }
   } else if (tier >= 1 && tier < getFinalTierIndex()) {
-    RuleState.currentTableHazard2 = null; // (one hazard per tier until the final tier)
-    if (RuleState.currentStage % 10 === 1) {
+    setTableHazardSlot(1, null); // (one hazard per tier until the final tier)
+    if (isTierStart(RuleState.currentStage)) {
       RuleState.bannedHazardSlots = [];
       if (RuleState.previewedNextHazard) {
-        RuleState.currentTableHazard = RuleState.previewedNextHazard;
+        setTableHazardSlot(0, RuleState.previewedNextHazard);
         RuleState.previewedNextHazard = null;
       } else {
         let availableHazards = HazardLibrary.filter(
@@ -7529,9 +7627,9 @@ function prepareNextTableHazards() {
             ];
           RuleState.runHazards.push(rolled.id);
           noteRolledHazard(rolled.id);
-          RuleState.currentTableHazard = rolled.id;
+          setTableHazardSlot(0, rolled.id);
         } else {
-          RuleState.currentTableHazard = null;
+          setTableHazardSlot(0, null);
         }
       }
     }
@@ -7545,8 +7643,7 @@ function prepareNextTableHazards() {
       ? previewed.map((h) => (h && RuleState.runHazards.includes(h) ? h : null))
       : pickAssortedHazards(RuleState.currentStage);
     if (!pair[0] && pair[1]) pair = [pair[1], null];
-    RuleState.currentTableHazard = pair[0] || null;
-    RuleState.currentTableHazard2 = pair[1] || null;
+    setTableHazards([pair[0] || null, pair[1] || null]);
     // (this table's slots whose hazard is banned: shown as "(banned)")
     RuleState.bannedHazardSlots = pickAssortedHazardSlots(RuleState.currentStage).filter(
       (h) => h && RuleState.bannedHazards.includes(h)
@@ -8132,8 +8229,7 @@ function clearRunState() {
   RuleState.stashAbility = "none"; // (locked until the Tier 3 pick)
   RuleState.tierOfferBag = null; // (a fresh round of tier rewards)
   RuleState.spongeClaim = null;
-  RuleState.currentTableHazard = null;
-  RuleState.currentTableHazard2 = null;
+  clearTableHazards();
   RuleState.previewedNextHazards = null;
   RuleState.hazardShuffle = null;
   RuleState.previewedNextHazard = null;
@@ -8345,7 +8441,7 @@ function instantiateTable(config, isExactRestore = false, opts = {}) {
   let actualConfig = [...config];
 
   if (isExactRestore) {
-    let currentTableInTier = ((RuleState.currentStage - 1) % 10) + 1;
+    let currentTableInTier = getTableInTier(RuleState.currentStage);
     actualConfig = actualConfig.filter((c) => {
       if (c.label === "mine" && !RuleState.isTableMines) return false;
       if (
@@ -10240,7 +10336,7 @@ function processStageAdvancement(isDevWin = false) {
       }
     }
 
-    if (RuleState.currentStage % 10 === 0) {
+    if (isTierEnd(RuleState.currentStage)) {
       if (DerivedState.isHazardActive("color_tax")) {
         let requiredCat = "";
         if (RuleState.colorTaxHazardColor === "red") requiredCat = "meta";
@@ -10290,8 +10386,8 @@ function processStageAdvancement(isDevWin = false) {
       }
     }
 
-    if (RuleState.currentStage % 10 === 0) {
-      let currentTier = Math.floor(RuleState.currentStage / 10);
+    if (isTierEnd(RuleState.currentStage)) {
+      let currentTier = getTierOf(RuleState.currentStage) + 1; // (the tier just finished, counted from 1)
       let ratio = RuleState.shots / RuleState.currentStage;
       RuleState.tierRatioHistory.push({
         label: `Tier ${currentTier}`,
@@ -10343,8 +10439,8 @@ function processStageAdvancement(isDevWin = false) {
     RuleState.currentStage++;
   } else {
     RuleState.isShopActive = false;
-    let incomingTier = Math.floor((RuleState.currentStage - 1) / 10);
-    let reward = BaseConfig.TIER_SPARE_REWARDS[incomingTier] || 0;
+    let incomingTier = getTierOf(RuleState.currentStage);
+    let reward = getTierSpareReward(incomingTier);
     if (reward > 0) {
       RuleState.shotsRemaining += reward;
       UIState.spareShotsAnimStart = performance.now();
@@ -12871,11 +12967,12 @@ function evaluateShotCompletion() {
   }
 }
 
-// ---- Adds cash to the bank (capped at $99) and counts what was actually added towards the run's "cash earned"
-// stat. Returns the amount added. (The stat used to count the full amount even when the $99 cap cut it short.)
+// ---- Adds cash to the bank (capped at the run's cash cap, $99: see getCashCap) and counts what was actually added
+// towards the run's "cash earned" stat. Returns the amount added. (The stat used to count the full amount even when
+// the cap cut it short.) Every way of gaining cash comes through here.
 function addCash(amount) {
   let before = RuleState.blueCurrency;
-  RuleState.blueCurrency = Math.min(99, RuleState.blueCurrency + amount);
+  RuleState.blueCurrency = Math.min(getCashCap(), RuleState.blueCurrency + amount);
   let added = Math.max(0, RuleState.blueCurrency - before);
   RuleState.currencyEarnedThisRun += added;
   return added;
@@ -13050,8 +13147,43 @@ function hazardTitleWithBan(id) {
   return hazardTitle(id) + (RuleState.bannedHazards.includes(id) ? " (banned)" : "");
 }
 // ---- The hazards on this table: one per tier in tiers 2-4, two in the final tier (each slot may be empty)
+// ---- THE TABLE'S HAZARDS: RuleState.tableHazards is the table's hazard slots, in order, each a hazard's id or null (an
+// empty slot: no hazard, or one banned on this table). A table has TABLE_HAZARD_SLOTS of them (Classic and Vault Mode
+// use the first until their final tier, then both); a mode with more hazards at once can fill more. Everything reads
+// them through getRolledHazards (or getActiveHazards, which applies the shuffle card and the Sponge) and changes them
+// through the three setters below. (Until v36 they were two fields, currentTableHazard and currentTableHazard2, saved
+// under two keys: a save from then still loads, see loadTableHazards.)
+function padTableHazards(list) {
+  const slots = (Array.isArray(list) ? list : []).map((h) => h || null);
+  while (slots.length < TABLE_HAZARD_SLOTS) slots.push(null);
+  return slots;
+}
+// The table's hazard slots (a copy): at least TABLE_HAZARD_SLOTS, empty ones null
 function getRolledHazards() {
-  return [RuleState.currentTableHazard || null, RuleState.currentTableHazard2 || null];
+  return padTableHazards(RuleState.tableHazards);
+}
+function setTableHazards(list) {
+  RuleState.tableHazards = padTableHazards(list);
+}
+function setTableHazardSlot(i, id) {
+  const slots = getRolledHazards();
+  while (slots.length <= i) slots.push(null);
+  slots[i] = id || null;
+  RuleState.tableHazards = slots;
+}
+function clearTableHazards() {
+  RuleState.tableHazards = padTableHazards([]);
+}
+// The saved slots (while RuleState is first built): the list, or a save from before v36's two keys
+function loadTableHazards() {
+  const saved = SaveStore.get("billiards_table_hazards");
+  if (saved) {
+    try {
+      const list = JSON.parse(saved);
+      if (Array.isArray(list)) return padTableHazards(list);
+    } catch (err) {}
+  }
+  return padTableHazards([SaveStore.get("billiards_cur_hazard") || null, SaveStore.get("billiards_cur_hazard2") || null]);
 }
 // ---- "Hazard will be ignored or shuffled": each of this table's hazards is separately ignored (half the time) or
 // swapped for another hazard. Seeded per table and worked out once per table, so a ban can empty a slot for good.
@@ -13061,7 +13193,7 @@ function getHazardShuffle() {
   let localRandom = createPRNG(RuleState.runSeed + RuleState.currentStage * 7777);
   let rolled = getRolledHazards();
   let last = getLastHazards();
-  let picks = [null, null];
+  let picks = rolled.map(() => null); // (one per slot)
   rolled.forEach((h, i) => {
     if (!h) return;
     if (localRandom() < 0.5) return;
@@ -16225,7 +16357,9 @@ function getHazardDescription(id) {
   let tip = def && def.description ? def.description : "";
   if (id === "paid_keeps") {
     const tiers = getRunTierCount();
-    tip = tip.replace("$X", `$${DerivedState.getKeepCost()}`).replace("up to $5 in Tier 5", `up to $${tiers} in Tier ${tiers}`);
+    tip = tip.replace("$X", `$${DerivedState.getKeepCost()}`);
+    // (its top price: the last tier's, which a run with no last table doesn't have)
+    if (hasFinalStage()) tip = tip.replace("up to $5 in Tier 5", `up to $${tiers} in Tier ${tiers}`);
   }
   return tip;
 }
@@ -16414,7 +16548,7 @@ document.addEventListener("click", (e) => {
 // Which shop this is, and how many a run has: one after every tenth table but the last (tables 10, 20, 30, 40). While
 // in a shop the table count has already moved on (to 11, 21...), so the shop after table 10 is shop 1.
 function getShopNumber() {
-  return Math.floor((Math.max(1, RuleState.currentStage) - 1) / 10);
+  return getTierOf(Math.max(1, RuleState.currentStage));
 }
 function getShopCount() {
   return getFinalTierIndex(); // (Vault Mode's 3 tiers have 2)
@@ -16441,7 +16575,7 @@ function updateHudRails() {
   }
 
   const shop = RuleState.isShopActive;
-  const tier = Math.floor((Math.max(1, RuleState.currentStage) - 1) / 10);
+  const tier = getTierOf(Math.max(1, RuleState.currentStage));
   // (each of this table's hazards as it stands: in effect (or what a shuffle swapped in), or ignored (a shuffle left
   // its slot empty); then any hazard banned this tier)
   let hazards = [];
@@ -16494,7 +16628,7 @@ function updateHudRails() {
     (shop
       ? // (which shop: "Shop 2 of 4", the number in the shop's blue, as a tier's number is in its color)
         `<div class="hud-tier" style="background: ${THEME.shopFelt}; color: ${THEME.white}">${getShopNumber()}</div>` +
-        label(`of ${getShopCount()}`)
+        (hasFinalStage() ? label(`of ${getShopCount()}`) : "") // (a run with no last table has no last shop)
       : `<div class="hud-tier" style="background: ${getTierFelt(tier)}">${tier + 1}</div>` +
         label("Table") +
         `<div class="hud-big">${state.table}</div>`) +
@@ -16574,10 +16708,10 @@ function isVaultModeRun() {
 }
 // ---- The run's length, and the per-tier values that differ in Vault Mode (see VAULT MODE'S TIERS)
 function getFinalStage() {
-  return isVaultModeRun() ? VAULT_MODE_FINAL_STAGE : BaseConfig.FINAL_STAGE;
+  return getRunRules().finalStage();
 }
 function getFinalTierIndex() {
-  return Math.floor((getFinalStage() - 1) / 10);
+  return getTierOf(getFinalStage());
 }
 function getRunTierCount() {
   return getFinalTierIndex() + 1;
@@ -16588,13 +16722,11 @@ function vaultTierValue(list, tier) {
 }
 // The most blue balls a table can have in this tier (each table rolls 1 to this)
 function getBlueCap(tier) {
-  return isVaultModeRun()
-    ? vaultTierValue(VAULT_MODE_TIERS.blueCaps, tier)
-    : BaseConfig.BASE_BLUE_CAP + tier * BaseConfig.BLUE_CAP_TIER_INCREMENT;
+  return getRunRules().blueCap(tier);
 }
 // Which of Classic's tiers this tier looks like: its table color (its music: see TIER SONG POOLS)
 function getTierLook(tier) {
-  return isVaultModeRun() ? vaultTierValue(VAULT_MODE_TIERS.look, tier) : tier;
+  return getRunRules().look(tier);
 }
 function getTierFelt(tier) {
   return THEME.tierFelts[Math.min(getTierLook(tier), THEME.tierFelts.length - 1)];
@@ -16715,6 +16847,9 @@ function startRun(mode, vaultCardId = null) {
   RuleState.runMode = mode === "vault" ? "vault" : "classic";
   RuleState.vaultModeCard = mode === "vault" ? vaultCardId : null;
   RuleState.shotsRemaining = getStartingShots(); // (Vault Mode starts with fewer)
+  const rules = getRunRules();
+  if (rules.startingHandSize) RuleState.handSize = rules.startingHandSize();
+  if (rules.startingDurationCap) RuleState.durationCap = rules.startingDurationCap();
   RuleState.runSeed = Math.floor(Math.random() * 9999999);
   RuleState.colorTaxHazardColor = rollColorTaxColor(RuleState.runSeed); // (see COLOR_TAX_COLORS)
   if (mode === "vault") {
@@ -19999,9 +20134,9 @@ const TIER_OFFER_DEFS = {
     color: THEME.yellow
   },
   duration_cap: {
-    label: () => `Duration cap +${BaseConfig.DURATION_CAP_PICK}`,
+    label: () => `Duration cap +${getDurationCapPick()}`,
     tip: () =>
-      `Raises your duration cap from ${RuleState.durationCap} to ${RuleState.durationCap + BaseConfig.DURATION_CAP_PICK}.`,
+      `Raises your duration cap from ${RuleState.durationCap} to ${RuleState.durationCap + getDurationCapPick()}.`,
     color: THEME.blue
   },
   spares: {
@@ -20117,7 +20252,7 @@ function getTierOffers() {
   // (Vault Mode: no reward picks and no bag. From Tier 2 on, the tier's hazards are picked here, from offers: see VAULT
   // MODE'S HAZARD PICKS.)
   if (isVaultModeRun()) {
-    let tier = Math.floor((RuleState.currentStage - 1) / 10);
+    let tier = getTierOf(RuleState.currentStage);
     let hazards = RuleState.vaultHazardOffers || [];
     let picks = getVaultHazardPicks(tier, hazards.length);
     let groups = [];
@@ -20131,7 +20266,7 @@ function getTierOffers() {
     }
     return { groups, offers: groups.flatMap((g) => g.offers), bag: RuleState.tierOfferBag };
   }
-  let tier = Math.min(TIER_OFFER_POOLS.length - 1, Math.floor((RuleState.currentStage - 1) / 10));
+  let tier = Math.min(TIER_OFFER_POOLS.length - 1, getTierOf(RuleState.currentStage));
   let tierPool = TIER_OFFER_POOLS[tier];
   let random = getStableRandom("tierOffers");
   let groups = [];
@@ -20174,7 +20309,7 @@ function applyTierOffer(offer, done) {
   if (offer === "hand_slot") {
     RuleState.handSize = Math.min(BaseConfig.HAND_SIZE, getHandSize() + 1);
   } else if (offer === "duration_cap") {
-    RuleState.durationCap += BaseConfig.DURATION_CAP_PICK; // (no upper limit)
+    RuleState.durationCap += getDurationCapPick(); // (no upper limit)
   } else if (offer === "spares") {
     RuleState.shotsRemaining += BaseConfig.TIER_PICK_SPARES;
     UIState.spareShotsAnimStart = performance.now();
@@ -20193,8 +20328,9 @@ function applyTierOffer(offer, done) {
     // (Vault Mode: a hazard picked for this tier, see VAULT MODE'S HAZARD PICKS. The first fills the table's first
     // hazard slot, a second one the other.)
     let id = offer.split(":")[1];
-    if (!RuleState.currentTableHazard) RuleState.currentTableHazard = id;
-    else if (RuleState.currentTableHazard !== id) RuleState.currentTableHazard2 = id;
+    let slots = getRolledHazards();
+    if (!slots[0]) setTableHazardSlot(0, id);
+    else if (slots[0] !== id) setTableHazardSlot(1, id);
     if (!RuleState.runHazards.includes(id)) RuleState.runHazards.push(id);
     noteRolledHazard(id);
   }
@@ -20202,7 +20338,7 @@ function applyTierOffer(offer, done) {
 }
 // The tier's news: blue balls, spare shots, hand slots, duration cap and the hazard
 function buildTierAnnounceHtml() {
-  let tier = Math.floor((RuleState.currentStage - 1) / 10);
+  let tier = getTierOf(RuleState.currentStage);
   // (lines a pick changes are keyed, so the pick can update them: see showTierPickOnScreen)
   let line = (text, key = "") => `<div class="tier-news-line"${key ? ` data-news="${key}"` : ""}>${text}</div>`;
   let blueCap = getBlueCap(tier);
@@ -20221,7 +20357,7 @@ function buildTierAnnounceHtml() {
     // (Vault Mode: the tier's hazards are picked below, from its offers: see VAULT MODE'S HAZARD PICKS)
     hazardHtml = "";
   } else if (tier >= 1 && tier < getFinalTierIndex()) {
-    let hDef = HazardLibrary.find((h) => h.id === RuleState.currentTableHazard);
+    let hDef = HazardLibrary.find((h) => h.id === getRolledHazards()[0]);
     if (hDef) {
       hazardName = hDef.title;
       hazardTip = getHazardDescription(hDef.id);
@@ -20239,7 +20375,7 @@ function buildTierAnnounceHtml() {
       `</div></div>`;
 
   let spareLine = "";
-  let spareReward = BaseConfig.TIER_SPARE_REWARDS[tier] || 0;
+  let spareReward = getTierSpareReward(tier);
   if (tier === 0) spareLine = line(`Spare shots set to ${getStartingShots()}`, "spares");
   else if (spareReward > 0) spareLine = line(`Spare shots increased by +${spareReward}`, "spares");
 
@@ -20277,12 +20413,12 @@ function showTierPickOnScreen(offer, section, btn) {
     el.appendChild(plus);
   };
   const news = (key) => section.querySelector(`[data-news="${key}"]`);
-  let tier = Math.floor((RuleState.currentStage - 1) / 10);
+  let tier = getTierOf(RuleState.currentStage);
   if (offer === "duration_cap") {
     let el = news("cap");
     if (!el) return false;
     el.textContent = `Duration cap: ${getCurrentMaxTtl()}${isPreviousTierCapsActive() ? " (2 lower this tier)" : ""}`;
-    pop(el, `+${BaseConfig.DURATION_CAP_PICK}`);
+    pop(el, `+${getDurationCapPick()}`);
   } else if (offer === "hand_slot") {
     let el = news("hand");
     if (!el) return false;
@@ -20302,7 +20438,7 @@ function showTierPickOnScreen(offer, section, btn) {
     el.textContent =
       tier === 0
         ? `Spare shots set to ${getStartingShots() + BaseConfig.TIER_PICK_SPARES}`
-        : `Spare shots increased by +${(BaseConfig.TIER_SPARE_REWARDS[tier] || 0) + BaseConfig.TIER_PICK_SPARES}`;
+        : `Spare shots increased by +${getTierSpareReward(tier) + BaseConfig.TIER_PICK_SPARES}`;
     pop(el, `+${BaseConfig.TIER_PICK_SPARES}`);
   } else if (offer === "cash") {
     pop(btn.querySelector(".tier-offer-name"), `+$${getTierPickCash()}`);
@@ -20756,8 +20892,8 @@ function renderMenuCountdown(context, playBtn) {
   }
 
   if (context === "pre_game" && countdownEl) {
-    let tablesLeft = 10 - ((RuleState.currentStage - 1) % 10) - 1;
-    let nextMilestoneIdx = Math.floor((RuleState.currentStage - 1) / 10) + 1;
+    let tablesLeft = TABLES_PER_TIER - getTableInTier(RuleState.currentStage);
+    let nextMilestoneIdx = getTierOf(RuleState.currentStage) + 1;
     let maxShopIdx = getFinalTierIndex();
 
     let targetText = "";
