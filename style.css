@@ -502,6 +502,13 @@ canvas {
   --card-scale: 1.1; /* front-row cards (and their slot outlines) are a little larger than the back row's */
 }
 
+/* (an Endless run with a 6th hand slot: three in the front row too, at the back row's size and spacing, so three fit
+   across a phone. See getHandSlotCount in script.js) */
+#hand-front-row.is-three {
+  --card-scale: 1;
+  gap: 8px;
+}
+
 /* (a zoomed card is the same size whichever row it came from) */
 #hand-front-row .mod-card.expanded {
   --card-scale: 1;
