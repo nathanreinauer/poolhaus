@@ -2,13 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Poolhaus</title>
   <link rel="stylesheet" href="style.css" />
   <!-- the physics engine, loaded before the game -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
 </head>
 <body>
+<!-- (paper behind the iPhone's status bar: see SAFE AREAS in style.css) -->
+<div id="status-bar-backer" aria-hidden="true"></div>
 <template id="mod-card-template">
   <div class="mod-card">
     <div class="mod-card-badge"></div>
