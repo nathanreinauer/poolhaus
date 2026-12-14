@@ -5,6 +5,37 @@
    --yellow, --green, --grey (small text), --stone (disabled things), --red-dark / --blue-dark / --ink-soft (pressed
    buttons) and --ink-rgb (for a see-through ink: rgba(var(--ink-rgb), 0.3)). This file has no colors of its own. */
 
+/* ---- SAFE AREAS: on an iPhone the screen has a strip under the status bar (the clock, the battery...) and one at the
+   bottom for the home indicator, where the rounded corners also cut in. index.html's viewport tag (viewport-fit=cover)
+   lets the page read them, and the game is laid out between them (--app-h), with only the page's paper in the strips.
+   Elsewhere they're 0 and nothing changes. (The bottom strip is kept clear only with the hand minimized, for its strip
+   of icons: the full hand runs off the bottom of the screen anyway, so it keeps those pixels for the table. The Hide /
+   Show button sits above the strip either way: see #hand-toggle-btn.)
+   - #status-bar-backer: paper pinned behind the status bar. On iOS 26, a home screen web app's status bar is a blur of
+     whatever is under it, unless something fixed to the top of the page gives it a solid color: this does (it's why
+     the blur used to go away while a box was open: the overlay behind the box is fixed to the top too). */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-bottom-kept: 0px; /* (the part of the bottom strip the layout keeps clear: all of it with the hand minimized) */
+  --app-h: calc(100dvh - var(--safe-top) - var(--safe-bottom-kept));
+}
+body.hand-min {
+  --safe-bottom-kept: var(--safe-bottom);
+  --app-h: calc(100dvh - var(--safe-top) - var(--safe-bottom)); /* (worked out again here: a variable built from others
+     is worked out where it's set, so :root's wouldn't see this one's change) */
+}
+#status-bar-backer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--safe-top);
+  background: var(--paper);
+  pointer-events: none;
+  z-index: 1;
+}
+
 body {
   margin: 0;
   background: var(--paper);
@@ -12,6 +43,9 @@ body {
   justify-content: center;
   align-items: center;
   height: 100dvh;
+  box-sizing: border-box;
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom-kept);
   touch-action: none;
   overflow: hidden;
   font-family: "Archivo", sans-serif;
@@ -26,7 +60,7 @@ body {
   flex-direction: column;
   width: 100vw;
   max-width: 400px;
-  height: 100dvh;
+  height: var(--app-h); /* (between the safe areas: see SAFE AREAS) */
 }
 
 /* ---- The table and the rails beside it (see HUD RAILS in script.js). The row carries the table's size values, so
@@ -48,7 +82,7 @@ body {
   --table-min-scale: 0.7;
   --ui-reserve: calc(min(120vw, 460px) - 62px); /* height the 5-card hand area needs */
   --table-w-by-width: calc(min(100vw, 400px) - var(--table-side-gap) - 24px);
-  --table-w-by-height: calc((100dvh - var(--ui-reserve) - 24px) / var(--table-ratio));
+  --table-w-by-height: calc((var(--app-h) - var(--ui-reserve) - 24px) / var(--table-ratio));
   --table-w: max(
     min(var(--table-w-by-width), var(--table-w-by-height)),
     calc(var(--table-w-by-width) * var(--table-min-scale))
@@ -1804,7 +1838,9 @@ body.card-zoom-open #ui-container {
 #hand-toggle-btn {
   position: absolute;
   right: 10px;
-  bottom: 4.5px; /* (in the middle of the minimized hand's strip, so the button never moves) */
+  /* (in the middle of the minimized hand's strip, so the button never moves: above the screen's bottom strip, see SAFE
+     AREAS, which the full hand's area runs into and the minimized one doesn't) */
+  bottom: calc(4.5px + var(--safe-bottom) - var(--safe-bottom-kept));
   height: 40px;
   z-index: 6; /* (over the hand's cards and the New Card row) */
   -webkit-appearance: none;
