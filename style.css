@@ -1745,3 +1745,45 @@ body.card-zoom-open #ui-container {
   0% { transform: scale(1.12); }
   100% { transform: scale(1); }
 }
+
+/* ---- The table setup screen's list (the hand's rows, the bonus slot's and their buttons): its own height, scrolling
+   inside it, however many cards and buttons there are (6 hand slots and a full bonus slot are a lot of rows). Every row
+   keeps its full height (rows used to get squeezed together when the list ran out of room). A fade at the bottom edge
+   says there's more to scroll to. See openActionMenu in script.js. */
+#action-mod-list > * {
+  flex-shrink: 0;
+}
+#action-mod-list.is-setup-list {
+  max-height: min(300px, 38dvh);
+  overscroll-behavior: contain;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+  padding-bottom: 18px;
+}
+#action-new-mod-section {
+  flex-shrink: 0;
+}
+
+/* ---- A spare shot card that pays nothing (Endless after Lap 1: see NO MORE SPARE SHOTS in script.js): its title struck
+   through, with a red note under it */
+.dead-card-note {
+  display: block;
+  margin-top: 0.3em;
+  font-size: 0.78em;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--red);
+}
+.mod-card.is-dead-card .mod-card-title s,
+.setup-row-title s,
+.setup-new-card-title s {
+  text-decoration-thickness: 2px;
+}
+
+/* (two list buttons stacked in a rail, in the shop: "Destroyed cards" above "Banned cards") */
+.hud-list-btn + .hud-list-btn {
+  margin-top: 6px;
+}
