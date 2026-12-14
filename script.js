@@ -10,9 +10,12 @@ const Engine = Matter.Engine,
 // table. Set to true while testing, and back to false before anyone else plays.
 const DEV_HOOKS_ENABLED = false;
 
+// The player's settings (see SETTINGS): their own entry, which neither a new run nor a save-version change clears
+const SETTINGS_KEY = "billiards_settings";
 // Saved-game version. Whenever the way the game saves its data changes in a way old saves can't handle (renamed
 // saved settings, new required fields...), bump this number. The next time the game loads it throws away the old
-// saved run and starts a fresh one, instead of loading data it no longer understands. Lifetime stats are kept.
+// saved run and starts a fresh one, instead of loading data it no longer understands. Lifetime stats are kept, and so
+// are the player's settings.
 const SAVE_VERSION = 3;
 (function enforceSaveVersion() {
   try {
@@ -20,7 +23,14 @@ const SAVE_VERSION = 3;
     const oldKeys = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key && key.startsWith("billiards_") && key !== "billiards_global_stats" && key !== "billiards_playlog") oldKeys.push(key);
+      if (
+        key &&
+        key.startsWith("billiards_") &&
+        key !== "billiards_global_stats" &&
+        key !== "billiards_playlog" &&
+        key !== SETTINGS_KEY
+      )
+        oldKeys.push(key);
     }
     oldKeys.forEach((key) => localStorage.removeItem(key));
     localStorage.setItem("billiards_save_version", String(SAVE_VERSION));
@@ -75,6 +85,23 @@ const SaveStore = {
 };
 SaveStore.load();
 
+// ---- SETTINGS: the player's choices that outlast any run, kept in their own entry (SETTINGS_KEY), which a new run
+// (clearRunState) and a save-version change both leave alone.
+// - handMinimized: the hand folded down to a strip of icons, so the table can fill the screen's width (see THE
+//   MINIMIZED HAND)
+const Settings = (() => {
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") || {};
+  } catch (err) {}
+  return { handMinimized: saved.handMinimized === true };
+})();
+function saveSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(Settings));
+  } catch (err) {}
+}
+
 // ================= Play log =================
 // A quiet, compact record of every run: what was offered, what you did, and what happened. It stays on this device
 // (nothing is ever sent anywhere) until you copy or download it to paste to Claude for analysis.
@@ -82,7 +109,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 41;
+const GAME_VERSION = 42;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -124,7 +151,8 @@ const GAME_CHANGELOG = [
   "v38: Endless mode (the main menu's Endless pocket is open). No last table: laps of 50 tables, Classic's run being the first lap, then the tiers start over (the blue cap, table colors and music, the hazard schedule: Tier 1 none, Tiers 2-4 a new one each, Tier 5 two of the lap's three per table). At each new lap the hand, the New Card and the bonus slot are emptied; everything else is kept. After lap 1: no tier picks, no tier spare shots ('Ban this to gain spare shots' counts the tiers left in its lap). No shop after a lap's last table: the lap screen instead, with a perk (1 of 2: +1/6th hand slot, a new bonus slot ability, +$99, resurrect 2 banned/destroyed cards, +4 ban slots, cash cap +$50) and a drawback (1 of 2: shop prices double up to the cash cap, an extra random hazard every table, blue cap +4 a tier instead of +2, lose half your spare shots, duration cap halved, lose a hand slot, bonus slot disabled) at the ends of laps 1-3; from the end of lap 4 on, +$50 and a drawback at random. Up to 6 hand slots (rows of 3 and 3). The Endless best (furthest table) is saved as each table is dealt; the left rail shows Lap, and Best / Your best / New best; the end screen shows the table and lap, the best, and what cost the last spare shot. Endless runs are counted on their own in Lifetime stats, not in runs/wins/losses. No change to Classic or Vault Mode.",
   "v39: Endless reworked. No spare shots at all after Lap 1: the shop's +1 spare shot is out of stock, the 8 ball and The Hourglass don't offer one, and 'Ban this to gain spare shots' and 'Gain X spare shot(s) if this is sold' still come up but pay nothing (struck through). Endless from the menu starts at Lap 2 (Table 51) with 11 spare shots, $80, 5 hand slots and a duration cap of 9 (the play log's typical Classic win), and its first screen picks a bonus slot ability paired with a perk (1 of 2) and a drawback (1 of 2). A won Classic run can Keep going (in place of Play again) into Lap 2 with everything it has, through the lap screen. The 'extra hazard' drawback is now 'An extra hazard each tier': the player picks it (1 of 3) at each tier's start and it's on every table of that tier. The Endless end screen's graph has a point per tier, thinned out to 7 points, named by table. Pockets are locked is now 'Pockets are locked for the first shot' (they open once it's over, or when a red touches a white); a locked-to-every-ball gate is drawn red, white and blue; the red's pocket lines show locked pockets. Fixes: banning 'Call your shots' while its prompt was up left the prompt; the prompt now keeps clear of the balls; the cue ball's start spots show on the dark table; the table setup list scrolls in a fixed height instead of squeezing its rows. The shop has a Destroyed cards button. Play log: mode=classic>endless, KEEP GOING, start_offers, extra_offers; Endless runs can log about 3x more.",
   "v40: Every mode starts with 12 spare shots: Vault Mode (was 8) and Endless from the menu (was 11) now match Classic. Vault Mode still gets +2 at the start of Tiers 2 and 3, as Classic does at each tier. Music: a new run starts its own song as it begins, over its first screens; the main menu's song used to play on into Table 1 and switch partway through it. The play log's cfg now records STARTING_SHOTS (in place of VAULT_STARTING_SHOTS).",
-  "v41: Endless's spare shot cards that pay nothing after Lap 1 are struck through in the shop too, with the same note, and the note ('No spares after Lap 1') is lighter (weight 500, was 900) everywhere. The 'An extra hazard each tier' drawback offers 1 of 2 hazards (was 1 of 3; 2 of 3 when taken twice)."
+  "v41: Endless's spare shot cards that pay nothing after Lap 1 are struck through in the shop too, with the same note, and the note ('No spares after Lap 1') is lighter (weight 500, was 900) everywhere. The 'An extra hazard each tier' drawback offers 1 of 2 hazards (was 1 of 3; 2 of 3 when taken twice).",
+  "v42: The hand can be minimized: a Hide button in the bottom right corner (Show, in the same spot, brings it back; tapping the strip does too). With the hand minimized, the rails' numbers move to a bar across the top, the hazards go on one line under it (each an equal share, cut short with \"...\", tappable to read; the shop's and the main menu's list buttons go there too), the table's frame touches both edges of the screen (42% wider on a 400px phone), the New Card, action buttons and bonus slot shrink to one short row, and the hand becomes a strip of icons: each card's category color and shape with its duration in the corner (red on its last table). It's a setting, kept between runs and visits (billiards_settings). No change to the game itself."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -6011,6 +6039,7 @@ function renderUI() {
   // a stash card waiting to join), out of BaseConfig.HAND_SIZE
   const handLabel = document.getElementById("hand-label");
   if (handLabel) handLabel.textContent = `HAND (${totalLocked}/${getHandSize()})`;
+  renderHandStrip(totalLocked); // (the minimized hand: see THE MINIMIZED HAND)
 
   renderShuffleButton(shuffleBtn);
 
@@ -6083,6 +6112,29 @@ function renderHandRows(backRow, frontRow, freezeActive) {
 
 }
 
+// ---- THE ACTION BUTTONS' LABELS: each button carries two, and CSS shows one: the full label ("← Take this ($3)"),
+// and for the minimized hand's narrow buttons a short one on two lines, the arrow and any price over one word ("← $3"
+// over "TAKE"; see THE MINIMIZED HAND). Every label the Take, Ban and Shuffle buttons show is set here.
+const SHUFFLE_BUTTON_ICON =
+  '<svg class="ab-icon" viewBox="0 0 12 12" aria-hidden="true"><path d="M0.5 3H2.6L7.2 9H8.6M0.5 9H2.6L7.2 3H8.6" ' +
+  'fill="none" stroke="currentColor" stroke-width="1.5"></path><path d="M8.4 0.9 11.8 3 8.4 5.1ZM8.4 6.9 11.8 9 ' +
+  '8.4 11.1Z" fill="currentColor"></path></svg>';
+function setActionButtonLabel(btn, full, shortTop, shortWord) {
+  if (!btn) return;
+  btn.innerHTML =
+    `<span class="ab-full">${full}</span>` +
+    `<span class="ab-short" aria-hidden="true"><span class="ab-top">${shortTop}</span>` +
+    `<span class="ab-word">${shortWord}</span></span>`;
+  btn.setAttribute("aria-label", full.replace(/^← /, ""));
+}
+function setTakeButtonLabel(btn, keepCost) {
+  // (keepCost: the price under "The Take button costs cash", or null)
+  setActionButtonLabel(btn, `← Take this${keepCost !== null ? ` ($${keepCost})` : ""}`, keepCost !== null ? `← $${keepCost}` : "←", "Take");
+}
+function setBanButtonLabel(btn, banCost) {
+  setActionButtonLabel(btn, `← Ban this ($${banCost})`, `← $${banCost}`, "Ban");
+}
+
 // The Shuffle button (see renderUI)
 function renderShuffleButton(shuffleBtn) {
   if (shuffleBtn) {
@@ -6100,7 +6152,12 @@ function renderShuffleButton(shuffleBtn) {
 
     if (reshuffleActive && !RuleState.isShopActive) {
       shuffleBtn.style.display = "block";
-      shuffleBtn.innerHTML = `Shuffle (${RuleState.shufflesRemaining})`;
+      setActionButtonLabel(
+        shuffleBtn,
+        `Shuffle (${RuleState.shufflesRemaining})`,
+        `${SHUFFLE_BUTTON_ICON}${RuleState.shufflesRemaining}`,
+        "Shuffle"
+      );
       shuffleBtn.disabled =
         RuleState.shufflesRemaining <= 0 ||
         RuleState.hasTakenFirstShotThisStage ||
@@ -6224,29 +6281,28 @@ function renderNewCardAndButtons(newModSlot, lockBtn, banBtn, totalLocked, isNul
 
     if (CardState.proposedCard.isKept) {
       if (lockBtn) {
-        lockBtn.innerText = "Taking...";
+        setActionButtonLabel(lockBtn, "Taking...", "", "Taking");
         lockBtn.disabled = true;
       }
       if (banBtn) {
-        banBtn.innerText = `← Ban this ($${currentBanCost})`;
+        setBanButtonLabel(banBtn, currentBanCost);
         banBtn.disabled = true;
       }
     } else {
-      const keepCostStr = isPaidKeeps ? ` ($${currentKeepCost})` : "";
       const blocked = getTakeBanBlocked();
       if (lockBtn) {
         if (!UIState.isShufflingTtl) {
-          lockBtn.innerText = `← Take this${keepCostStr}`;
+          setTakeButtonLabel(lockBtn, isPaidKeeps ? currentKeepCost : null);
         }
         lockBtn.disabled = blocked.take;
       }
 
       if (banBtn) {
         if (CardState.proposedCard.isBanned) {
-          banBtn.innerText = "Banned";
+          setActionButtonLabel(banBtn, "Banned", "", "Banned");
           banBtn.disabled = true;
         } else {
-          banBtn.innerText = `← Ban this ($${currentBanCost})`;
+          setBanButtonLabel(banBtn, currentBanCost);
           banBtn.disabled = blocked.ban;
         }
       }
@@ -6261,11 +6317,11 @@ function renderNewCardAndButtons(newModSlot, lockBtn, banBtn, totalLocked, isNul
     }
 
     if (lockBtn) {
-      lockBtn.innerText = `← Take this`;
+      setTakeButtonLabel(lockBtn, null);
       lockBtn.disabled = true;
     }
     if (banBtn) {
-      banBtn.innerText = `← Ban this ($${currentBanCost})`;
+      setBanButtonLabel(banBtn, currentBanCost);
       banBtn.disabled = true;
     }
   }
@@ -6348,7 +6404,6 @@ function startTtlShuffleAnimation() {
 
   const currentKeepCost = DerivedState.getKeepCost();
   const isPaidKeeps = DerivedState.isHazardActive("paid_keeps");
-  const keepCostStr = isPaidKeeps ? ` ($${currentKeepCost})` : "";
 
   UIState.shuffleIntervalId = setInterval(() => {
     shuffleCount++;
@@ -6358,10 +6413,7 @@ function startTtlShuffleAnimation() {
       targetEl.innerText = randomVal;
     }
 
-    if (lockBtn) {
-      // UPDATED: Now includes the arrow and "this"
-      lockBtn.innerText = `← Take this${keepCostStr}`;
-    }
+    if (lockBtn) setTakeButtonLabel(lockBtn, isPaidKeeps ? currentKeepCost : null);
 
     if (shuffleCount >= 20) {
       clearInterval(UIState.shuffleIntervalId);
@@ -8523,7 +8575,7 @@ function clearRunState() {
   let billiardsKeys = [];
   for (let i = 0; i < localStorage.length; i++) {
     let key = localStorage.key(i);
-    if (key && key.startsWith("billiards_") && key !== PLAYLOG_KEY) billiardsKeys.push(key);
+    if (key && key.startsWith("billiards_") && key !== PLAYLOG_KEY && key !== SETTINGS_KEY) billiardsKeys.push(key);
   }
   billiardsKeys.forEach((key) => localStorage.removeItem(key));
   SaveStore.clear(); // (the saved run was one of those entries)
@@ -16115,10 +16167,10 @@ function tableToPage(x, y) {
     y: rect.top + canvas.clientTop + (y / HEIGHT) * canvas.clientHeight
   };
 }
-// The middle of the cash box in the right rail, in page coordinates
+// The middle of the cash box in the right rail (or in the top bar, with the hand minimized: see THE MINIMIZED HAND),
+// in page coordinates
 function getCashBoxPagePoint() {
-  const box = document.querySelector("#hud-right .hud-cash");
-  if (box) {
+  for (const box of document.querySelectorAll("#hud-right .hud-cash, #hud-top .hud-cash")) {
     const b = box.getBoundingClientRect();
     if (b.width > 0) return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
   }
@@ -16852,6 +16904,8 @@ function drawShotHint(zs, baseY) {
   lines.forEach((l, i) => ctx.fillText(l, WIDTH / 2, y + padY + lineH * (i + 0.5)));
   ctx.restore();
 }
+// (With the hand minimized the rails are hidden and the same numbers are drawn in a bar across the top instead: see
+// THE MINIMIZED HAND, after updateHudRails.)
 // ---- HUD RAILS: the game's numbers live in two narrow rails beside the table, off the felt (index.pen.html #hud-left
 // and #hud-right). Left: the tier (in a square of its table color), the table number, spare shots, and the hazards in
 // effect as vertical strips (a slot emptied by a ban shows struck through). Right: cash (with cash banked on this table
@@ -16917,7 +16971,7 @@ function showHazardInfo(id, state, from) {
   modal.style.display = "flex";
 }
 document.addEventListener("click", (e) => {
-  const strip = e.target.closest && e.target.closest("#hud-left .hud-hazard");
+  const strip = e.target.closest && e.target.closest("#hud-left .hud-hazard, #hud-strip .strip-hazard");
   if (strip) showHazardInfo(strip.dataset.hazard, strip.dataset.state, strip.dataset.from);
   const listBtn = e.target.closest && e.target.closest(".hud-list-btn");
   if (listBtn) {
@@ -17101,6 +17155,7 @@ function updateHudRails() {
     hudRailsKey = menuKey;
     left.innerHTML = rails.left;
     right.innerHTML = rails.right;
+    renderHudBarMenu(); // (the same, for the minimized hand: see THE MINIMIZED HAND)
     return;
   }
 
@@ -17235,6 +17290,209 @@ function updateHudRails() {
         `<polygon points="0,0 8,6 0,12" fill="${THEME.white}"></polygon><polygon points="8,0 16,6 8,12" fill="${THEME.white}"></polygon></svg>` +
         `x${BaseConfig.POST_WIN_FAST_FORWARD}</div>`
       : "");
+  renderHudBar(state); // (the same numbers, for the minimized hand: see THE MINIMIZED HAND)
+}
+
+// ================= THE MINIMIZED HAND =================
+// A button in the bottom right corner (#hand-toggle-btn: "Hide", then "Show" in the same spot) folds the hand away so
+// the table can be as wide as the screen. It's a setting (Settings.handMinimized), kept between runs and visits, and
+// the body's hand-min class switches the layout (style.css, THE MINIMIZED HAND):
+// - the rails' numbers move to a bar across the top (#hud-top, with the rails' small tags under their number), and
+//   under it one line (#hud-strip) holds the hazards: each an equal share, its name cut short with "...", tappable to
+//   read it, the banned, ignored and soaked-up ones grey and narrower. In the shop it holds the run's lists instead,
+//   at the main menu How to play and Lifetime stats, and after a winning trick shot what made it one. With none of
+//   those (a table with no hazard) it's hidden.
+// - the table's frame touches both edges of the screen: on a 400px-wide phone it's 42% wider than between the rails.
+// - the New Card, the action buttons and the bonus slot shrink to one short row: the card's text cut short after two
+//   lines, the buttons' short labels (see THE ACTION BUTTONS' LABELS), the slot card's band over the slot's sleeve.
+// - the hand becomes a strip of icons (#hand-strip), in the hand's order: each card's category color and shape, its
+//   duration in the corner (red on its last table, "X" when it's going), grey if it's recharging, going or at 0; then
+//   the empty slots (dashed) and the locked ones. Tapping the strip shows the hand.
+// The game itself doesn't change: the table keeps its own coordinates (taps are read from wherever it is on screen,
+// see getCanvasPos), so it can grow or shrink at any moment, even mid-shot. Cards still zoom when tapped, at their
+// usual size. Cash flies to whichever cash box is showing (see getCashBoxPagePoint).
+function isHandMinimized() {
+  return Settings.handMinimized === true;
+}
+function applyHandMinimizedLook() {
+  const min = isHandMinimized();
+  document.body.classList.toggle("hand-min", min);
+  const btn = document.getElementById("hand-toggle-btn");
+  if (btn) {
+    btn.innerHTML =
+      `<span>${min ? "Show" : "Hide"}</span>` +
+      `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${min ? "M2 8 L6 4 L10 8" : "M2 4 L6 8 L10 4"}" ` +
+      `fill="none" stroke="currentColor" stroke-width="2.4"></path></svg>`;
+    btn.setAttribute("aria-label", min ? "Show your hand" : "Hide your hand");
+    btn.setAttribute("aria-expanded", min ? "false" : "true");
+  }
+}
+function setHandMinimized(on) {
+  if (isHandMinimized() === !!on) return;
+  Settings.handMinimized = !!on;
+  saveSettings();
+  // (a zoomed card goes back first: it may be one of the cards being folded away)
+  document.querySelectorAll(".mod-card.expanded").forEach((card) => card.classList.remove("expanded"));
+  applyHandMinimizedLook();
+  hudRailsKey = null;
+  renderUI();
+  updateHudRails();
+}
+// (for the bar's and strips' markup)
+function escHudText(t) {
+  return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+}
+// One number in the top bar: its label, its value (the rails' own classes: hud-big, hud-tier, hud-cash...), and any
+// small tags under it
+function hudBarStat(label, valueHtml, tags = []) {
+  return (
+    `<div class="ht-stat"><div class="hud-label">${label}</div><div class="ht-value">${valueHtml}</div>` +
+    (tags.length ? `<div class="ht-tags">${tags.map((t) => `<span class="hud-tag">${t}</span>`).join("")}</div>` : "") +
+    `</div>`
+  );
+}
+// (text: the button's words; label: what a screen reader says, when the words are cut short)
+function hudStripListButton(list, text, label = text) {
+  return `<button type="button" class="hud-list-btn" data-list="${list}" aria-label="${escHudText(label)}"><span>${escHudText(text)}</span></button>`;
+}
+// A hazard on the strip, as its rail strip would be (h: as in updateHudRails' hazards list). only: the table's one
+// hazard, which says "Hazard" before its name.
+function hudStripHazard(h, only) {
+  const title = escHudText(hazardTitle(h.id));
+  const aria = `Hazard: ${h.from ? "shuffled: " : ""}${title} (${h.state === "active" ? "tap to read" : h.state})`;
+  let inner =
+    h.state === "active"
+      ? (h.from ? hazardStateIcon("shuffled") : "") + `<span class="strip-name">${title}</span>`
+      : hazardStateIcon(h.state) + `<span class="strip-name"><s>${title}</s></span>`;
+  if (only) inner = `<span class="strip-kicker">Hazard</span><span class="strip-dot"></span>` + inner;
+  return (
+    `<button type="button" class="strip-hazard is-${h.state}${only ? " is-only" : ""}" data-hazard="${h.id}" ` +
+    `data-state="${h.state}" ${h.from ? `data-from="${h.from}" ` : ""}aria-label="${aria}">${inner}</button>`
+  );
+}
+function setHudStrip(strip, kind, html) {
+  strip.className = kind ? "has-items " + kind : "";
+  strip.innerHTML = html;
+}
+// The top bar and the strip under it, on a table or in the shop (state: updateHudRails')
+function renderHudBar(state) {
+  const top = document.getElementById("hud-top");
+  const strip = document.getElementById("hud-strip");
+  if (!top || !strip) return;
+  const shop = state.shop;
+  let items = [];
+  if (state.lap) items.push(hudBarStat("Lap", `<span class="hud-big">${state.lap}</span>`));
+  if (shop) {
+    items.push(
+      hudBarStat(
+        "Shop",
+        `<span class="hud-tier" style="background: ${THEME.shopFelt}; color: ${THEME.white}">${getShopNumber()}</span>`,
+        hasFinalStage() ? [`of ${getShopCount()}`] : []
+      )
+    );
+  } else {
+    items.push(hudBarStat("Tier", `<span class="hud-tier" style="background: ${getTierFelt(state.tier)}">${state.tier + 1}</span>`));
+    // (Endless: the best from before this run, as in the rail)
+    const best =
+      state.best > 0 ? [state.table > state.best ? "New best" : state.table === state.best ? "Your best" : `Best ${state.best}`] : [];
+    items.push(hudBarStat("Table", `<span class="hud-big">${state.table}</span>`, best));
+  }
+  items.push(
+    hudBarStat("Spare", `<span class="hud-big${state.spareBump ? " hud-bump" : ""}">${state.spares}</span>`, state.free ? ["Free"] : [])
+  );
+  let cashTags = [];
+  if (state.banked) cashTags.push(`+$${state.banked}`);
+  if (state.mult > 1) cashTags.push(`x${state.mult}`);
+  items.push(hudBarStat("Cash", `<span class="hud-cash${state.cashBump ? " hud-bump" : ""}">$${state.cash}</span>`, cashTags));
+  if (!shop) items.push(hudBarStat("Bans", `<span class="hud-mid">${state.bans}/${state.maxBans}</span>`));
+  if (state.bluesLeft !== null) items.push(hudBarStat("Blues", `<span class="hud-mid">${state.bluesLeft}</span>`));
+  if (state.ff) {
+    items.push(
+      hudBarStat(
+        "Speed",
+        `<span class="hud-ff"><svg width="14" height="10" viewBox="0 0 16 12" aria-hidden="true">` +
+          `<polygon points="0,0 8,6 0,12" fill="${THEME.white}"></polygon><polygon points="8,0 16,6 8,12" fill="${THEME.white}"></polygon></svg>` +
+          `x${BaseConfig.POST_WIN_FAST_FORWARD}</span>`
+      )
+    );
+  }
+  top.className = items.length > 6 ? "is-crowded" : "";
+  top.innerHTML = items.join("");
+
+  if (state.trick) {
+    // (after a winning trick shot, while the table plays out: what made it one, as the rail's badge says)
+    setHudStrip(
+      strip,
+      "is-trick",
+      `<div class="strip-trick"><svg width="12" height="10" viewBox="0 0 14 12" aria-hidden="true"><path d="M1 6 L5 10 L13 1" ` +
+        `stroke="currentColor" stroke-width="2.6" fill="none"></path></svg><span class="strip-name">Trick shot` +
+        (state.trickWhy.length ? ": " + state.trickWhy.map(escHudText).join(" · ") : "") +
+        `</span></div>`
+    );
+  } else if (shop) {
+    setHudStrip(
+      strip,
+      "is-lists",
+      // (the rails' "Hazards so far", "Destroyed cards" and "Banned cards", shortened to fit three across)
+      hudStripListButton("hazards", `Hazards (${state.seenHazards})`, `Hazards so far: ${state.seenHazards}`) +
+        (state.destroyed
+          ? hudStripListButton("destroyed", `Destroyed (${state.destroyed})`, `Destroyed cards: ${state.destroyed}`)
+          : "") +
+        hudStripListButton("banned", `Banned (${state.bans})`, `Banned cards: ${state.bans}`)
+    );
+  } else if (state.hazards.length) {
+    setHudStrip(strip, "is-hazards", state.hazards.map((h) => hudStripHazard(h, state.hazards.length === 1)).join(""));
+  } else {
+    setHudStrip(strip, "", "");
+  }
+  // (the end screens fill the table: the bar would show stale numbers, as the rails would)
+  top.classList.toggle("hud-hidden", !!RuleState.runEnded);
+  strip.classList.toggle("hud-hidden", !!RuleState.runEnded);
+}
+// The main menu's: the lifetime stats in the bar, How to play and Lifetime stats on the strip (see getMainMenuRails)
+function renderHudBarMenu() {
+  const top = document.getElementById("hud-top");
+  const strip = document.getElementById("hud-strip");
+  if (!top || !strip) return;
+  const vaultCards = getVaultModeCards();
+  top.className = "is-menu";
+  top.innerHTML = [
+    hudBarStat("Best classic", `<span class="hud-big">${GlobalStats.classicBest > 0 ? GlobalStats.classicBest : "—"}</span>`),
+    hudBarStat("Runs", `<span class="hud-big">${GlobalStats.runsCompleted}</span>`),
+    hudBarStat("Wins", `<span class="hud-big">${GlobalStats.runsWon}</span>`),
+    hudBarStat("Vault runs", `<span class="hud-big">${countVaultCardsBeaten(vaultCards)}</span>`, [`of ${vaultCards.length}`]),
+    hudBarStat(
+      "Best endless",
+      `<span class="hud-big">${GlobalStats.endlessBest > 0 ? GlobalStats.endlessBest : "—"}</span>`,
+      GlobalStats.endlessBest > 0 ? ["tables"] : []
+    )
+  ].join("");
+  setHudStrip(strip, "is-lists", hudStripListButton("howto", "How to play") + hudStripListButton("stats", "Lifetime stats"));
+}
+// The hand, folded down to icons (see above). totalLocked: the hand's count, as its label has it (renderUI).
+function renderHandStrip(totalLocked) {
+  const strip = document.getElementById("hand-strip");
+  if (!strip) return;
+  const cards = [...CardState.activeCards].reverse(); // (the hand's order: see renderHandRows)
+  let icons = cards.map((mod) => {
+    const def = CardLibrary.find((m) => m.id === mod.id);
+    const cat = (def && CategoryConfig[def.category]) || { class: "cat-meta" };
+    const going = !!mod.queuedForRemoval;
+    const paused = !going && !!mod.isPaused;
+    const dim = going || paused || mod.ttl === 0;
+    const last = !going && !paused && mod.ttl === 1;
+    const title = def ? parseCardTextPlain(def.title, mod).replace(/<[^>]*>/g, "") : "";
+    return (
+      `<span class="hs-card ${cat.class}${dim ? " is-dim" : ""}${paused ? " is-paused" : ""}" title="${escHudText(title)}">` +
+      `<span class="hs-shape"></span><span class="hs-ttl${last ? " is-last" : ""}">${going ? "X" : mod.ttl}</span></span>`
+    );
+  });
+  for (let i = cards.length; i < getHandSlotCount(); i++) {
+    icons.push(i >= getHandSize() ? `<span class="hs-slot is-locked">${LOCK_ICON_HTML}</span>` : `<span class="hs-slot"></span>`);
+  }
+  strip.innerHTML =
+    `<div class="hs-count"><span class="hs-label">Hand</span><span class="hs-num">${totalLocked}/${getHandSize()}</span></div>` +
+    `<button type="button" class="hs-cards" aria-label="Your hand: ${totalLocked} of ${getHandSize()}. Show it">${icons.join("")}</button>`;
 }
 
 // ================= GAME MODES =================
@@ -20669,6 +20927,25 @@ if (shuffleBtn) {
   shuffleBtn.addEventListener("click", (e) => {
     if (RuleState.runEnded || RuleState.shotsRemaining < 0) return;
     reshuffleTable();
+  });
+}
+
+// The minimized hand's button (Hide / Show, in the bottom right corner either way), and its strip of icons, which
+// shows the hand when tapped (see THE MINIMIZED HAND). The saved setting is applied now, before the first frame.
+applyHandMinimizedLook();
+const handToggleBtn = document.getElementById("hand-toggle-btn");
+if (handToggleBtn) {
+  handToggleBtn.addEventListener("click", () => {
+    AudioSys.buttonPress();
+    setHandMinimized(!isHandMinimized());
+  });
+}
+const handStripEl = document.getElementById("hand-strip");
+if (handStripEl) {
+  handStripEl.addEventListener("click", (e) => {
+    if (!e.target.closest(".hs-cards")) return;
+    AudioSys.buttonPress();
+    setHandMinimized(false);
   });
 }
 
