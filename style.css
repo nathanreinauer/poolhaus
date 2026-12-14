@@ -1770,7 +1770,7 @@ body.card-zoom-open #ui-container {
   display: block;
   margin-top: 0.3em;
   font-size: 0.78em;
-  font-weight: 900;
+  font-weight: 500; /* (lighter than the title: the shop's cards draw it the same, see DEAD_SPARE_CARD_NOTE_WEIGHT) */
   letter-spacing: 0.04em;
   line-height: 1.1;
   text-transform: uppercase;
