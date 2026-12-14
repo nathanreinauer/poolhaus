@@ -82,7 +82,7 @@ SaveStore.load();
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 40;
+const GAME_VERSION = 41;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -123,7 +123,8 @@ const GAME_CHANGELOG = [
   "v37: Fixes. Reopening the game after leaving the shop (on the tier screen or the table setup box) leaves the shop again instead of going back into it: it used to put you back in the shop with the next tier's hazard already seen, and logged the visit twice. Reopening during a won table's playout keeps its fire carry-over (it was lost), and which patches carry over is a stable roll (reloading can't change it). Play log: a table's first line is written once it's dealt (the first table of every tier logged blues=0 new=-, and Vault Mode's hz=-), and its t then counts from the deal; a reset line's $ no longer includes cash banked during the penalty's pause and lost with the table (it could show more than $99).",
   "v38: Endless mode (the main menu's Endless pocket is open). No last table: laps of 50 tables, Classic's run being the first lap, then the tiers start over (the blue cap, table colors and music, the hazard schedule: Tier 1 none, Tiers 2-4 a new one each, Tier 5 two of the lap's three per table). At each new lap the hand, the New Card and the bonus slot are emptied; everything else is kept. After lap 1: no tier picks, no tier spare shots ('Ban this to gain spare shots' counts the tiers left in its lap). No shop after a lap's last table: the lap screen instead, with a perk (1 of 2: +1/6th hand slot, a new bonus slot ability, +$99, resurrect 2 banned/destroyed cards, +4 ban slots, cash cap +$50) and a drawback (1 of 2: shop prices double up to the cash cap, an extra random hazard every table, blue cap +4 a tier instead of +2, lose half your spare shots, duration cap halved, lose a hand slot, bonus slot disabled) at the ends of laps 1-3; from the end of lap 4 on, +$50 and a drawback at random. Up to 6 hand slots (rows of 3 and 3). The Endless best (furthest table) is saved as each table is dealt; the left rail shows Lap, and Best / Your best / New best; the end screen shows the table and lap, the best, and what cost the last spare shot. Endless runs are counted on their own in Lifetime stats, not in runs/wins/losses. No change to Classic or Vault Mode.",
   "v39: Endless reworked. No spare shots at all after Lap 1: the shop's +1 spare shot is out of stock, the 8 ball and The Hourglass don't offer one, and 'Ban this to gain spare shots' and 'Gain X spare shot(s) if this is sold' still come up but pay nothing (struck through). Endless from the menu starts at Lap 2 (Table 51) with 11 spare shots, $80, 5 hand slots and a duration cap of 9 (the play log's typical Classic win), and its first screen picks a bonus slot ability paired with a perk (1 of 2) and a drawback (1 of 2). A won Classic run can Keep going (in place of Play again) into Lap 2 with everything it has, through the lap screen. The 'extra hazard' drawback is now 'An extra hazard each tier': the player picks it (1 of 3) at each tier's start and it's on every table of that tier. The Endless end screen's graph has a point per tier, thinned out to 7 points, named by table. Pockets are locked is now 'Pockets are locked for the first shot' (they open once it's over, or when a red touches a white); a locked-to-every-ball gate is drawn red, white and blue; the red's pocket lines show locked pockets. Fixes: banning 'Call your shots' while its prompt was up left the prompt; the prompt now keeps clear of the balls; the cue ball's start spots show on the dark table; the table setup list scrolls in a fixed height instead of squeezing its rows. The shop has a Destroyed cards button. Play log: mode=classic>endless, KEEP GOING, start_offers, extra_offers; Endless runs can log about 3x more.",
-  "v40: Every mode starts with 12 spare shots: Vault Mode (was 8) and Endless from the menu (was 11) now match Classic. Vault Mode still gets +2 at the start of Tiers 2 and 3, as Classic does at each tier. Music: a new run starts its own song as it begins, over its first screens; the main menu's song used to play on into Table 1 and switch partway through it. The play log's cfg now records STARTING_SHOTS (in place of VAULT_STARTING_SHOTS)."
+  "v40: Every mode starts with 12 spare shots: Vault Mode (was 8) and Endless from the menu (was 11) now match Classic. Vault Mode still gets +2 at the start of Tiers 2 and 3, as Classic does at each tier. Music: a new run starts its own song as it begins, over its first screens; the main menu's song used to play on into Table 1 and switch partway through it. The play log's cfg now records STARTING_SHOTS (in place of VAULT_STARTING_SHOTS).",
+  "v41: Endless's spare shot cards that pay nothing after Lap 1 are struck through in the shop too, with the same note, and the note ('No spares after Lap 1') is lighter (weight 500, was 900) everywhere. The 'An extra hazard each tier' drawback offers 1 of 2 hazards (was 1 of 3; 2 of 3 when taken twice)."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -152,7 +153,7 @@ const PLAYLOG_LEGENDS = {
     "T<table>[.a<attempt>] = one attempt at a table (an attempt ends with a win, a reset after a penalty/scratch, or the end of the run). An attempt still going when the game closes carries on after the reload, in the same entry. L<n> (Endless, v38+) = the lap (50 tables each; tier counts within the lap). tier, hz = hazard(s) in effect (- for none; in the final tier two are joined by +), blues = blue balls at the start, 8ball = an 8-ball table, new = this table's New Card id:duration, h = the cards in hand when it changed since the last table (omitted = unchanged).",
     "  s<n> = one shot. Result: keep (the shot kept its spare shot), lost (cost a spare shot), win (won the table), pen (sank a penalty ball: table resets), scr (scratched the cue ball). d=<total>(<cause>:<n>,...) = blue balls destroyed by cause (bullet, missile, explosion, fire, absorb, line = clothesline/tether, pocket = hungry pocket, other). $ = change in cash (including cash banked during the shot). bul = bullets fired, wh = cue-ball wall hits, awh = wall hits by other balls through the ANY ball card. Flags: mv = re-shot while moving, hs = used hold-to-stop, tr = trick shot rewarded, tr- = a trick shot with no reward because of the 'Trick shots don't give rewards' hazard (in format 1, tr marked every trick shot, rewarded or not), free = the free shot was used, interrupted = the game closed during the shot (charged as a miss on reload). t = seconds of active play (all times in the log stop while the game is hidden or closed and while it sits idle; time choosing the 8 ball's reward isn't counted in a shot or a playout).",
     "  +<n> more shots = shots beyond the per-table limit, folded into one line (with their blue kills).",
-    "  e = events at that table: ban=<card>@$<cost>, pick=<menu>:<card> (a card chosen from a menu; menus: choose_next_mod, shop, eight_ball_reward, dev...), 8ball=<reward chosen>, trivia=ok/no, monty=ok/no (+ '(switched)' when the player tried the other pocket), shop=<pocket>@$<cash before>, hzban=<hazard> (a hazard banned), pawn_shop=<card>@$<price> (a card the bonus slot sold as the table ended, with the ability players see as The Scale; v9+), shredder=<card> (destroyed by The Shredder as the table ended, v11+), sponge=<card> (that table's hazards were soaked up by The Sponge, v11+), hourglass=<prize> (The Hourglass's prize, picked as this table started, v11+). Endless (v38+), at a lap's first table: lap=<n> (a new lap: the hand and bonus slot emptied), lap_offers=perk:<id>+perk:<id>+drawback:<id>+drawback:<id> (the lap screen's offers; tier_pick= says which were picked), lap_late=<drawback> (from lap 5 on: the drawback drawn at random, with +$50), lap_ability_offers / lap_resurrect_offers (a perk's own pick: ability:<id>, revive:<card>). Endless from the menu (v39+), at T51: start_offers=start:<ability>+<perk>+start:<ability>+<perk>+drawback:<id>+drawback:<id> (the start screen: a bonus slot ability with a perk, and a drawback). The extra_hazard drawback (v39+: 'An extra hazard each tier', picked by the player; v38's drew one at random every table): extra_offers=extra:<hazard>+... (picked right after the lap screen), or extra:<hazard> offers in tier_offers (a tier's start), and tier_pick=extra:<hazard>; the hazards picked are on every table of that tier, in hz=.",
+    "  e = events at that table: ban=<card>@$<cost>, pick=<menu>:<card> (a card chosen from a menu; menus: choose_next_mod, shop, eight_ball_reward, dev...), 8ball=<reward chosen>, trivia=ok/no, monty=ok/no (+ '(switched)' when the player tried the other pocket), shop=<pocket>@$<cash before>, hzban=<hazard> (a hazard banned), pawn_shop=<card>@$<price> (a card the bonus slot sold as the table ended, with the ability players see as The Scale; v9+), shredder=<card> (destroyed by The Shredder as the table ended, v11+), sponge=<card> (that table's hazards were soaked up by The Sponge, v11+), hourglass=<prize> (The Hourglass's prize, picked as this table started, v11+). Endless (v38+), at a lap's first table: lap=<n> (a new lap: the hand and bonus slot emptied), lap_offers=perk:<id>+perk:<id>+drawback:<id>+drawback:<id> (the lap screen's offers; tier_pick= says which were picked), lap_late=<drawback> (from lap 5 on: the drawback drawn at random, with +$50), lap_ability_offers / lap_resurrect_offers (a perk's own pick: ability:<id>, revive:<card>). Endless from the menu (v39+), at T51: start_offers=start:<ability>+<perk>+start:<ability>+<perk>+drawback:<id>+drawback:<id> (the start screen: a bonus slot ability with a perk, and a drawback). The extra_hazard drawback (v39+: 'An extra hazard each tier', picked by the player; v38's drew one at random every table): extra_offers=extra:<hazard>+... (1 of 2, or 2 of 3 with the drawback taken twice; v39-v40: one more offer) (picked right after the lap screen), or extra:<hazard> offers in tier_offers (a tier's start), and tier_pick=extra:<hazard>; the hazards picked are on every table of that tier, in hz=.",
     "  = <result> = how the attempt ended: win / win(alt) (destroyed all blues) / reset(pen) / reset(scr) / reset(ban) (a ban put the table back to its start) / lost / abandoned / closed (left open, and the game had moved on by the next load). shots, spares = spare shots left, $ = cash at the end, t = seconds, new>take/skip/ban/full = what happened to the New Card (full = the hand had no room), ff = fast-forward used, po=<s> = seconds of physics after the win (! = hit the time cap).",
     "S<table> = a shop visit: cash in -> cash out, seconds, and its events. shop=<pocket> = a pocket used: top_up (recharge a card), scrap (sell a card), mod_1..mod_4 (the cards for sale, one per color: Meta, Utility, Money, Destructive; from game v7, before that mod_1/mod_2 were two cards of any color), spare (+1 spare shot, v7+), ban (+1 ban slot, v7+). pick=shop:<card> = the card bought (v7+).",
     "END = how the run ended: won, lost@T<table>, or abandoned@T<table> (the run was reset), final cash, run time in minutes. ERR = game errors seen during the run (first line only, xN = times).",
@@ -3152,6 +3153,7 @@ function fillCardTextPlaceholders(desc, modObj = null) {
 // The words a spare shot card gets once it pays nothing (see NO MORE SPARE SHOTS): a note under its struck-through
 // title, and a line before its description
 const DEAD_SPARE_CARD_NOTE = "No spares after Lap 1";
+const DEAD_SPARE_CARD_NOTE_WEIGHT = 500; // (the shop's cards draw it in this weight: .dead-card-note in style.css matches)
 const DEAD_SPARE_CARD_TIP = "No spare shots after Lap 1: this card pays nothing now.";
 // Whether this text is a spare shot card's title or description, at a time it pays nothing (modObj: the card, when the
 // caller has it; a menu showing a card by its title alone is matched by the title)
@@ -7935,14 +7937,14 @@ function rollTierHazard(tier) {
   return pool[Math.floor(localRandom() * pool.length)];
 }
 // ---- EXTRA HAZARD PICKS: Endless's "An extra hazard each tier" drawback (see ENDLESS). At the start of each tier, for
-// each time the drawback was taken, the player picks one more hazard for the tier, out of offers (1 of 3; 2 of 4 when
-// taken twice...), and it's on every table of the tier, after the table's own hazards. The offers are hazards that aren't
+// each time the drawback was taken, the player picks one more hazard for the tier, out of offers (1 of 2; 2 of 3 when
+// taken twice...: v39-v40 offered one more), and it's on every table of the tier, after the table's own hazards. The offers are hazards that aren't
 // this lap's or the table's own, banned, or already picked, seeded by the table (reloading offers the same ones). They're
 // picked on the tier screen; at a lap's first tier, whose screen is the lap screen, on a screen of their own right after
 // it (openExtraHazardPick), which also covers the drawback just taken there. They aren't the run's hazards: the tier
 // rolls and the final tier's pairs never use them, and the preview card doesn't show them. (Before v39 the extra hazard
 // was drawn at random for every table.)
-const EXTRA_HAZARD_SPARE_OFFERS = 2; // (offers beyond the picks needed)
+const EXTRA_HAZARD_SPARE_OFFERS = 1; // (offers beyond the picks needed)
 function getExtraHazardCount() {
   return isEndlessRun() ? countLapDrawbacks("extra_hazard") : 0;
 }
@@ -16201,7 +16203,9 @@ function fillCategoryShape(shape, cx, cy, g) {
 const SHOP_CARD_W = 115;
 const SHOP_CARD_H = 161;
 const SHOP_CARD_TITLE_PX = 13;
-function drawShopCard(modState, category, cx, cy, tiltDeg, scale) {
+// pocket (optional): the card's pocket, in the card's own units from its middle ({x, y, r}), for a dead spare shot
+// card's note to keep clear of (see below)
+function drawShopCard(modState, category, cx, cy, tiltDeg, scale, pocket = null) {
   const cat = CategoryConfig[category] || CategoryConfig.meta;
   const modDef = modState && CardLibrary.find((m) => m.id === modState.id);
   const w = SHOP_CARD_W;
@@ -16255,27 +16259,48 @@ function drawShopCard(modState, category, cx, cy, tiltDeg, scale) {
   ctx.textAlign = "center";
   ctx.fillText(ttl, x0 + innerW - ttlW / 2, y0 + bandH / 2 + 0.5);
 
-  // the title, wrapped to the card's width below the band (cut short only if it somehow doesn't fit)
+  // the title, wrapped to the card's width below the band (cut short only if it somehow doesn't fit). A spare shot
+  // card that pays nothing (see NO MORE SPARE SHOTS) has its title struck through and a red note under it, as it does
+  // in the hand (.dead-card-note in style.css: the note's size, weight and spacing are the same here). The card's
+  // pocket sits over one of its bottom corners: under a long title the note would run into it, so there it goes to
+  // the card's other side (right-aligned), where the price tag is lower down.
   const padX = 7;
   const lineH = SHOP_CARD_TITLE_PX * 1.12;
   const maxW = innerW - 2 * padX;
   const titleTop = y0 + 26;
-  const maxLines = Math.floor((top + h - edge - 6 - titleTop) / lineH);
-  ctx.font = "bold " + SHOP_CARD_TITLE_PX + "px 'Archivo', sans-serif";
-  let lines = [];
-  let line = "";
-  parseCardTextPlain(modDef.title, modState)
-    .split(" ")
-    .forEach((word) => {
+  const bottom = top + h - edge - 6;
+  const wrapToCard = (text) => {
+    let out = [];
+    let line = "";
+    text.split(" ").forEach((word) => {
       let tryLine = line ? line + " " + word : word;
       if (line && ctx.measureText(tryLine).width > maxW) {
-        lines.push(line);
+        out.push(line);
         line = word;
       } else {
         line = tryLine;
       }
     });
-  if (line) lines.push(line);
+    if (line) out.push(line);
+    return out;
+  };
+  const isDead = isDeadSpareCard(modState.id);
+  const notePx = SHOP_CARD_TITLE_PX * 0.78;
+  const noteLineH = notePx * 1.1;
+  const noteGap = notePx * 0.3;
+  const noteFont = `${DEAD_SPARE_CARD_NOTE_WEIGHT} ${notePx}px 'Archivo', sans-serif`;
+  const noteSpacing = (notePx * 0.04).toFixed(2) + "px";
+  let noteLines = [];
+  if (isDead) {
+    ctx.font = noteFont;
+    if ("letterSpacing" in ctx) ctx.letterSpacing = noteSpacing;
+    noteLines = wrapToCard(DEAD_SPARE_CARD_NOTE.toUpperCase());
+    if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  }
+  const noteH = noteLines.length ? noteGap + noteLines.length * noteLineH : 0;
+  const maxLines = Math.max(1, Math.floor((bottom - noteH - titleTop) / lineH));
+  ctx.font = "bold " + SHOP_CARD_TITLE_PX + "px 'Archivo', sans-serif";
+  let lines = wrapToCard(parseCardTextPlain(modDef.title, modState));
   if (lines.length > maxLines) {
     lines = lines.slice(0, maxLines);
     let last = lines[maxLines - 1];
@@ -16284,7 +16309,34 @@ function drawShopCard(modState, category, cx, cy, tiltDeg, scale) {
   }
   ctx.fillStyle = THEME.ink;
   ctx.textAlign = "left";
-  lines.forEach((text, k) => ctx.fillText(text, x0 + padX, titleTop + lineH * (k + 0.5)));
+  lines.forEach((text, k) => {
+    let y = titleTop + lineH * (k + 0.5);
+    ctx.fillText(text, x0 + padX, y);
+    if (isDead) ctx.fillRect(x0 + padX, y + SHOP_CARD_TITLE_PX * 0.04 - 1, ctx.measureText(text).width, 2); // (the strike)
+  });
+  if (isDead) {
+    ctx.font = noteFont;
+    if ("letterSpacing" in ctx) ctx.letterSpacing = noteSpacing;
+    ctx.fillStyle = THEME.red;
+    let noteTop = titleTop + lineH * lines.length + noteGap;
+    let noteW = Math.max(...noteLines.map((text) => ctx.measureText(text).width));
+    const leftX = x0 + padX;
+    const rightX = x0 + innerW - padX;
+    // (how far the note, from x1 to x2, keeps from the pocket's edge: from the nearest point of its box)
+    const pocketClearance = (x1, x2) => {
+      if (!pocket) return Infinity;
+      let nx = Math.max(x1, Math.min(pocket.x, x2));
+      let ny = Math.max(noteTop, Math.min(pocket.y, noteTop + noteLines.length * noteLineH));
+      return Math.hypot(pocket.x - nx, pocket.y - ny) - pocket.r;
+    };
+    // (left, as in the hand, unless that comes within 3 of the pocket and the right keeps further away)
+    let leftClear = pocketClearance(leftX, leftX + noteW);
+    let alignRight = leftClear < 3 && pocketClearance(rightX - noteW, rightX) > leftClear;
+    ctx.textAlign = alignRight ? "right" : "left";
+    noteLines.forEach((text, k) => ctx.fillText(text, alignRight ? rightX : leftX, noteTop + noteLineH * (k + 0.5)));
+    ctx.textAlign = "left";
+    if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  }
   ctx.restore();
 }
 
@@ -16328,7 +16380,17 @@ function drawShopOverlays(zs) {
   // The cards, then their price tags over them
   SHOP_LAYOUT.cards.forEach((card) => {
     const modState = CardState.shopMods[SHOP_CARD_CATEGORIES.indexOf(card.category)];
-    drawShopCard(modState, card.category, u(card.x), u(card.y), card.tilt, SHOP_LAYOUT.cardScale * size);
+    const scale = SHOP_LAYOUT.cardScale * size;
+    // (its pocket in the card's own units, turned with the card: see drawShopCard)
+    const a = (-card.tilt * Math.PI) / 180;
+    const dx = (card.pocket.x - card.x) / SHOP_LAYOUT.cardScale;
+    const dy = (card.pocket.y - card.y) / SHOP_LAYOUT.cardScale;
+    const pocket = {
+      x: dx * Math.cos(a) - dy * Math.sin(a),
+      y: dx * Math.sin(a) + dy * Math.cos(a),
+      r: getPocketRadius({ type: shopCardPocketType(card.category) }) / scale
+    };
+    drawShopCard(modState, card.category, u(card.x), u(card.y), card.tilt, scale, pocket);
   });
   SHOP_LAYOUT.cards.forEach((card) => {
     const modState = CardState.shopMods[SHOP_CARD_CATEGORIES.indexOf(card.category)];
