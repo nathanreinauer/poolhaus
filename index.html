@@ -18,6 +18,10 @@
   </div>
 </template>
 <div id="game-container">
+  <!-- (the minimized hand's layout only: the rails' numbers in a bar across the top, then the hazards (or the shop's and
+       the main menu's list buttons) on one line. See THE MINIMIZED HAND in script.js) -->
+  <div id="hud-top" aria-live="polite"></div>
+  <div id="hud-strip"></div>
   <div id="table-row">
     <div id="hud-left" class="hud-rail" aria-live="polite"></div>
     <canvas id="billiards"></canvas>
@@ -66,6 +70,10 @@
 
       <div id="hand-front-row"></div>
     </div>
+    <!-- (the minimized hand: a strip of the hand's cards as icons, each with its duration) -->
+    <div id="hand-strip"></div>
+    <!-- (hides the hand, or shows it again: in the same corner either way) -->
+    <button type="button" id="hand-toggle-btn"></button>
   </div>
 </div>
 <div id="dev-mod-menu">
