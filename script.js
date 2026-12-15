@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 43;
+const GAME_VERSION = 44;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -153,7 +153,8 @@ const GAME_CHANGELOG = [
   "v40: Every mode starts with 12 spare shots: Vault Mode (was 8) and Endless from the menu (was 11) now match Classic. Vault Mode still gets +2 at the start of Tiers 2 and 3, as Classic does at each tier. Music: a new run starts its own song as it begins, over its first screens; the main menu's song used to play on into Table 1 and switch partway through it. The play log's cfg now records STARTING_SHOTS (in place of VAULT_STARTING_SHOTS).",
   "v41: Endless's spare shot cards that pay nothing after Lap 1 are struck through in the shop too, with the same note, and the note ('No spares after Lap 1') is lighter (weight 500, was 900) everywhere. The 'An extra hazard each tier' drawback offers 1 of 2 hazards (was 1 of 3; 2 of 3 when taken twice).",
   "v42: The hand can be minimized: a Hide button in the bottom right corner (Show, in the same spot, brings it back; tapping the strip does too). With the hand minimized, the rails' numbers move to a bar across the top, the hazards go on one line under it (each an equal share, cut short with \"...\", tappable to read; the shop's and the main menu's list buttons go there too), the table's frame touches both edges of the screen (42% wider on a 400px phone), the New Card, action buttons and bonus slot shrink to one short row, and the hand becomes a strip of icons: each card's category color and shape with its duration in the corner (red on its last table). It's a setting, kept between runs and visits (billiards_settings). No change to the game itself.",
-  "v43: On iPhones the game is laid out between the screen's safe areas (the strip under the status bar and the home indicator's at the bottom), so nothing sits under the clock, and with the hand minimized nothing sits in the rounded bottom corners (the full hand still runs off the bottom of the screen, as before; the Hide / Show button is lifted clear of the corners either way); the table is a little smaller to make room. In a home screen web app the status bar is solid paper instead of a blur of the table (iOS 26 blurs it unless something fixed to the top of the page gives it a color). No change to the game itself."
+  "v43: On iPhones the game is laid out between the screen's safe areas (the strip under the status bar and the home indicator's at the bottom), so nothing sits under the clock, and with the hand minimized nothing sits in the rounded bottom corners (the full hand still runs off the bottom of the screen, as before; the Hide / Show button is lifted clear of the corners either way); the table is a little smaller to make room. In a home screen web app the status bar is solid paper instead of a blur of the table (iOS 26 blurs it unless something fixed to the top of the page gives it a color). No change to the game itself.",
+  "v44: The table is drawn sharp at any size: its canvas has as many pixels as the screen shows it with (up to 2.5 per table unit; on a 3x phone 2.25 with the hand minimized, 1.5 beside the rails), where it used to have one per unit, stretched. Checked again whenever the table changes size on screen. No change to the game itself (the physics and taps use the table's own units, as before)."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -842,8 +843,39 @@ document.body.appendChild(modalOverlay);
 let WIDTH = 400;
 let HEIGHT = 664;
 
-canvas.width = WIDTH;
-canvas.height = HEIGHT;
+// ---- SHARP DRAWING: the table is drawn in its own units (WIDTH x HEIGHT: 520 x 863), but its canvas has as many pixels
+// as the screen shows it with, RENDER_SCALE of them per unit, so it stays sharp at any size. (Until v44 it had one per
+// unit, stretched to fit: soft on a phone's sharp screen, more so with the hand minimized. On a 3x iPhone that's now
+// 2.25 a unit with the hand minimized, about 1.5 beside the rails.) Every frame starts by scaling the drawing to it (see
+// drawFrame), so no drawing code needs to know; the layers the dark table draws on take the canvas's size and scale
+// (see captureLitScene, drawLightsOut), and anything that sets its own transform sets the base one, RENDER_SCALE.
+// - The scale follows the table's size on screen and the screen's pixel density, in quarters (so a tiny size change
+//   doesn't redo it), from 1 to RENDER_SCALE_MAX (more pixels to fill every frame: this keeps it quick). It's checked
+//   when the table changes size (hiding the hand, turning the phone, zooming a desktop browser) and at every new table.
+// - Taps and everything placed over the table read its size on screen, never the canvas's pixels (see getCanvasPos,
+//   tableToPage), so nothing else changes.
+const RENDER_SCALE_MAX = 2.5;
+let RENDER_SCALE = 1;
+let renderScaleStale = true; // (the table may have changed size on screen: check the scale at the next frame)
+function getWantedRenderScale() {
+  const shownW = canvas.clientWidth; // (the drawing's width on screen, inside the frame)
+  if (!shownW || !WIDTH) return 1;
+  const s = Math.ceil(((shownW * (window.devicePixelRatio || 1)) / WIDTH) * 4) / 4;
+  return Math.max(1, Math.min(RENDER_SCALE_MAX, s));
+}
+// Gives the canvas its pixels for the table's size (clearing it, as a new table always has), drawn to RENDER_SCALE
+function sizeCanvas() {
+  RENDER_SCALE = getWantedRenderScale();
+  renderScaleStale = false;
+  canvas.width = Math.round(WIDTH * RENDER_SCALE);
+  canvas.height = Math.round(HEIGHT * RENDER_SCALE);
+  ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
+}
+sizeCanvas();
+if (typeof ResizeObserver === "function") {
+  new ResizeObserver(() => (renderScaleStale = true)).observe(canvas);
+}
+window.addEventListener("resize", () => (renderScaleStale = true)); // (the pixel density too, as a browser zooms)
 
 const engine = Engine.create();
 // ---- Game time: gameplay timers (fire ignition and its grace period, lightning and wall cooldowns, missile trigger
@@ -5017,8 +5049,7 @@ function resetTransientState() {
 
   WIDTH = BaseConfig.BASE_WIDTH;
   HEIGHT = BaseConfig.BASE_HEIGHT;
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
+  sizeCanvas(); // (see SHARP DRAWING)
 
   Object.assign(RuleState, ruleEffectDefaults());
 
@@ -5048,8 +5079,7 @@ function applyCardEffects() {
     RuleState.playerRoles = ["white"];
     RuleState.targetRoles = [];
     RuleState.penaltyRoles = [];
-    canvas.width = WIDTH;
-    canvas.height = HEIGHT;
+    sizeCanvas(); // (see SHARP DRAWING)
     renderUI();
     return;
   }
@@ -5074,8 +5104,7 @@ function applyCardEffects() {
     RuleState.targetRoles = ["red"];
     RuleState.penaltyRoles = ["blue"];
 
-    canvas.width = WIDTH;
-    canvas.height = HEIGHT;
+    sizeCanvas(); // (see SHARP DRAWING)
     renderUI();
     return;
   }
@@ -5168,8 +5197,7 @@ function applyCardEffects() {
     const hazardDef = HazardLibrary.find((h) => h.id === id);
     if (hazardDef && hazardDef.execute) hazardDef.execute();
   });
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
+  sizeCanvas(); // (see SHARP DRAWING)
 
   const montyActive = allModsToApply.some((m) => m.id === "monty_hall");
   const fourPocketsActive =
@@ -14893,6 +14921,7 @@ function drawLightsOut(flashStrength = 0) {
   }
 
   const lc = lightsOutCtx;
+  lc.setTransform(1, 0, 0, 1, 0, 0); // (the fills below cover the layer's pixels; the lit spots are in table units)
   lc.globalCompositeOperation = "source-over";
   lc.clearRect(0, 0, lightsOutCanvas.width, lightsOutCanvas.height);
   // Fully dark outside the lit spots: nothing under it shows through at all (at 94% a dim table showed, and with it
@@ -14903,6 +14932,7 @@ function drawLightsOut(flashStrength = 0) {
   lc.fillRect(0, 0, lightsOutCanvas.width, lightsOutCanvas.height);
 
   lc.globalCompositeOperation = "destination-out";
+  lc.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0); // (see SHARP DRAWING)
   getLightsOutLights().forEach((light) => fillLightSpot(lc, light));
   lc.globalCompositeOperation = "source-over";
 
@@ -15037,7 +15067,7 @@ function drawSaveIndicator() {
   const y = (band - size) / 2;
   const cut = size * 0.25;
   ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0); // (the base scale: no zoom, no shake. See SHARP DRAWING)
   ctx.globalAlpha = alpha;
   ctx.strokeStyle = THEME.paper;
   ctx.fillStyle = THEME.paper;
@@ -17338,6 +17368,7 @@ function setHandMinimized(on) {
   hudRailsKey = null;
   renderUI();
   updateHudRails();
+  renderScaleStale = true; // (the table changed size: see SHARP DRAWING)
 }
 // (for the bar's and strips' markup)
 function escHudText(t) {
@@ -20075,6 +20106,13 @@ function drawFrame() {
   // (capped, so a long pause, like the game being in the background, doesn't jump every animation to its end)
   UIState.frameScale = Math.max(0, Math.min(4, frameMs / (1000 / 60)));
 
+  // (the drawing's scale, see SHARP DRAWING: new pixels if the table changed size on screen, then the base scale, which
+  // also puts right a frame that was cut short)
+  if (renderScaleStale) {
+    renderScaleStale = false;
+    if (getWantedRenderScale() !== RENDER_SCALE) sizeCanvas();
+  }
+  ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
   if (UIState.isDragging) {
