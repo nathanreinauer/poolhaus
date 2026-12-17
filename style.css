@@ -11,9 +11,12 @@
    Elsewhere they're 0 and nothing changes. (The bottom strip is kept clear only with the hand minimized, for its strip
    of icons: the full hand runs off the bottom of the screen anyway, so it keeps those pixels for the table. The Hide /
    Show button sits above the strip either way: see #hand-toggle-btn.)
-   - #status-bar-backer: paper pinned behind the status bar. On iOS 26, a home screen web app's status bar is a blur of
-     whatever is under it, unless something fixed to the top of the page gives it a solid color: this does (it's why
-     the blur used to go away while a box was open: the overlay behind the box is fixed to the top too). */
+   - #status-bar-backer: paper pinned behind the status bar. On iOS 26, a home screen web app's status bar is a soft
+     blur of whatever is under it (reaching a little way below it too), unless something fixed to the top of the page
+     gives it a solid color. Safari finds that something by tapping, as it were, the middle of the top edge, 4px down:
+     the box there must be fixed, take taps (so no pointer-events: none: v43's didn't, and was passed over) and be at
+     least 90% of the screen wide. This is (and it's why the blur went away while a box was open: the overlay behind
+     the box is too). It's under the status bar, where nothing of the game can be tapped. */
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -32,8 +35,7 @@ body.hand-min {
   right: 0;
   height: var(--safe-top);
   background: var(--paper);
-  pointer-events: none;
-  z-index: 1;
+  z-index: 50; /* (over the game, so it's what Safari finds there; under every box and the overlay behind them) */
 }
 
 body {
@@ -2065,25 +2067,6 @@ body.hand-min #hud-strip.has-items {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#hud-strip .strip-trick {
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 0 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  background: var(--yellow);
-  color: var(--ink);
-  font-size: 9px;
-  font-weight: 900;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-#hud-strip .strip-trick svg {
-  flex-shrink: 0;
-}
-
 /* The New Card row, short: the New Card (its band, and its text cut short after two lines), the action buttons side by
    side with their short labels, and the bonus slot (its card's band over the slot's sleeve). A tapped card still zooms
    to its usual size (.expanded is left out of all of this). */
@@ -2363,4 +2346,54 @@ body.hand-min #hand-strip {
   width: 12px;
   height: 12px;
   margin: 0;
+}
+
+/* The trick shot banner, with the hand minimized (see THE MINIMIZED HAND in script.js): hung over the top edge of the
+   table while a won table plays out, so nothing moves to make room for it. Beside the rails it's the rail's badge. */
+#trick-banner {
+  display: none;
+}
+body.hand-min #trick-banner {
+  display: flex;
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  z-index: 3; /* (over the table and the mode label; under every box) */
+  max-width: calc(100% - 40px);
+  box-sizing: border-box;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border: 3px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  background: var(--yellow);
+  color: var(--ink);
+  font-family: "Archivo", sans-serif;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -6px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+body.hand-min #trick-banner.is-shown {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+#trick-banner svg {
+  flex-shrink: 0;
+}
+#trick-banner .trick-why {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* (the hidden hold on the main menu's Endless best: see RESETTING THE ENDLESS BEST. No text selection or callout) */
+[data-dev-hold] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
