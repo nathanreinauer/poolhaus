@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 44;
+const GAME_VERSION = 45;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -154,7 +154,8 @@ const GAME_CHANGELOG = [
   "v41: Endless's spare shot cards that pay nothing after Lap 1 are struck through in the shop too, with the same note, and the note ('No spares after Lap 1') is lighter (weight 500, was 900) everywhere. The 'An extra hazard each tier' drawback offers 1 of 2 hazards (was 1 of 3; 2 of 3 when taken twice).",
   "v42: The hand can be minimized: a Hide button in the bottom right corner (Show, in the same spot, brings it back; tapping the strip does too). With the hand minimized, the rails' numbers move to a bar across the top, the hazards go on one line under it (each an equal share, cut short with \"...\", tappable to read; the shop's and the main menu's list buttons go there too), the table's frame touches both edges of the screen (42% wider on a 400px phone), the New Card, action buttons and bonus slot shrink to one short row, and the hand becomes a strip of icons: each card's category color and shape with its duration in the corner (red on its last table). It's a setting, kept between runs and visits (billiards_settings). No change to the game itself.",
   "v43: On iPhones the game is laid out between the screen's safe areas (the strip under the status bar and the home indicator's at the bottom), so nothing sits under the clock, and with the hand minimized nothing sits in the rounded bottom corners (the full hand still runs off the bottom of the screen, as before; the Hide / Show button is lifted clear of the corners either way); the table is a little smaller to make room. In a home screen web app the status bar is solid paper instead of a blur of the table (iOS 26 blurs it unless something fixed to the top of the page gives it a color). No change to the game itself.",
-  "v44: The table is drawn sharp at any size: its canvas has as many pixels as the screen shows it with (up to 2.5 per table unit; on a 3x phone 2.25 with the hand minimized, 1.5 beside the rails), where it used to have one per unit, stretched. Checked again whenever the table changes size on screen. No change to the game itself (the physics and taps use the table's own units, as before)."
+  "v44: The table is drawn sharp at any size: its canvas has as many pixels as the screen shows it with (up to 2.5 per table unit; on a 3x phone 2.25 with the hand minimized, 1.5 beside the rails), where it used to have one per unit, stretched. Checked again whenever the table changes size on screen. No change to the game itself (the physics and taps use the table's own units, as before).",
+  "v45: Text written over the table moves clear of every ball (blues and mines too): \"Tap a spot to place the cue ball\" (which avoided only the spots and the target ball), \"Tap a pocket to call your shot\" (not the mines), and the trivia question's box (which never moved; it moves only while the balls are still). The prompts try more heights. With the hand minimized, a trick shot shows in a banner over the top of the table instead of taking the hazards' line, which pushed the table down. The iPhone home screen app's status bar: the paper strip behind it now takes taps, as Safari needs to use its color instead of a blur. Hidden: hold the Endless best at the main menu for 1.5 seconds to reset it."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -3729,6 +3730,7 @@ function rollColorTaxColor(seed) {
 if (!RuleState.colorTaxHazardColor) RuleState.colorTaxHazardColor = rollColorTaxColor(RuleState.runSeed);
 
 const UIState = {
+  triviaBox: null, // (where the trivia question's box went, and for what: see getTriviaBoxY)
   // ---- (Set during play; declared here so it's clear they exist and what they start as)
   isMainMenu: false, // the main menu's table is up (see THE MAIN MENU): no run is in progress
   isPostWinPlayout: false,
@@ -13493,13 +13495,17 @@ function isTableInPlay() {
     RuleState.startDealStage === RuleState.currentStage
   );
 }
-// ---- "Are you sure?" before a ban that resets the table
-function showBanConfirm(onYes) {
+// ---- "Are you sure?" (the #ban-confirm box, which any question can use: its words are set each time it opens)
+function showConfirmBox(words, onYes) {
   const box = document.getElementById("ban-confirm");
   if (!box) {
     onYes();
     return;
   }
+  document.getElementById("ban-confirm-title").textContent = words.title;
+  document.getElementById("ban-confirm-body").textContent = words.body;
+  document.getElementById("ban-confirm-yes").textContent = words.yes;
+  document.getElementById("ban-confirm-cancel").textContent = words.cancel || "Cancel";
   const close = () => (box.style.display = "none");
   document.getElementById("ban-confirm-yes").onclick = () => {
     close();
@@ -13510,6 +13516,17 @@ function showBanConfirm(onYes) {
     AudioSys.buttonPress();
   };
   box.style.display = "flex";
+}
+// Before a ban that resets the table
+function showBanConfirm(onYes) {
+  showConfirmBox(
+    {
+      title: "Are you sure?",
+      body: "Banning this card will reset the table back to its starting point. Cash banked on this table will be lost.",
+      yes: "Ban & reset"
+    },
+    onYes
+  );
 }
 // ---- Keep the stored deal in step when the starting layout changes before play (Reshuffle) or the cue ball is
 // placed (Ball in hand: only the cue moves)
@@ -15087,11 +15104,28 @@ function drawSaveIndicator() {
   ctx.restore();
 }
 
+// ---- TABLE TEXT THAT MOVES ASIDE: what's written over the table, rather than printed on the felt under the balls,
+// moves out of their way, so it never hides one: the prompts below, and the trivia question (see drawTrivia).
+// Every ball counts (the target, the cue, every blue, the mines...), but not a weapon's bullets, which come and go.
+function getTableTextAvoidList() {
+  return PhysicsState.balls
+    .filter((b) => !b.isWeaponBullet)
+    .map((b) => ({ x: b.position.x, y: b.position.y, r: (b.customRadius || 0) + BALL_BORDER_PADDING }));
+}
 // A prompt on the table telling you what to tap ("Tap a pocket to call your shot", "Tap a spot to place the cue
 // ball"): yellow text in a square black box, two thirds of the way down. It moves out of the way of what it's about: avoid
-// lists circles ({ x, y, r }) it mustn't cover, and the box goes at the first of a few heights where it covers none of
-// them (or, if every height covers something, where it covers fewest).
-const TABLE_PROMPT_HEIGHTS = [0.65, 0.35, 0.5, 0.8, 0.2, 0.9, 0.1, 0.58, 0.42, 0.72, 0.28];
+// lists circles ({ x, y, r }) it mustn't cover, and the box goes at the first of these heights where it covers none of
+// them (or, if every height covers something, where it covers fewest): a few favourites, then every other height in
+// small steps, nearest two thirds down first. (Shown only while the balls are still, so it never jumps about.)
+const TABLE_PROMPT_HEIGHTS = (() => {
+  const favourites = [0.65, 0.35, 0.5, 0.8, 0.2, 0.9, 0.1, 0.58, 0.42, 0.72, 0.28];
+  let rest = [];
+  for (let k = 6; k <= 94; k += 2) {
+    if (!favourites.some((f) => Math.abs(f - k / 100) < 0.005)) rest.push(k / 100);
+  }
+  rest.sort((a, b) => Math.abs(a - 0.65) - Math.abs(b - 0.65));
+  return favourites.concat(rest);
+})();
 function drawTablePrompt(textStr, zs, avoid = []) {
   ctx.save();
   ctx.font = "bold " + Math.floor(22 * zs) + "px 'Archivo', sans-serif";
@@ -15152,15 +15186,12 @@ function drawBallInHandSpots() {
     }
   });
 
-  // ...and say what to do (the same look as "Tap a pocket to call your shot"), clear of the spots and the target ball,
-  // the things the choice is about
+  // ...and say what to do (the same look as "Tap a pocket to call your shot"), clear of the spots and of every ball
+  // (see TABLE TEXT THAT MOVES ASIDE)
   ctx.setLineDash([]);
-  let avoid = getBallInHandSpots().map((s) => ({ x: s.x, y: s.y, r: r + 2 }));
-  PhysicsState.balls.forEach((b) => {
-    if (RuleState.targetRoles.includes(b.label) && !b.isWeaponBullet) {
-      avoid.push({ x: b.position.x, y: b.position.y, r: (b.customRadius || 0) + BALL_BORDER_PADDING });
-    }
-  });
+  let avoid = getBallInHandSpots()
+    .map((s) => ({ x: s.x, y: s.y, r: r + 2 }))
+    .concat(getTableTextAvoidList());
   drawTablePrompt("Tap a spot to place the cue ball", PhysicsState.zoomScale || 1.0, avoid);
   ctx.restore();
 }
@@ -17331,8 +17362,8 @@ function updateHudRails() {
 // - the rails' numbers move to a bar across the top (#hud-top, with the rails' small tags under their number), and
 //   under it one line (#hud-strip) holds the hazards: each an equal share, its name cut short with "...", tappable to
 //   read it, the banned, ignored and soaked-up ones grey and narrower. In the shop it holds the run's lists instead,
-//   at the main menu How to play and Lifetime stats, and after a winning trick shot what made it one. With none of
-//   those (a table with no hazard) it's hidden.
+//   and at the main menu How to play and Lifetime stats. With none of those (a table with no hazard) it's hidden.
+//   (After a winning trick shot, what made it one shows in a banner over the top of the table: #trick-banner.)
 // - the table's frame touches both edges of the screen: on a 400px-wide phone it's 42% wider than between the rails.
 // - the New Card, the action buttons and the bonus slot shrink to one short row: the card's text cut short after two
 //   lines, the buttons' short labels (see THE ACTION BUTTONS' LABELS), the slot card's band over the slot's sleeve.
@@ -17376,9 +17407,10 @@ function escHudText(t) {
 }
 // One number in the top bar: its label, its value (the rails' own classes: hud-big, hud-tier, hud-cash...), and any
 // small tags under it
-function hudBarStat(label, valueHtml, tags = []) {
+// (attrs: any more attributes for it, like the Endless best's data-dev-hold)
+function hudBarStat(label, valueHtml, tags = [], attrs = "") {
   return (
-    `<div class="ht-stat"><div class="hud-label">${label}</div><div class="ht-value">${valueHtml}</div>` +
+    `<div class="ht-stat"${attrs ? " " + attrs : ""}><div class="hud-label">${label}</div><div class="ht-value">${valueHtml}</div>` +
     (tags.length ? `<div class="ht-tags">${tags.map((t) => `<span class="hud-tag">${t}</span>`).join("")}</div>` : "") +
     `</div>`
   );
@@ -17451,17 +17483,20 @@ function renderHudBar(state) {
   top.className = items.length > 6 ? "is-crowded" : "";
   top.innerHTML = items.join("");
 
-  if (state.trick) {
-    // (after a winning trick shot, while the table plays out: what made it one, as the rail's badge says)
-    setHudStrip(
-      strip,
-      "is-trick",
-      `<div class="strip-trick"><svg width="12" height="10" viewBox="0 0 14 12" aria-hidden="true"><path d="M1 6 L5 10 L13 1" ` +
-        `stroke="currentColor" stroke-width="2.6" fill="none"></path></svg><span class="strip-name">Trick shot` +
-        (state.trickWhy.length ? ": " + state.trickWhy.map(escHudText).join(" · ") : "") +
-        `</span></div>`
-    );
-  } else if (shop) {
+  // (after a winning trick shot, while the table plays out: what made it one, as the rail's badge says, in a banner
+  // hung over the top edge of the table, #trick-banner, so nothing moves to make room for it. Until v45 it took the
+  // hazards' line, which pushed the table down when there were no hazards.)
+  const banner = document.getElementById("trick-banner");
+  if (banner) {
+    if (state.trick) {
+      banner.innerHTML =
+        `<svg width="12" height="10" viewBox="0 0 14 12" aria-hidden="true"><path d="M1 6 L5 10 L13 1" ` +
+        `stroke="currentColor" stroke-width="2.6" fill="none"></path></svg><span>Trick shot${state.trickWhy.length ? ":" : ""}</span>` +
+        (state.trickWhy.length ? `<span class="trick-why">${state.trickWhy.map(escHudText).join(" · ")}</span>` : "");
+    }
+    banner.classList.toggle("is-shown", !!state.trick); // (its words stay as it fades out)
+  }
+  if (shop) {
     setHudStrip(
       strip,
       "is-lists",
@@ -17496,7 +17531,8 @@ function renderHudBarMenu() {
     hudBarStat(
       "Best endless",
       `<span class="hud-big">${GlobalStats.endlessBest > 0 ? GlobalStats.endlessBest : "—"}</span>`,
-      GlobalStats.endlessBest > 0 ? ["tables"] : []
+      GlobalStats.endlessBest > 0 ? ["tables"] : [],
+      'data-dev-hold="endless-best"' // (see RESETTING THE ENDLESS BEST)
     )
   ].join("");
   setHudStrip(strip, "is-lists", hudStripListButton("howto", "How to play") + hudStripListButton("stats", "Lifetime stats"));
@@ -17905,9 +17941,12 @@ function getMainMenuRails() {
       label("Vault runs") +
       `<div class="hud-big">${countVaultCardsBeaten(vaultCards)}</div>` +
       label(`of ${vaultCards.length}`) +
+      // (held down, it offers to reset the best: see RESETTING THE ENDLESS BEST)
+      `<div data-dev-hold="endless-best" style="display: flex; flex-direction: column; align-items: center">` +
       label("Best endless") +
       `<div class="hud-big">${GlobalStats.endlessBest > 0 ? GlobalStats.endlessBest : "—"}</div>` +
       label("tables") +
+      `</div>` +
       `<div class="hud-fill"></div>` +
       `<button type="button" class="hud-list-btn" data-list="stats" aria-label="Lifetime stats"><span>Lifetime stats</span></button>`
   };
@@ -19986,14 +20025,14 @@ function drawTrivia() {
 
   let lineHeight = 20 * zs;
   let boxHeight = lines.length * lineHeight + 24 * zs;
+  const stripH = 16 * zs;
 
-  let boxY = HEIGHT - boxHeight - 65 * zs;
+  let boxY = getTriviaBoxY(boxX, boxWidth, boxHeight, stripH, zs); // (see TABLE TEXT THAT MOVES ASIDE)
 
   // (a flat block, like the notifications and the tier screen's offers: white, a thick ink border, a hard offset
   // shadow, and a strip across the top in the trivia card's color with its name)
   const triviaDef = CardLibrary.find((c) => c.id === "play_trivia");
   const stripColor = (CategoryConfig[triviaDef && triviaDef.category] || CategoryConfig.money).color;
-  const stripH = 16 * zs;
   const shadow = 4 * zs;
   const top = boxY - stripH;
   ctx.fillStyle = THEME.ink;
@@ -20060,6 +20099,46 @@ function drawTrivia() {
   });
 
   ctx.restore();
+}
+
+// Where the trivia question's box goes (its top, under its strip: boxY): near the bottom of the table, unless a ball is
+// there, then the nearest height that covers no ball (or the fewest), keeping clear of the answers' tags at the
+// pockets (see TABLE TEXT THAT MOVES ASIDE). Picked again only while the balls are still, so the box doesn't jump about
+// during a shot (UIState.triviaBox: where it went, and for what question and size of box).
+function getTriviaBoxY(boxX, boxW, boxH, stripH, zs) {
+  const home = HEIGHT - boxH - 65 * zs;
+  const key = `${Math.round(boxH)}|${RuleState.currentTrivia && RuleState.currentTrivia.question}`;
+  const kept = UIState.triviaBox;
+  if (kept && kept.key === key && !isTableResting()) return kept.y;
+  // (the answers' tags, about where drawTrivia puts them: the corners' 55 in from them, the side pockets' just clear)
+  const tags = PhysicsState.activePockets
+    .filter((p) => p.triviaAnswer)
+    .map((p) => {
+      let inY = p.y === 0 ? 1 : p.y === HEIGHT ? -1 : 0;
+      let y = inY === 0 ? p.y : p.y + inY * 55 * zs;
+      if (p.x !== 0 && p.x !== WIDTH) y = p.y === 0 ? p.y + getPocketRadius(p) + 18 * zs : p.y - getPocketRadius(p) - 18 * zs;
+      return { top: y - 16 * zs, bottom: y + 16 * zs };
+    });
+  const balls = getTableTextAvoidList();
+  const fits = (y) => !tags.some((t) => y - stripH < t.bottom && y + boxH > t.top);
+  const covered = (y) =>
+    balls.filter((c) => {
+      let nearX = Math.max(boxX, Math.min(c.x, boxX + boxW));
+      let nearY = Math.max(y - stripH, Math.min(c.y, y + boxH));
+      return Math.hypot(c.x - nearX, c.y - nearY) < c.r + 6 * zs;
+    }).length;
+  let best = home;
+  let fewest = covered(home);
+  for (let y = home - 10 * zs; fewest > 0 && y > stripH + 70 * zs; y -= 10 * zs) {
+    if (!fits(y)) continue;
+    let n = covered(y);
+    if (n < fewest) {
+      fewest = n;
+      best = y;
+    }
+  }
+  UIState.triviaBox = { key, y: best };
+  return best;
 }
 
 // ---- Draw-time animations (fading, drifting, growing...) are written as steps per 60Hz frame. The screen can run
@@ -20203,11 +20282,8 @@ function drawFrame() {
   if (UIState.isCallingShot) {
     let zs = PhysicsState.zoomScale || 1.0;
     ctx.save();
-    // (placed clear of the balls: the shot being called is about them)
-    let avoid = PhysicsState.balls
-      .filter((b) => !b.isWeaponBullet && b.label !== "mine")
-      .map((b) => ({ x: b.position.x, y: b.position.y, r: (b.customRadius || 0) + BALL_BORDER_PADDING }));
-    drawTablePrompt("Tap a pocket to call your shot", zs, avoid);
+    // (placed clear of every ball: the shot being called is about them. See TABLE TEXT THAT MOVES ASIDE)
+    drawTablePrompt("Tap a pocket to call your shot", zs, getTableTextAvoidList());
 
     ctx.restore();
   }
@@ -20968,6 +21044,50 @@ if (shuffleBtn) {
     reshuffleTable();
   });
 }
+
+// ---- RESETTING THE ENDLESS BEST (hidden, for testing): at the main menu, hold the Endless best down for 1.5 seconds
+// (in the rail, or in the top bar with the hand minimized) and a box asks whether to reset it. Yes clears the best and
+// the lap it was in from the lifetime stats, as if Endless had never been played that far. Nothing else changes.
+const ENDLESS_BEST_HOLD_MS = 1500;
+let endlessBestHold = null; // ({ timer, x, y }: the hold under way)
+function cancelEndlessBestHold() {
+  if (endlessBestHold) clearTimeout(endlessBestHold.timer);
+  endlessBestHold = null;
+}
+document.addEventListener("pointerdown", (e) => {
+  const el = e.target.closest && e.target.closest('[data-dev-hold="endless-best"]');
+  if (!el || !UIState.isMainMenu || !(GlobalStats.endlessBest > 0)) return;
+  cancelEndlessBestHold();
+  endlessBestHold = {
+    x: e.clientX,
+    y: e.clientY,
+    timer: setTimeout(() => {
+      endlessBestHold = null;
+      const was = GlobalStats.endlessBest;
+      const lap = GlobalStats.endlessBestLap || getLapOfTable(was);
+      showConfirmBox(
+        {
+          title: "Reset your Endless best?",
+          body: `Your best, Table ${was} (Lap ${lap}), will be wiped from your lifetime stats. This can't be undone.`,
+          yes: "Reset it"
+        },
+        () => {
+          GlobalStats.endlessBest = 0;
+          GlobalStats.endlessBestLap = 0;
+          saveGlobalStats();
+          hudRailsKey = null;
+          addNotification(`Endless best reset (it was Table ${was})`);
+        }
+      );
+    }, ENDLESS_BEST_HOLD_MS)
+  };
+});
+document.addEventListener("pointermove", (e) => {
+  if (endlessBestHold && Math.hypot(e.clientX - endlessBestHold.x, e.clientY - endlessBestHold.y) > 12) {
+    cancelEndlessBestHold();
+  }
+});
+["pointerup", "pointercancel"].forEach((type) => document.addEventListener(type, cancelEndlessBestHold));
 
 // The minimized hand's button (Hide / Show, in the bottom right corner either way), and its strip of icons, which
 // shows the hand when tapped (see THE MINIMIZED HAND). The saved setting is applied now, before the first frame.
