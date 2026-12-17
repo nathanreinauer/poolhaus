@@ -1443,8 +1443,48 @@ body.card-zoom-open #ui-container {
   line-height: 1.3;
   color: var(--grey);
 }
+/* ---- Endless's options (see tierOfferInnerHtml): "Option 1" in the strip, then a row for each part (the ability, the
+   perk, the drawback): a small tag in the part's color, then its name and what it does */
+.lap-option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+}
+.lap-option-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+.lap-option-tag {
+  flex: 0 0 68px; /* (wide enough for "Drawback", so every row's text starts at the same place) */
+  box-sizing: border-box;
+  margin-top: 1px;
+  padding: 3px 0;
+  border: 2px solid var(--ink);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-align: center;
+  text-transform: uppercase;
+}
+.lap-option-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.lap-option-name {
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+.lap-option-text .tier-offer-tip {
+  margin-top: 1px;
+  line-height: 1.25;
+}
 
-/* ---- Choosing a card (the next card, the 8 ball's card, the tier pick's card): real cards, three across, each with
+/* ---- Choosing a card (the next card, the 8 ball's card, the tier pick's card, Endless's lap card: five, so a row of 3
+   and a row of 2): real cards, three across, each with
    its tip under it (see openCardMenu) */
 #dev-mod-list.card-choices {
   flex-direction: row;
