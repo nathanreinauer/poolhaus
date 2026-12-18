@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 49;
+const GAME_VERSION = 50;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -159,7 +159,8 @@ const GAME_CHANGELOG = [
   "v46: Endless: every new lap (Lap 2 on) starts the emptied hand with a card, 1 of 5 at random (no Ban Me cards), at full duration, after the lap screen and its extra hazard pick. The lap screen's perk and drawback are one pick, 1 of 2 options, each a perk with a drawback (was a perk 1 of 2 and a drawback 1 of 2), and Endless from the menu's start screen is 1 of 2 options, each a bonus slot ability, a perk and a drawback. The 'A new bonus slot ability' perk is gone: the ability is only picked once (Classic's Tier 3, or the start screen). Endless from the menu starts with 3 spare shots (was 12); Keep going still keeps the Classic run's. Play log: lap_offers=lap:<perk>+<drawback>, start_offers=start:<ability>+<perk>+<drawback>, lap_cards, pick=lap_card:<card>.",
   "v47: Keep going's Lap 2 options look like Endless's start screen from the menu: an ability, a perk and a drawback each, the ability being the one the Classic run already has, the same in both (and, as on the start screen, never 'Bonus slot disabled'). Play log: that lap's lap_offers are start:<its ability>+<perk>+<drawback>.",
   "v48: Endless from the menu starts with $25 (was $80). The 'Resurrect 2 cards' perk is only offered when there are at least 2 banned or destroyed cards to bring back and room in the hand for both (it needed just 1 card), and never with 'Lose a hand slot' when that would leave too little room.",
-  "v49: The exploding cue ball ('Cue ball explodes on impact') follows the aim lines: the ball it hits is pushed along the line the aim line shows (it was pushed along the line between the two balls once they'd overlapped, up to ~20 degrees off on a hard cut), and the cue ball glances off along the enhanced aim line's path (it mostly rolled straight on). The hit ball's push is as strong as before. Choosing a card is always three cards to a row: Endless's 5 are a row of 3 and a row of 2 (some phones showed 4 and 1)."
+  "v49: The exploding cue ball ('Cue ball explodes on impact') follows the aim lines: the ball it hits is pushed along the line the aim line shows (it was pushed along the line between the two balls once they'd overlapped, up to ~20 degrees off on a hard cut), and the cue ball glances off along the enhanced aim line's path (it mostly rolled straight on). The hit ball's push is as strong as before. Choosing a card is always three cards to a row: Endless's 5 are a row of 3 and a row of 2 (some phones showed 4 and 1).",
+  "v50: Endless's drawbacks are gone. Instead each lap after the first is harder: every tier gets one more hazard than the lap before (Lap 2's tiers have 1, 2, 2, 2 and 2 + 1 at a time; Lap 3's 2, 3, 3, 3 and 2 + 2), drawn at random at the tier's start and on every table of it (they don't shuffle with the final tier's assorted pair), one more blue ball in every tier's cap, and shop prices up by half the normal price (x1.5, x2, x2.5...). The lap screen's options are a perk with Tier 1's hazards (plus the ability on Endless's first screen and Keep going's Lap 2); from Lap 5 on, +$50 and Tier 1's hazards drawn at random. Endless from the menu starts with 5 spare shots (was 3)."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -184,11 +185,11 @@ const PLAYLOG_LEGENDS = {
   // Format 2: times are active play time; an attempt open when the game closes carries on after the reload (in format
   // 1 it was lost, and the next attempt number started); Monty Hall says whether the player switched.
   2: [
-    "R = a run: id, game version (v), log format (f; f1>2 = a run that was being logged when format 2 arrived, see '(log format 2 from here)'), start date/time, DEV if the developer menu was used, from=T# if logging started mid-run, mode = the game mode (v29+: classic, or vault:<card> for a Vault Mode run, that card in The Vault all run, 30 tables from v30; endless from v38, see L below, which from v39 starts at T51 (Lap 2) with set spares (v46+: 3), cash (v48+: $25), 5 hand slots and duration cap 9; classic>endless (v39+) = a won Classic run that kept going into Endless, see KEEP GOING; runs without one are Classic), cfg = tunable settings in effect.",
+    "R = a run: id, game version (v), log format (f; f1>2 = a run that was being logged when format 2 arrived, see '(log format 2 from here)'), start date/time, DEV if the developer menu was used, from=T# if logging started mid-run, mode = the game mode (v29+: classic, or vault:<card> for a Vault Mode run, that card in The Vault all run, 30 tables from v30; endless from v38, see L below, which from v39 starts at T51 (Lap 2) with set spares (v46-v49: 3, v50+: 5), cash (v48+: $25), 5 hand slots and duration cap 9; classic>endless (v39+) = a won Classic run that kept going into Endless, see KEEP GOING; runs without one are Classic), cfg = tunable settings in effect.",
     "T<table>[.a<attempt>] = one attempt at a table (an attempt ends with a win, a reset after a penalty/scratch, or the end of the run). An attempt still going when the game closes carries on after the reload, in the same entry. L<n> (Endless, v38+) = the lap (50 tables each; tier counts within the lap). tier, hz = hazard(s) in effect (- for none; in the final tier two are joined by +), blues = blue balls at the start, 8ball = an 8-ball table, new = this table's New Card id:duration, h = the cards in hand when it changed since the last table (omitted = unchanged).",
     "  s<n> = one shot. Result: keep (the shot kept its spare shot), lost (cost a spare shot), win (won the table), pen (sank a penalty ball: table resets), scr (scratched the cue ball). d=<total>(<cause>:<n>,...) = blue balls destroyed by cause (bullet, missile, explosion, fire, absorb, line = clothesline/tether, pocket = hungry pocket, other). $ = change in cash (including cash banked during the shot). bul = bullets fired, wh = cue-ball wall hits, awh = wall hits by other balls through the ANY ball card. Flags: mv = re-shot while moving, hs = used hold-to-stop, tr = trick shot rewarded, tr- = a trick shot with no reward because of the 'Trick shots don't give rewards' hazard (in format 1, tr marked every trick shot, rewarded or not), free = the free shot was used, interrupted = the game closed during the shot (charged as a miss on reload). t = seconds of active play (all times in the log stop while the game is hidden or closed and while it sits idle; time choosing the 8 ball's reward isn't counted in a shot or a playout).",
     "  +<n> more shots = shots beyond the per-table limit, folded into one line (with their blue kills).",
-    "  e = events at that table: ban=<card>@$<cost>, pick=<menu>:<card> (a card chosen from a menu; menus: choose_next_mod, shop, eight_ball_reward, dev...), 8ball=<reward chosen>, trivia=ok/no, monty=ok/no (+ '(switched)' when the player tried the other pocket), shop=<pocket>@$<cash before>, hzban=<hazard> (a hazard banned), pawn_shop=<card>@$<price> (a card the bonus slot sold as the table ended, with the ability players see as The Scale; v9+), shredder=<card> (destroyed by The Shredder as the table ended, v11+), sponge=<card> (that table's hazards were soaked up by The Sponge, v11+), hourglass=<prize> (The Hourglass's prize, picked as this table started, v11+). Endless (v38+), at a lap's first table: lap=<n> (a new lap: the hand and bonus slot emptied), lap_offers=lap:<perk>+<drawback>+lap:<perk>+<drawback> (v46+: the lap screen's 2 options, each a perk with a drawback, tier_pick= the one picked; v47+, a Keep going run's Lap 2: start:<its ability>+<perk>+<drawback>, the same ability in both; v38-v45: perk:<id>+perk:<id>+drawback:<id>+drawback:<id>, 1 of each picked), lap_late=<drawback> (from lap 5 on: the drawback drawn at random, with +$50), lap_resurrect_offers (the Resurrect perk's own pick: revive:<card>; v38-v45 also lap_ability_offers, ability:<id>, for a perk that's gone), lap_cards=<card>+... (v46+: the 5 cards offered for the emptied hand, after the lap screen and extra_offers) and pick=lap_card:<card>. Endless from the menu (v39+), at T51: start_offers=start:<ability>+<perk>+<drawback>+start:<ability>+<perk>+<drawback> (v46+: the start screen's 2 options, each a bonus slot ability, a perk and a drawback; v39-v45: start:<ability>+<perk>+start:<ability>+<perk>+drawback:<id>+drawback:<id>, an ability with a perk, and a drawback). The extra_hazard drawback (v39+: 'An extra hazard each tier', picked by the player; v38's drew one at random every table): extra_offers=extra:<hazard>+... (1 of 2, or 2 of 3 with the drawback taken twice; v39-v40: one more offer) (picked right after the lap screen), or extra:<hazard> offers in tier_offers (a tier's start), and tier_pick=extra:<hazard>; the hazards picked are on every table of that tier, in hz=.",
+    "  e = events at that table: ban=<card>@$<cost>, pick=<menu>:<card> (a card chosen from a menu; menus: choose_next_mod, shop, eight_ball_reward, dev...), 8ball=<reward chosen>, trivia=ok/no, monty=ok/no (+ '(switched)' when the player tried the other pocket), shop=<pocket>@$<cash before>, hzban=<hazard> (a hazard banned), pawn_shop=<card>@$<price> (a card the bonus slot sold as the table ended, with the ability players see as The Scale; v9+), shredder=<card> (destroyed by The Shredder as the table ended, v11+), sponge=<card> (that table's hazards were soaked up by The Sponge, v11+), hourglass=<prize> (The Hourglass's prize, picked as this table started, v11+). Endless (v38+), at a lap's first table: lap=<n> (a new lap: the hand and bonus slot emptied), lap_offers=lap:<perk>+<hazard>&<hazard>...+lap:<perk>+<hazard>&... (v50+: the lap screen's 2 options, each a perk with Tier 1's hazards, one per lap after the first; tier_pick= the one picked; a Keep going run's Lap 2: start:<its ability>+<perk>+<hazard>, the same ability in both. v46-v49: lap:<perk>+<drawback>, v47-v49's Keep going Lap 2 start:<its ability>+<perk>+<drawback>; v38-v45: perk:<id>+perk:<id>+drawback:<id>+drawback:<id>, 1 of each picked), lap_late=<hazard>+... (v50+, from lap 5 on: Tier 1's hazards drawn at random, with +$50; v38-v49: the drawback drawn at random), lap_resurrect_offers (the Resurrect perk's own pick: revive:<card>; v38-v45 also lap_ability_offers, ability:<id>, for a perk that's gone), lap_cards=<card>+... (v46+: the 5 cards offered for the emptied hand, after the lap screen) and pick=lap_card:<card>. Endless from the menu (v39+), at T51: start_offers=start:<ability>+<perk>+<hazard>+start:<ability>+<perk>+<hazard> (v50+: the start screen's 2 options, each a bonus slot ability, a perk and Tier 1's hazard; v46-v49: start:<ability>+<perk>+<drawback>; v39-v45: start:<ability>+<perk>+start:<ability>+<perk>+drawback:<id>+drawback:<id>, an ability with a perk, and a drawback). v50+: every tier of a lap after the first has one extra hazard per lap after the first (drawn at random at the tier's start; Tier 1's from the lap screen), on every table of the tier after its own, all in hz=; each tier's blue cap is one higher per lap after the first; shop prices are x(1 + 0.5 per lap after the first). The extra_hazard drawback (v39-v49: 'An extra hazard each tier', picked by the player; v38's drew one at random every table): extra_offers=extra:<hazard>+... (1 of 2, or 2 of 3 with the drawback taken twice; v39-v40: one more offer) (picked right after the lap screen), or extra:<hazard> offers in tier_offers (a tier's start), and tier_pick=extra:<hazard>; the hazards picked are on every table of that tier, in hz=.",
     "  = <result> = how the attempt ended: win / win(alt) (destroyed all blues) / reset(pen) / reset(scr) / reset(ban) (a ban put the table back to its start) / lost / abandoned / closed (left open, and the game had moved on by the next load). shots, spares = spare shots left, $ = cash at the end, t = seconds, new>take/skip/ban/full = what happened to the New Card (full = the hand had no room), ff = fast-forward used, po=<s> = seconds of physics after the win (! = hit the time cap).",
     "S<table> = a shop visit: cash in -> cash out, seconds, and its events. shop=<pocket> = a pocket used: top_up (recharge a card), scrap (sell a card), mod_1..mod_4 (the cards for sale, one per color: Meta, Utility, Money, Destructive; from game v7, before that mod_1/mod_2 were two cards of any color), spare (+1 spare shot, v7+), ban (+1 ban slot, v7+). pick=shop:<card> = the card bought (v7+).",
     "END = how the run ended: won, lost@T<table>, or abandoned@T<table> (the run was reset), final cash, run time in minutes. ERR = game errors seen during the run (first line only, xN = times).",
@@ -1188,7 +1189,7 @@ function getTierOf(stage) {
 // ---- ENDLESS LAPS: an Endless run is laps of TIERS_PER_LAP tiers (50 tables): Classic's tier schedule, over and over.
 // Because a table's tier counts within its lap (getTierOf), everything a tier sets repeats each lap: the blue ball cap,
 // the table color and music, the "pay to take" price, the hazard schedule, the 8-ball table's chance, the shops. What
-// changes from lap to lap is in ENDLESS (the lap screen's perks and drawbacks). getLapOf counts laps from 0.
+// changes from lap to lap is in ENDLESS (the lap screen's perks, and ENDLESS'S CLIMB). getLapOf counts laps from 0.
 const TIERS_PER_LAP = 5;
 const TABLES_PER_LAP = TIERS_PER_LAP * TABLES_PER_TIER;
 // (the lap, counted from 1, of a table number in an Endless run whatever the run is now: for lifetime stats)
@@ -1220,22 +1221,26 @@ function isDeadSpareCard(id) {
   return SPARE_SHOT_CARDS.includes(id) && areSparesClosed();
 }
 // Endless's numbers (see ENDLESS):
-// - LAP_CHOICE_LAPS: how many lap screens offer a choice (1 of 2 options, each a perk with a drawback): the ends of laps
-//   1-3 (tables 50, 100, 150). From the end of lap 4 on, each lap screen gives LAP_LATE_CASH and one drawback at random.
+// - LAP_CHOICE_LAPS: how many lap screens offer a choice (1 of 2 options, each a perk with Tier 1's hazards): the ends of
+//   laps 1-3 (tables 50, 100, 150). From the end of lap 4 on, each lap screen gives LAP_LATE_CASH, and Tier 1's hazards
+//   are drawn at random.
+// - Each lap after the first is harder (see ENDLESS'S CLIMB): every tier gets one more hazard and one more blue ball
+//   than the lap before, and the shop's prices go up LAP_SHOP_PRICE_STEP of the normal price (+50%) each lap.
 // - LAP_CARD_CHOICES: every lap after the first starts with a card for the empty hand, 1 of this many (see
 //   openLapCardPick)
 // - ENDLESS_MAX_HAND_SLOTS: the most hand slots (Classic's 5, and a 6th from a lap perk: the hand's rows hold 3 and 3)
 // - LAP_CASH, LAP_CASH_CAP_RAISE, LAP_BAN_SLOTS, LAP_RESURRECT_COUNT: the perks' amounts
 // - ENDLESS_START: Endless picked from the main menu starts at Lap 2 (table 51), with a typical Classic win's hand: the
 //   play log's Classic wins (v16-v38) ended Table 50 with all 5 hand slots and a duration cap of about 9. Its spare
-//   shots and cash are far less than a win's (11 spares and $89 were the medians): just ENDLESS_START_SPARES (v46: 3,
-//   was 12) and $25 (v48; was $80). Its first screen picks 1 of 2 options, each
-//   a bonus slot ability with a perk and a drawback (see openEndlessStartScreen). A Classic run won and carried on with
+//   shots and cash are far less than a win's (11 spares and $89 were the medians): just ENDLESS_START_SPARES (v50: 5;
+//   v46-v49: 3, was 12) and $25 (v48; was $80). Its first screen picks 1 of 2 options, each a bonus slot ability, a perk
+//   and Tier 1's hazard (see openEndlessStartScreen). A Classic run won and carried on with
 //   "Keep going" starts Lap 2 with whatever it had instead, its spare shots too (see keepGoingIntoEndless).
 const LAP_CHOICE_LAPS = 3;
 const LAP_LATE_CASH = 50;
 const LAP_CARD_CHOICES = 5;
-const ENDLESS_START_SPARES = 3;
+const LAP_SHOP_PRICE_STEP = 0.5;
+const ENDLESS_START_SPARES = 5;
 const ENDLESS_START = {
   table: TABLES_PER_LAP + 1,
   get spares() {
@@ -1380,7 +1385,8 @@ const RUN_RULES = {
   // Endless (see ENDLESS): from the menu it starts at Lap 2 (ENDLESS_START); a won Classic run can also carry on into it
   // ("Keep going"), its run being Lap 1. Its tiers count within the lap (getTierOf), so the blue cap and the rest start
   // over each lap. After Lap 1: no spare shots at all (NO MORE SPARE SHOTS) and no tier picks (getTierOffers). Up to 6
-  // hand slots (the 6th is a lap perk), and the lap's perks and drawbacks change the blue cap's climb and the cash cap.
+  // hand slots (the 6th is a lap perk), the lap perks raise the cash cap, and each lap adds a blue ball to every tier's
+  // cap (ENDLESS'S CLIMB).
   endless: {
     finalStage: () => Infinity,
     startingShots: () => ENDLESS_START.spares, // (from the menu: see ENDLESS_START. "Keep going" keeps the Classic run's)
@@ -1390,8 +1396,9 @@ const RUN_RULES = {
     durationCap: () => RuleState.durationCap || BaseConfig.START_DURATION_CAP,
     durationCapPick: () => BaseConfig.DURATION_CAP_PICK,
     tierSpareReward: (tier) => (getLapOf(RuleState.currentStage) === 0 ? BaseConfig.TIER_SPARE_REWARDS[tier] || 0 : 0),
+    // (each lap after the first, every tier's cap is one higher than the lap before's: see ENDLESS'S CLIMB)
     blueCap: (tier) =>
-      BaseConfig.BASE_BLUE_CAP + tier * (BaseConfig.BLUE_CAP_TIER_INCREMENT + 2 * countLapDrawbacks("blue_cap")),
+      BaseConfig.BASE_BLUE_CAP + tier * BaseConfig.BLUE_CAP_TIER_INCREMENT + getLapOf(RuleState.currentStage),
     look: (tier) => tier,
     songTierCount: () => TIER_SONG_POOLS.length,
     songPool: (tier) => TIER_SONG_POOLS[Math.min(tier, TIER_SONG_POOLS.length - 1)],
@@ -1534,7 +1541,7 @@ const GameTips = [
   "Cards only move in and out of your bonus slot on the table setup screen.",
   "A card that goes into The Vault never counts down, and never comes out: it's yours, for better or worse, for the rest of the run.",
   "Vault Mode lets you play a whole run with one card locked in The Vault. Your best score with each card is shown in its list.",
-  `Endless never ends until your spare shots run out. Laps of 50 tables: the tiers start over each lap, and you keep everything but your hand and bonus slot card, and each new lap starts your empty hand with a card: pick 1 of ${LAP_CARD_CHOICES}. From the menu it starts at Lap 2 with only ${ENDLESS_START.spares} spare shots and $${ENDLESS_START.cash}, and you pick 1 of 2 options, each a bonus slot ability, a perk and a drawback. Or win a Classic run and tap Keep going to carry on with everything you have. After Lap 1 there are no tier picks and no spare shots from anything: the shop's are out of stock, and cards that give spares do nothing. Between laps you pick 1 of 2 options, each a perk with a drawback (from the fifth lap on, you get $50 and a drawback at random). Your furthest table is your Endless best.`,
+  `Endless never ends until your spare shots run out. Laps of 50 tables: the tiers start over each lap, and you keep everything but your hand and bonus slot card, and each new lap starts your empty hand with a card: pick 1 of ${LAP_CARD_CHOICES}. From the menu it starts at Lap 2 with only ${ENDLESS_START.spares} spare shots and $${ENDLESS_START.cash}, and you pick 1 of 2 options, each a bonus slot ability, a perk and Tier 1's hazard. Or win a Classic run and tap Keep going to carry on with everything you have. After Lap 1 there are no tier picks and no spare shots from anything: the shop's are out of stock, and cards that give spares do nothing. Each lap after the first adds a hazard and a blue ball to every tier, and the shop's prices go up by half again. Between laps you pick 1 of 2 options, each a perk with Tier 1's hazards (from the fifth lap on, you get $50 and they're drawn at random). Your furthest table is your Endless best.`,
   "There are many ways to make cash in the game, including: destroying blue balls, winning prizes, investing, and more.",
   "There are four ways to sell a card: in the shop, with the selling card, with the 8 ball, or on The Scale.",
   "There are {MOD_COUNT} unique cards in the game ({META_COUNT} Meta, {UTILITY_COUNT} Utility, {MONEY_COUNT} Money, {ANTI_BLUE_COUNT} Destructive, {WHITE_COUNT} Ban Me), and {HAZARD_COUNT} hazards.",
@@ -3670,11 +3677,10 @@ const RuleState = {
   tierOfferBag: safeParse("billiards_tier_offer_bag", null),
   // The Sponge's claim on a tier: { tier, cardId } of the card that first soaked up a table this tier (see isSpongeSoaking)
   spongeClaim: safeParse("billiards_sponge_claim", null),
-  // ---- Endless (see ENDLESS): the lap perks and drawbacks picked so far (an id per pick), whether a drawback disabled
-  // the bonus slot, where this lap's hazards start in rolledHazards, the lap start whose hand has been emptied, the
+  // ---- Endless (see ENDLESS): the lap perks picked so far (an id per pick), whether a drawback disabled the bonus slot
+  // (v40-v49 had drawbacks: a run from then can still have it), where this lap's hazards start in rolledHazards, the lap start whose hand has been emptied, the
   // Endless best from before the run (the left rail's "Best"), and what cost the last spare shot (the end screen's)
   lapPerks: safeParse("billiards_lap_perks", []),
-  lapDrawbacks: safeParse("billiards_lap_drawbacks", []),
   bonusSlotDisabled: SaveStore.get("billiards_bonus_disabled") === "true",
   lapHazardStart: parseInt(SaveStore.get("billiards_lap_hazard_start"), 10) || 0,
   lapStartedAt: parseInt(SaveStore.get("billiards_lap_started"), 10) || 0,
@@ -3685,7 +3691,7 @@ const RuleState = {
   // did, already counted in the lifetime stats (see keepGoingIntoEndless)
   endlessFromClassic: SaveStore.get("billiards_endless_from_classic") === "true",
   keepGoingPlayMs: parseInt(SaveStore.get("billiards_keep_going_ms"), 10) || 0,
-  // The extra hazards picked for this tier (the "An extra hazard each tier" drawback: see EXTRA HAZARD PICKS)
+  // Endless: this tier's extra hazards, on every table of it (see EXTRA HAZARDS)
   tierExtraHazards: safeParse("billiards_tier_extra_hazards", []),
   // Locked pockets: they're open on this attempt at the table (its first shot is over, see the hazard)
   pocketsUnlocked: SaveStore.get("billiards_pockets_unlocked") === "true",
@@ -3977,12 +3983,12 @@ const DerivedState = {
 
   getShopPricing: function () {
     const halfOff = this.isHalfOffActive();
-    // (Endless's "shop prices double" drawback doubles them again each time it's taken, but a price never goes past the
-    // cash cap, so everything stays affordable: a $50 spare doubled is $99 with the usual cap. See ENDLESS.)
-    const doublings = isEndlessRun() ? countLapDrawbacks("shop_prices") : 0;
+    // (Endless: each lap after the first adds LAP_SHOP_PRICE_STEP of the price, +50% (Lap 2 x1.5, Lap 3 x2, Lap 4
+    // x2.5...), rounded, but a price never goes past the cash cap, so everything stays affordable. See ENDLESS'S CLIMB.)
+    const mult = getLapShopPriceMult();
     const price = (base) => {
       let p = halfOff ? Math.floor(base / 2) : base;
-      return doublings > 0 ? Math.min(getCashCap(), p * Math.pow(2, doublings)) : p;
+      return mult > 1 ? Math.min(getCashCap(), Math.round(p * mult)) : p;
     };
     return {
       topUpCost: price(BaseConfig.SHOP_TOP_UP_COST),
@@ -4099,7 +4105,7 @@ const CardLibrary = [
     category: "meta",
     title: "Hazard will be ignored or shuffled",
     priority: 1,
-    description: "There's an equal chance the current table's hazard will either be ignored, or shuffled to a different hazard. In the final tier, each of the table's two hazards is ignored or shuffled separately.",
+    description: "There's an equal chance the current table's hazard will either be ignored, or shuffled to a different hazard. When a table has more than one hazard, each is ignored or shuffled separately.",
     execute: () => (RuleState.isHazardShuffled = true)
   },
   {
@@ -5816,7 +5822,6 @@ function saveProgress(force = false) {
     put("billiards_tier_offer_bag", JSON.stringify(RuleState.tierOfferBag || null));
     put("billiards_sponge_claim", JSON.stringify(RuleState.spongeClaim || null));
     put("billiards_lap_perks", JSON.stringify(RuleState.lapPerks || []));
-    put("billiards_lap_drawbacks", JSON.stringify(RuleState.lapDrawbacks || []));
     put("billiards_bonus_disabled", String(!!RuleState.bonusSlotDisabled));
     put("billiards_lap_hazard_start", String(RuleState.lapHazardStart || 0));
     put("billiards_lap_started", String(RuleState.lapStartedAt || 0));
@@ -7891,12 +7896,10 @@ function generateStage() {
       if (RuleState.isShopActive) {
         setupStagePhase1(false);
       } else if (isLapStart(RuleState.currentStage)) {
-        // A new lap of Endless: the lap screen (its options; Endless's start screen at a run's start) instead of Tier
-        // 1's screen, then any extra hazards to pick for Tier 1 (see EXTRA HAZARD PICKS), then a card for the empty
-        // hand (see openLapCardPick), then the New Card
-        openLapScreen(() =>
-          openExtraHazardPick(() => openLapCardPick(() => advanceStageCards(() => setupStagePhase1(false))))
-        );
+        // A new lap of Endless: the lap screen (its options, which give Tier 1 its hazards; Endless's start screen at a
+        // run's start) instead of Tier 1's screen, then a card for the empty hand (see openLapCardPick), then the New
+        // Card
+        openLapScreen(() => openLapCardPick(() => advanceStageCards(() => setupStagePhase1(false))));
       } else if (isTierStart(RuleState.currentStage)) {
         // The first table of a tier: the tier screen first (its news, hazard and pick), then the New Card
         openTierScreen(() => advanceStageCards(() => setupStagePhase1(false)));
@@ -7953,7 +7956,7 @@ function prepareNextTableHazards() {
   let tier = getTierOf(RuleState.currentStage);
 
   if (isTierStart(RuleState.currentStage)) {
-    RuleState.tierExtraHazards = []; // (a new tier picks its own: see EXTRA HAZARD PICKS)
+    RuleState.tierExtraHazards = []; // (a new tier draws its own below: see EXTRA HAZARDS)
     let pre = RuleState.previewedNextHazard;
     if (pre === "Assorted" || pre === "None") {
       RuleState.previewedNextHazard = null;
@@ -8013,7 +8016,12 @@ function prepareNextTableHazards() {
       (h) => h && RuleState.bannedHazards.includes(h)
     );
   }
-  applyExtraTableHazards(); // (Endless's "An extra hazard each tier" drawback: see EXTRA HAZARD PICKS)
+  // (Endless: a tier's extra hazards, drawn at its start once its own are rolled, so they're never the same ones. A
+  // lap's Tier 1 with options gets them from the option picked instead: see EXTRA HAZARDS.)
+  if (isTierStart(RuleState.currentStage) && !isLapStartWithOptions()) {
+    RuleState.tierExtraHazards = drawExtraHazards(getExtraHazardCount(), getStableRandom("tierExtraHazards"));
+  }
+  applyExtraTableHazards();
 }
 // ---- A tier's hazard, rolled (Classic's Tiers 2-4, and the same tiers of each Endless lap): one the run hasn't had and
 // isn't banned, seeded by the run, the tier and the lap, so the preview card's early roll (see handleCardRemoval) and
@@ -8030,54 +8038,32 @@ function rollTierHazard(tier) {
   let localRandom = createPRNG(RuleState.runSeed + tier * 1234 + getLapOf(RuleState.currentStage) * 99991);
   return pool[Math.floor(localRandom() * pool.length)];
 }
-// ---- EXTRA HAZARD PICKS: Endless's "An extra hazard each tier" drawback (see ENDLESS). At the start of each tier, for
-// each time the drawback was taken, the player picks one more hazard for the tier, out of offers (1 of 2; 2 of 3 when
-// taken twice...: v39-v40 offered one more), and it's on every table of the tier, after the table's own hazards. The offers are hazards that aren't
-// this lap's or the table's own, banned, or already picked, seeded by the table (reloading offers the same ones). They're
-// picked on the tier screen; at a lap's first tier, whose screen is the lap screen, on a screen of their own right after
-// it (openExtraHazardPick), which also covers the drawback just taken there. They aren't the run's hazards: the tier
-// rolls and the final tier's pairs never use them, and the preview card doesn't show them. (Before v39 the extra hazard
-// was drawn at random for every table.)
-const EXTRA_HAZARD_SPARE_OFFERS = 1; // (offers beyond the picks needed)
+// ---- EXTRA HAZARDS: each Endless lap after the first adds one hazard to every tier (see ENDLESS'S CLIMB): Lap 2's
+// tiers have 1, 2, 2, 2 and 2 + 1 (the final tier's two assorted, then the extra), Lap 3's 2, 3, 3, 3 and 2 + 2... A
+// tier's extra hazards are drawn at its start and are on every table of it, after the table's own hazards: they never
+// shuffle with the final tier's assorted pair. They're hazards that aren't this lap's own (the tier rolls), the
+// table's, or banned, seeded by the tier's first table (reloading draws the same ones). A lap's Tier 1 (no hazards of
+// its own) gets them from its lap screen: with options, each option has a set of them, and the one picked is the tier's
+// (see applyLapOption); without, they're drawn at random like any tier's. They aren't the run's hazards: the tier rolls
+// and the final tier's pairs never use them, and the preview card doesn't show them. (v39-v49: they came from the "An
+// extra hazard each tier" drawback, picked out of offers at each tier's start; before v39 drawn for every table.)
 function getExtraHazardCount() {
-  return isEndlessRun() ? countLapDrawbacks("extra_hazard") : 0;
+  return isEndlessRun() ? getLapOf(RuleState.currentStage) : 0;
 }
-// The tier screen's group for the extra hazards still to pick this tier, or null
-function getExtraHazardGroup() {
-  let needed = getExtraHazardCount() - (RuleState.tierExtraHazards || []).length;
-  if (needed <= 0 || RuleState.isShopActive) return null;
-  let used = new Set([...getRolledHazards(), ...getRolledHazardList(), ...(RuleState.tierExtraHazards || [])]);
+// A lap's Tier 1 whose lap screen has options (its hazards come from the one picked: see getLapOffers)
+function isLapStartWithOptions() {
+  let lap = getLapOf(RuleState.currentStage);
+  return isEndlessRun() && lap >= 1 && lap <= LAP_CHOICE_LAPS && isLapStart(RuleState.currentStage);
+}
+// count hazards drawn for the tier (fewer if not enough are left): not this lap's own, the table's, banned, or in
+// exclude
+function drawExtraHazards(count, random, exclude = []) {
+  if (count <= 0) return [];
+  let used = new Set([...getRolledHazards(), ...getRolledHazardList(), ...exclude]);
   let pool = HazardLibrary.map((h) => h.id).filter((h) => !used.has(h) && !RuleState.bannedHazards.includes(h));
-  let offers = shuffledWith(getStableRandom("extraHazardOffers"), pool).slice(0, needed + EXTRA_HAZARD_SPARE_OFFERS);
-  if (!offers.length) return null;
-  let picks = Math.min(needed, offers.length);
-  return {
-    heading: picks > 1 ? `Pick ${picks} extra hazards for this tier:` : "Pick this tier's extra hazard:",
-    offers: offers.map((h) => "extra:" + h),
-    picks,
-    stacked: true // (one above the other: a hazard's name and what it does need the width)
-  };
+  return shuffledWith(random, pool).slice(0, count);
 }
-// An extra hazard picked: on this table now, and every table of the tier (see applyExtraTableHazards)
-function pickTierExtraHazard(id) {
-  if (!HazardLibrary.some((h) => h.id === id)) return;
-  RuleState.tierExtraHazards = [...(RuleState.tierExtraHazards || []), id];
-  applyExtraTableHazards();
-}
-// The extra hazards' own screen, after the lap screen (or Endless's start screen): only when there are some to pick
-function openExtraHazardPick(done) {
-  let group = getExtraHazardGroup();
-  if (!group) return done();
-  let tier = getTierOf(RuleState.currentStage);
-  let html = `
-    <div class="tier-head">
-      <div class="tier-num" style="background: ${getTierFelt(tier)}">${tier + 1}</div>
-      <div><div class="tier-eyebrow">Lap ${getLapOf(RuleState.currentStage) + 1} · Drawback</div> <div class="tier-title">Extra hazard</div></div>
-    </div>
-    <div class="tier-news"><div class="tier-news-line">It's on every table of Tier ${tier + 1}, on top of the tier's own hazards.</div></div>`;
-  openTierScreen(done, { announceHtml: html, drawn: { groups: [group], offers: group.offers }, logEvent: "extra_offers" });
-}
-// The table's hazards: its own (the first TABLE_HAZARD_SLOTS slots), then the tier's picked extra hazards (running this
+// The table's hazards: its own (the first TABLE_HAZARD_SLOTS slots), then the tier's extra hazards (running this
 // again for the same table replaces them, it never piles them up)
 function applyExtraTableHazards() {
   let slots = getRolledHazards();
@@ -8638,7 +8624,6 @@ function clearRunState() {
   RuleState.runMode = "classic";
   RuleState.vaultModeCard = null;
   RuleState.lapPerks = []; // (Endless: see ENDLESS)
-  RuleState.lapDrawbacks = [];
   RuleState.bonusSlotDisabled = false;
   RuleState.lapHazardStart = 0;
   RuleState.lapStartedAt = 0;
@@ -13728,9 +13713,13 @@ function loadTableHazards() {
 // swapped for another hazard. Seeded per table and worked out once per table, so a ban can empty a slot for good.
 function getHazardShuffle() {
   let c = RuleState.hazardShuffle;
-  if (c && c.stage === RuleState.currentStage && c.seed === RuleState.runSeed) return c.picks;
-  let localRandom = createPRNG(RuleState.runSeed + RuleState.currentStage * 7777);
   let rolled = getRolledHazards();
+  // (kept for the table, and for the hazards it was worked out from: a table's hazards can change after it's first
+  // asked, e.g. Endless's Tier 1 hazards, given by the lap screen's option after the screen has shown the table, v50)
+  let key = rolled.join(",");
+  if (c && c.stage === RuleState.currentStage && c.seed === RuleState.runSeed && (c.key === undefined || c.key === key))
+    return c.picks;
+  let localRandom = createPRNG(RuleState.runSeed + RuleState.currentStage * 7777);
   let last = getLastHazards();
   let picks = rolled.map(() => null); // (one per slot)
   rolled.forEach((h, i) => {
@@ -13745,7 +13734,7 @@ function getHazardShuffle() {
     );
     picks[i] = available.length ? available[Math.floor(localRandom() * available.length)] : null;
   });
-  RuleState.hazardShuffle = { stage: RuleState.currentStage, seed: RuleState.runSeed, picks: picks };
+  RuleState.hazardShuffle = { stage: RuleState.currentStage, seed: RuleState.runSeed, key, picks: picks };
   return picks;
 }
 // ---- The hazards in effect right now (after the shuffle card, if it's in play). None in the shop: it still holds the
@@ -18474,7 +18463,7 @@ function retryRun() {
 // ---- KEEP GOING: a won Classic run can carry on into Endless from its end screen ("Keep going", in place of "Play
 // again"). The win stays counted (lifetime stats, Classic's best). The run becomes an Endless run whose Lap 1 was that
 // Classic run, and goes on with everything it has (spare shots, cash, hand slots, duration cap, the bonus slot's
-// ability): the lap screen comes next, as at any lap's end (its perk and drawback, the hand and bonus slot emptied),
+// ability): the lap screen comes next, as at any lap's end (its options, the hand and bonus slot emptied),
 // then Table 51. So a strong Classic run is a better start than Endless from the menu (see ENDLESS_START). Its play
 // time so far went into the lifetime stats with the win, so the Endless end adds only the time since (keepGoingPlayMs).
 // Nothing is saved until Table 51 is dealt: reopening the game before then shows the win again, with its button.
@@ -21427,28 +21416,22 @@ const TIER_OFFER_DEFS = {
       `${RuleState.bannedCards.includes(id) ? "Banned" : "Destroyed"}. ${CardLibrary.find((d) => d.id === id).description || ""}`,
     color: THEME.white
   },
-  // (Endless's options, 1 of 2: the lap screen's, a perk with a drawback, "lap:<perk>+<drawback>", and the start
-  // screen's from the menu, a bonus slot ability first, "start:<ability>+<perk>+<drawback>": see ENDLESS. Each is drawn
-  // as its parts, one under the other: see tierOfferInnerHtml.)
+  // (Endless's options, 1 of 2: the lap screen's, a perk with Tier 1's hazards, "lap:<perk>+<hazard>&<hazard>...", and
+  // the start screen's (and Keep going's Lap 2), a bonus slot ability first, "start:<ability>+<perk>+<hazards>": see
+  // ENDLESS. Each is drawn as its parts, one under the other: see tierOfferInnerHtml.)
   lap: {
     parts: (arg) => {
-      let [perk, drawback] = arg.split("+");
-      return getLapOptionParts(null, perk, drawback);
+      let [perk, hazards] = arg.split("+");
+      return getLapOptionParts(null, perk, hazards);
     },
     color: THEME.ink
   },
   start: {
     parts: (arg) => {
-      let [ability, perk, drawback] = arg.split("+");
-      return getLapOptionParts(ability, perk, drawback);
+      let [ability, perk, hazards] = arg.split("+");
+      return getLapOptionParts(ability, perk, hazards);
     },
     color: THEME.ink
-  },
-  // (Endless's "An extra hazard each tier" drawback: a hazard picked for the tier, "extra:<id>", see EXTRA HAZARD PICKS)
-  extra: {
-    label: (id) => hazardTitle(id),
-    tip: (id) => getHazardDescription(id),
-    color: THEME.red
   }
 };
 const TIER_OFFER_COUNT = 2;
@@ -21476,19 +21459,23 @@ function getTierOfferDef(offer) {
   };
 }
 // An Endless option's parts, each { kind, color, name, tip }: the bonus slot ability (the start screen's only), the
-// perk, then the drawback
-function getLapOptionParts(ability, perk, drawback) {
+// perk, then Tier 1's hazards, one each, by name only (hazards: their ids joined by "&", see getLapOptionHazards). A
+// hazard's name says what it does well enough, and with what each does, Lap 4's options (three hazards each) were too
+// tall for a phone; the tier screen and the hazard strip show the whole description.
+function getLapOptionParts(ability, perk, hazards) {
   let parts = [];
   if (ability && STASH_ABILITY_DEFS[ability]) {
     let a = STASH_ABILITY_DEFS[ability];
     parts.push({ kind: "Ability", color: THEME.ink, name: a.name, tip: a.rule });
   }
   if (LAP_PERKS[perk]) parts.push({ kind: "Perk", color: THEME.green, name: LAP_PERKS[perk].label(), tip: LAP_PERKS[perk].tip() });
-  if (LAP_DRAWBACKS[drawback]) {
-    let d = LAP_DRAWBACKS[drawback];
-    parts.push({ kind: "Drawback", color: THEME.red, name: d.label(), tip: d.tip() });
-  }
+  splitLapHazards(hazards).forEach((h) => {
+    parts.push({ kind: "Hazard", color: THEME.red, name: hazardTitle(h), tip: "" });
+  });
   return parts;
+}
+function splitLapHazards(hazards) {
+  return (hazards || "").split("&").filter((h) => HazardLibrary.some((d) => d.id === h));
 }
 // An offer's button contents: a strip naming its kind, then its name and what it does. An Endless option (see
 // getLapOptionParts) is "Option 1" or "Option 2" (index: its place in its group), then a row for each part: a small
@@ -21503,7 +21490,7 @@ function tierOfferInnerHtml(offer, index) {
       .map(
         (p) =>
           `<div class="lap-option-row"><div class="lap-option-tag" style="background: ${p.color}; color: ${themeTextOn(p.color)}">${p.kind}</div>` +
-          `<div class="lap-option-text"><div class="lap-option-name">${p.name}</div><div class="tier-offer-tip">${p.tip}</div></div></div>`
+          `<div class="lap-option-text"><div class="lap-option-name">${p.name}</div>${p.tip ? `<div class="tier-offer-tip">${p.tip}</div>` : ""}</div></div>`
       )
       .join("");
     return head(`Option ${index + 1}`, def.color) + `<div class="tier-offer-body lap-option-body">${rows}</div>`;
@@ -21580,12 +21567,9 @@ function shuffledWith(random, list) {
 // until the caller keeps the bag (openTierScreen does, as the offers are shown).
 function getTierOffers() {
   if (RuleState.progression === "legacy") return { groups: [], offers: [], bag: RuleState.tierOfferBag };
-  // (Endless after its first lap: no tier picks, the tier screen is its news and hazard, and the tier's extra hazards to
-  // pick if the run has that drawback. See ENDLESS and EXTRA HAZARD PICKS.)
+  // (Endless after its first lap: no tier picks, the tier screen is its news and hazards. See ENDLESS.)
   if (getLapOf(RuleState.currentStage) > 0) {
-    let extra = getExtraHazardGroup();
-    let groups = extra ? [extra] : [];
-    return { groups, offers: groups.flatMap((g) => g.offers), bag: RuleState.tierOfferBag };
+    return { groups: [], offers: [], bag: RuleState.tierOfferBag };
   }
   // (Vault Mode: no reward picks and no bag. From Tier 2 on, the tier's hazards are picked here, from offers: see VAULT
   // MODE'S HAZARD PICKS.)
@@ -21664,8 +21648,6 @@ function applyTierOffer(offer, done) {
     return;
   } else if (offer.startsWith("revive:")) {
     reviveCard(offer.split(":")[1]); // ("Resurrect 2 cards": see openResurrectPick)
-  } else if (offer.startsWith("extra:")) {
-    pickTierExtraHazard(offer.split(":")[1]); // (see EXTRA HAZARD PICKS)
   } else if (offer.startsWith("ability:")) {
     // (a card already in the slot stays, and follows the new ability's rules from now on)
     RuleState.stashAbility = offer.split(":")[1];
@@ -21715,19 +21697,26 @@ function buildTierAnnounceHtml() {
       ? "Every table uses two of this lap's hazards at once."
       : "Every table uses two of your previous hazards at once.";
   }
-  // (Endless: the lap's drawback, extra hazards picked below for every table of the tier: see EXTRA HAZARD PICKS)
-  let extraHazards = getExtraHazardCount();
-  if (extraHazards > 0 && hazardHtml === null) {
-    hazardTip +=
-      (hazardTip ? " Plus" : "Plus") +
-      ` ${extraHazards === 1 ? "an extra hazard" : extraHazards + " extra hazards"} on every table of the tier: your pick, below.`;
-  }
-  if (hazardHtml === null)
+  // (Endless: the tier's extra hazards, on every table of it, under its own: see EXTRA HAZARDS. Each was drawn at random,
+  // so each shuffles in.)
+  let entries = [];
+  if (hazardHtml === null) {
+    let extras = isEndlessRun() ? RuleState.tierExtraHazards || [] : [];
+    if (!(tier === 0 && extras.length)) entries.push({ name: hazardName, tip: hazardTip, drawn: hazardDrawn });
+    extras.forEach((h) => entries.push({ name: hazardTitle(h), tip: getHazardDescription(h), drawn: true }));
+    let count = entries.filter((e) => e.name !== "None").length;
     hazardHtml =
-      `<div class="tier-hazard"${hazardDrawn ? ' data-drawn="1"' : ""}><div class="tier-hazard-head">Hazard</div>` +
-      `<div class="tier-hazard-body"><div class="tier-hazard-name">${hazardName}</div>` +
-      (hazardTip ? `<div class="tier-hazard-tip">${hazardTip}</div>` : "") +
-      `</div></div>`;
+      `<div class="tier-hazard"><div class="tier-hazard-head">${count > 1 ? `Hazards (${count})` : "Hazard"}</div>` +
+      entries
+        .map(
+          (e) =>
+            `<div class="tier-hazard-body"${e.drawn ? ' data-drawn="1"' : ""}><div class="tier-hazard-name">${e.name}</div>` +
+            (e.tip ? `<div class="tier-hazard-tip">${e.tip}</div>` : "") +
+            `</div>`
+        )
+        .join("") +
+      `</div>`;
+  }
 
   let spareLine = "";
   let spareReward = getTierSpareReward(tier);
@@ -21799,7 +21788,7 @@ function showTierPickOnScreen(offer, section, btn) {
     pop(el, `+${BaseConfig.TIER_PICK_SPARES}`);
   } else if (offer === "cash") {
     pop(btn.querySelector(".tier-offer-name"), `+$${getTierPickCash()}`);
-  } else if (["hazard:", "lap:", "revive:", "start:", "extra:"].some((kind) => offer.startsWith(kind))) {
+  } else if (["hazard:", "lap:", "revive:", "start:"].some((kind) => offer.startsWith(kind))) {
     // (nothing to update: the picks stay on screen a moment, so they're seen)
   } else {
     return false;
@@ -21815,17 +21804,19 @@ function showTierPickOnScreen(offer, section, btn) {
 //   if they ran out: see startNewLap), and the blue ball cap (it follows each lap's tiers).
 // - After Lap 1: no tier picks (getTierOffers), and no spare shots from anything (NO MORE SPARE SHOTS): the spares
 //   the run has are all it gets.
-// - The lap screen: at the ends of laps 1 to LAP_CHOICE_LAPS, 1 of 2 options, each a perk with a drawback (v46: they
-//   were picked apart, a perk 1 of 2 and a drawback 1 of 2), both for the rest of the run. Later lap screens give
-//   LAP_LATE_CASH and a drawback at random, no choice. Offers can come up again (the 6th hand slot only while there's
-//   room for it, Resurrect only while there are LAP_RESURRECT_COUNT cards to bring back and room in the hand for all of
-//   them, a drawback only while it would do something), the two options never have the same perk or the same drawback,
-//   and an option's drawback never cancels out its perk (isLapClash). "An extra hazard each tier" has its
-//   picks at every tier's start (EXTRA HAZARD PICKS). The bonus slot's ability is only picked once, at the start
-//   (Classic's Tier 3, or Endless's start screen from the menu): v38-v45's "A new bonus slot ability" perk is gone.
-//   Keep going's Lap 2 options look like the start screen's, with the run's ability in both (see getLapOffers).
-// - Then, every new lap: the extra hazards to pick, if the run has that drawback (they come first, so the card can
-//   answer them), and a card for the empty hand, 1 of LAP_CARD_CHOICES (openLapCardPick).
+// - Each lap after the first is harder than the one before (ENDLESS'S CLIMB): a hazard and a blue ball more in every
+//   tier, and higher shop prices.
+// - The lap screen: at the ends of laps 1 to LAP_CHOICE_LAPS, 1 of 2 options, each a perk (for the rest of the run) with
+//   Tier 1's hazards (one per lap after the first: see EXTRA HAZARDS). Later lap screens give LAP_LATE_CASH, and Tier
+//   1's hazards are drawn at random. Perks can come up again (the 6th hand slot only while there's room for it,
+//   Resurrect only while there are LAP_RESURRECT_COUNT cards to bring back and room in the hand for all of them), and
+//   the two options never have the same perk or a hazard in common. The bonus slot's ability is only picked once, at the
+//   start (Classic's Tier 3, or Endless's start screen from the menu): v38-v45's "A new bonus slot ability" perk is
+//   gone. Keep going's Lap 2 options look like the start screen's, with the run's ability in both (see getLapOffers).
+//   (v40-v49 had drawbacks instead of hazards: shop prices doubled, more blue balls, an extra hazard each tier (picked),
+//   half the spare shots lost, the duration cap halved, a hand slot lost, the bonus slot disabled.)
+// - Then, every new lap: a card for the empty hand, 1 of LAP_CARD_CHOICES (openLapCardPick), after the lap screen, so
+//   it can answer Tier 1's hazards.
 // - The lap screen comes before the next table is saved, like a tier screen, so reopening the game there moves on from
 //   the lap's last table again (see resumePendingWin): the hand is emptied again from the saved one, and the offers
 //   (seeded by the table, see getStableRandom) are the same.
@@ -21872,83 +21863,14 @@ const LAP_PERKS = {
     // (nothing to apply: the cash cap counts these picks, see RUN RULES)
   }
 };
-const LAP_DRAWBACKS = {
-  shop_prices: {
-    label: () => "Shop prices double",
-    tip: () => "Every price in the shop doubles, but never goes past your cash cap."
-    // (the shop's prices count these picks: see getShopPricing)
-  },
-  extra_hazard: {
-    label: () => "An extra hazard each tier",
-    tip: () => {
-      let n = countLapDrawbacks("extra_hazard") + 1;
-      return (
-        `At the start of every tier you pick ${n === 1 ? "a hazard" : n + " hazards"} (out of ` +
-        `${n + EXTRA_HAZARD_SPARE_OFFERS}) to add to every table of that tier, on top of its own.`
-      );
-    }
-    // (its pick comes after the lap screen, then at each tier's start: see EXTRA HAZARD PICKS)
-  },
-  blue_cap: {
-    label: () => "More blue balls",
-    tip: () => {
-      let climb = BaseConfig.BLUE_CAP_TIER_INCREMENT + 2 * countLapDrawbacks("blue_cap");
-      return `The blue ball cap climbs +${climb + 2} a tier instead of +${climb}.`;
-    }
-    // (the blue cap counts these picks: see RUN RULES)
-  },
-  half_spares: {
-    label: () => "Lose half your spare shots",
-    tip: () => {
-      let spares = Math.max(0, RuleState.shotsRemaining);
-      let lost = Math.floor(spares / 2);
-      return `You have ${spares}: ${lost} of them ${lost === 1 ? "goes" : "go"}.`;
-    },
-    can: () => RuleState.shotsRemaining >= 2, // (with 0 or 1 it would take none)
-    apply: () => {
-      RuleState.shotsRemaining -= Math.floor(Math.max(0, RuleState.shotsRemaining) / 2);
-      UIState.spareShotsAnimStart = performance.now();
-    }
-  },
-  duration_cap: {
-    label: () => "Duration cap halved",
-    tip: () => `From ${RuleState.durationCap} to ${Math.ceil(RuleState.durationCap / 2)}.`,
-    can: () => RuleState.durationCap > 1,
-    apply: () => {
-      RuleState.durationCap = Math.max(1, Math.ceil(RuleState.durationCap / 2)); // (rounded up: 5 halves to 3)
-    }
-  },
-  hand_slot: {
-    label: () => "Lose a hand slot",
-    tip: () => `From ${getHandSize()} hand slots to ${getHandSize() - 1}.`,
-    can: () => getHandSize() > 1,
-    apply: () => {
-      RuleState.handSize = Math.max(1, getHandSize() - 1);
-    }
-  },
-  disable_bonus: {
-    label: () => "Bonus slot disabled",
-    tip: () => `${STASH_ABILITY_DEFS[getStashAbility()].name} and the bonus slot are gone for the rest of the run.`,
-    can: () => !RuleState.bonusSlotDisabled && !!STASH_ABILITY_DEFS[getStashAbility()],
-    apply: () => {
-      RuleState.stashAbility = "none";
-      RuleState.bonusSlotDisabled = true;
-    }
-  }
-};
-// A perk and the drawback that would undo it: never in the same option. (+1 hand slot and Lose a hand slot; and
-// Resurrect with Lose a hand slot when the slot lost would leave too few for all its cards: the drawback comes first,
-// see applyLapOption.)
-function isLapClash(perk, drawback) {
-  if (perk === "hand_slot" && drawback === "hand_slot") return true;
-  if (perk === "resurrect" && drawback === "hand_slot") return getHandSize() - 1 - getHandSlotsUsed() < LAP_RESURRECT_COUNT;
-  return false;
+// ---- ENDLESS'S CLIMB: each lap after the first, counted from Lap 1 (getLapOf: Lap 2 is 1), adds to every tier one
+// hazard (EXTRA HAZARDS) and one blue ball (the blue cap: see RUN RULES), and LAP_SHOP_PRICE_STEP of the normal price to
+// the shop's prices (getShopPricing). Lap 2's Tier 1 has 1 hazard and a blue cap of 3; Lap 3's, 2 and 4.
+function getLapShopPriceMult() {
+  return isEndlessRun() ? 1 + LAP_SHOP_PRICE_STEP * getLapOf(RuleState.currentStage) : 1;
 }
 function countLapPerks(id) {
   return (RuleState.lapPerks || []).filter((p) => p === id).length;
-}
-function countLapDrawbacks(id) {
-  return (RuleState.lapDrawbacks || []).filter((p) => p === id).length;
 }
 const canLapPick = (def) => !def.can || def.can();
 // Banned and destroyed cards that could come back: still in the game, and not in hand (banned ones first)
@@ -21956,44 +21878,40 @@ function getResurrectableCards() {
   let ids = [...RuleState.bannedCards, ...RuleState.deletedMods];
   return ids.filter((id, i) => ids.indexOf(id) === i && CardLibrary.some((d) => d.id === id) && !isCardOwned(id));
 }
-// Two options to pick 1 of (see ENDLESS), each a perk with a drawback: two different perks from perkPool, and for each,
-// the first drawback left (shuffled) that doesn't cancel out its perk (isLapClash), isn't the other option's, and isn't
-// in excludeDrawbacks. With abilities (the start screen's two different ones, or Keep going's Lap 2, the run's own
-// ability twice), each option starts with one of them:
-// "start:<ability>+<perk>+<drawback>"; otherwise "lap:<perk>+<drawback>".
-function drawLapOptions(random, perkPool, excludeDrawbacks = [], abilities = null) {
+// Two options to pick 1 of (see ENDLESS), each a perk with Tier 1's hazards: two different perks from perkPool, and for
+// each, getExtraHazardCount hazards, drawn as a tier's extra hazards are (see EXTRA HAZARDS), none in both. With
+// abilities (the start screen's two different ones, or Keep going's Lap 2, the run's own ability twice), each option
+// starts with one of them: "start:<ability>+<perk>+<hazard>&<hazard>..."; otherwise "lap:<perk>+<hazard>&...".
+function drawLapOptions(random, perkPool, abilities = null) {
   let perks = shuffledWith(random, perkPool.filter((id) => LAP_PERKS[id] && canLapPick(LAP_PERKS[id]))).slice(0, 2);
-  let drawbacks = shuffledWith(
-    random,
-    Object.keys(LAP_DRAWBACKS).filter((id) => canLapPick(LAP_DRAWBACKS[id]) && !excludeDrawbacks.includes(id))
-  );
-  let options = [];
-  perks.forEach((perk, i) => {
-    let d = drawbacks.findIndex((id) => !isLapClash(perk, id));
-    if (d < 0) return;
-    let drawback = drawbacks.splice(d, 1)[0];
-    options.push(abilities ? `start:${abilities[i]}+${perk}+${drawback}` : `lap:${perk}+${drawback}`);
+  let count = getExtraHazardCount();
+  let taken = [];
+  return perks.map((perk, i) => {
+    let hazards = drawExtraHazards(count, random, taken);
+    taken.push(...hazards);
+    let tail = `${perk}+${hazards.join("&")}`;
+    return abilities ? `start:${abilities[i]}+${tail}` : `lap:${tail}`;
   });
-  return options;
+}
+// An option's hazards (see drawLapOptions)
+function getLapOptionHazards(offer) {
+  let parts = offer.split(":")[1].split("+");
+  return splitLapHazards(offer.startsWith("start:") ? parts[2] : parts[1]);
 }
 // The options' group on the tier screen: one above the other (an option's parts need the width)
 function lapOptionsGroup(options) {
   return { groups: [{ heading: "Pick one:", offers: options, stacked: true }], offers: options };
 }
 // The lap screen's offers: { groups (the two options, see drawLapOptions), offers, late }. From the end of lap
-// LAP_CHOICE_LAPS + 1 on, no groups: late is the drawback drawn at random (or null if none would do anything).
+// LAP_CHOICE_LAPS + 1 on, no groups: late (true) says the lap gives LAP_LATE_CASH, Tier 1's hazards already drawn.
 function getLapOffers() {
   const random = getStableRandom("lapOffers"); // (see getStableRandom: no rerolling by reloading)
-  if (getLapOf(RuleState.currentStage) > LAP_CHOICE_LAPS) {
-    let pool = Object.keys(LAP_DRAWBACKS).filter((id) => canLapPick(LAP_DRAWBACKS[id]));
-    return { groups: [], offers: [], late: pool.length ? pool[Math.floor(random() * pool.length)] : null };
-  }
+  if (!isLapStartWithOptions()) return { groups: [], offers: [], late: true };
   // (Keep going's first lap, Lap 2: the options look like Endless's start screen from the menu, an ability, a perk and
-  // a drawback, but the ability is the one the Classic run already has, the same in both. Like the start screen's, they
-  // never have "Bonus slot disabled", which would take that ability away. See KEEP GOING.)
+  // Tier 1's hazard, but the ability is the one the Classic run already has, the same in both. See KEEP GOING.)
   let ability = getStashAbility();
   if (RuleState.endlessFromClassic && getLapOf(RuleState.currentStage) === 1 && STASH_ABILITY_DEFS[ability]) {
-    return lapOptionsGroup(drawLapOptions(random, Object.keys(LAP_PERKS), ["disable_bonus"], [ability, ability]));
+    return lapOptionsGroup(drawLapOptions(random, Object.keys(LAP_PERKS), [ability, ability]));
   }
   return lapOptionsGroup(drawLapOptions(random, Object.keys(LAP_PERKS)));
 }
@@ -22026,9 +21944,9 @@ function startNewLap() {
   PlayLog.event("lap", String(getLapOf(RuleState.currentStage) + 1));
 }
 // An option picked (see applyTierOffer): the ability ("start:" options: Endless's start screen, and Keep going's Lap 2,
-// whose ability is the one the run has, so nothing changes or is announced), then the drawback, then the perk. The
-// drawback goes first so a perk's own pick sees what it left (Resurrect's cards arrive at a halved duration cap, or fill
-// one hand slot fewer), and the perk last, since its own pick carries on from there (see openResurrectPick).
+// whose ability is the one the run has, so nothing changes or is announced), then Tier 1's hazards (on this table now,
+// and every table of the tier: see EXTRA HAZARDS), then the perk, last, since its own pick carries on from there (see
+// openResurrectPick).
 function getLapOptionPerk(offer) {
   let parts = offer.split(":")[1].split("+");
   return offer.startsWith("start:") ? parts[1] : parts[0];
@@ -22037,16 +21955,16 @@ function applyLapOption(offer, done) {
   let [type, arg] = offer.split(":");
   let parts = arg.split("+");
   let ability = type === "start" ? parts.shift() : null;
-  let [perk, drawback] = parts;
+  let perk = parts[0];
   if (ability && STASH_ABILITY_DEFS[ability] && ability !== getStashAbility()) {
     RuleState.stashAbility = ability;
     addNotification(`Your bonus slot is now: ${STASH_ABILITY_DEFS[ability].name}`);
   }
-  applyLapDrawback(drawback);
+  RuleState.tierExtraHazards = getLapOptionHazards(offer);
+  applyExtraTableHazards();
   applyLapPerk(perk, done);
 }
-// A perk or drawback picked on the lap screen. Each pick is kept in the run's list, which is what the cash cap, blue
-// cap, shop prices and extra hazards count.
+// A perk picked on the lap screen. Each pick is kept in the run's list, which is what the cash cap counts.
 function applyLapPerk(id, done) {
   const def = LAP_PERKS[id];
   if (!def) return done();
@@ -22055,14 +21973,6 @@ function applyLapPerk(id, done) {
   if (id === "resurrect") return openResurrectPick(done);
   addNotification(`Lap perk: ${def.label()}`);
   done();
-}
-function applyLapDrawback(id) {
-  const def = LAP_DRAWBACKS[id];
-  if (!def) return;
-  let label = def.label(); // (before it applies: some labels read the values it changes)
-  RuleState.lapDrawbacks = [...(RuleState.lapDrawbacks || []), id];
-  if (def.apply) def.apply();
-  addNotification(`Lap drawback: ${label}`, "bad");
 }
 // An option whose perk opens a pick of its own comes after Go, once the others are done (as a tier's card reward does:
 // see openTierScreen)
@@ -22096,7 +22006,7 @@ function openResurrectPick(done) {
 // ---- THE LAP'S CARD: every new lap of Endless (Lap 2 on, from the menu or kept going) starts the emptied hand with a
 // card, 1 of LAP_CARD_CHOICES, drawn at random from the cards the run could still get (no Ban Me cards, nothing banned,
 // destroyed or already owned), straight into the hand at full duration (openCardMenu's "lap_card"). It comes after the
-// lap screen and the extra hazards picked there, so the card can answer them; skipped if the hand has no room
+// lap screen, which gives Tier 1 its hazards, so the card can answer them; skipped if the hand has no room
 // (Resurrect can fill a small one). Seeded by the table, like the lap screen: reopening the game offers the same cards.
 function openLapCardPick(done) {
   if (getHandSlotsUsed() >= getHandSize()) return done();
@@ -22113,9 +22023,8 @@ function reviveCard(id) {
   addNotification(`Back in your hand: '${vaultCardName(def)}'${wasBanned ? " (its ban slot is free again)" : ""}`);
 }
 // ---- ENDLESS FROM THE MENU: the run starts at Lap 2 (ENDLESS_START), and its first screen is the start screen instead of
-// a lap screen: 1 of 2 options, each a bonus slot ability, a perk and a drawback (two different abilities, perks and
-// drawbacks; never a drawback that undoes its option's perk, nor "Bonus slot disabled", which would take the ability
-// just picked). Seeded by the run, like the lap screen's offers. (A Classic run that keeps going already has its
+// a lap screen: 1 of 2 options, each a bonus slot ability, a perk and Tier 1's hazard (two different abilities and perks,
+// and hazards). Seeded by the run, like the lap screen's offers. (A Classic run that keeps going already has its
 // ability, from Tier 3: its Lap 2's options look the same, but both have that ability, see getLapOffers.)
 function isEndlessFreshStart() {
   return (
@@ -22129,7 +22038,7 @@ function isEndlessFreshStart() {
 function getEndlessStartOffers() {
   const random = getStableRandom("endlessStart"); // (see getStableRandom: no rerolling by reloading)
   let abilities = shuffledWith(random, Object.keys(STASH_ABILITY_DEFS)).slice(0, 2);
-  return lapOptionsGroup(drawLapOptions(random, ENDLESS_START_PERKS, ["disable_bonus"], abilities));
+  return lapOptionsGroup(drawLapOptions(random, ENDLESS_START_PERKS, abilities));
 }
 function openEndlessStartScreen(onDone) {
   let line = (text) => `<div class="tier-news-line">${text}</div>`;
@@ -22142,50 +22051,53 @@ function openEndlessStartScreen(onDone) {
     <div class="tier-news">
       ${line(`Spare shots: ${Math.max(0, RuleState.shotsRemaining)} (none are given after Lap 1)`)}
       ${line(`Cash: $${RuleState.blueCurrency} · Hand slots: ${getHandSize()} · Duration cap: ${getCurrentMaxTtl()}`)}
+      ${line(getLapClimbLine())}
       ${line(`After this, ${lapsWithChoice} more lap${lapsWithChoice === 1 ? "" : "s"} with a choice`)}
       ${line(`Next: a card for your hand, 1 of ${LAP_CARD_CHOICES}`)}
     </div>`;
   openTierScreen(onDone, { announceHtml: html, drawn: getEndlessStartOffers(), logEvent: "start_offers" });
 }
-// The lap screen (see ENDLESS): the lap's news, then its picks (or, from lap LAP_CHOICE_LAPS + 2 on, the cash and the
-// drawback it gives, already applied). It's the tier screen with other contents: see openTierScreen. (Endless's first
-// screen from the menu is the start screen instead: see ENDLESS FROM THE MENU.)
+// The lap screen (see ENDLESS): the lap's news, then its options (or, from lap LAP_CHOICE_LAPS + 2 on, the cash it
+// gives, already added, and Tier 1's hazards, already drawn). It's the tier screen with other contents: see
+// openTierScreen. (Endless's first screen from the menu is the start screen instead: see ENDLESS FROM THE MENU.)
 function openLapScreen(onDone) {
   if (isEndlessFreshStart()) return openEndlessStartScreen(onDone);
   let drawn = getLapOffers();
-  let html;
-  if ("late" in drawn) {
-    // (no choice: the cash and the drawn drawback, described before they apply, then applied)
-    let def = drawn.late ? LAP_DRAWBACKS[drawn.late] : null;
-    let lateBlock = { label: def ? def.label() : "None", tip: def ? def.tip() : "None of them would change anything." };
-    html = buildLapAnnounceHtml(lateBlock);
-    PlayLog.event("lap_late", drawn.late || "-");
+  let late = !!drawn.late;
+  let html = buildLapAnnounceHtml(late);
+  if (late) {
+    PlayLog.event("lap_late", (RuleState.tierExtraHazards || []).join("+") || "-");
     let added = addCash(LAP_LATE_CASH);
     if (added > 0) spawnCurrencyFlyer(WIDTH / 2, HEIGHT / 2, added);
-    if (drawn.late) applyLapDrawback(drawn.late);
-  } else {
-    html = buildLapAnnounceHtml(null);
   }
   openTierScreen(onDone, { announceHtml: html, drawn, logEvent: "lap_offers" });
 }
-// The lap screen's top: the lap's number in a black square, then its news (and the late laps' cash and drawback). Lap 2's
-// (only Keep going reaches it: Endless from the menu has the start screen) has four lines, like the start screen, so its
-// options (an ability, a perk and a drawback each) fit a phone screen: no blue ball line, and the spare shots line says
-// what Lap 1's end takes away.
+// The climb this lap (see ENDLESS'S CLIMB), for the lap and start screens' news
+function getLapClimbLine() {
+  let lap = getLapOf(RuleState.currentStage);
+  let n = (k, what) => `+${k} ${what}${k === 1 ? "" : "s"}`;
+  let mult = Math.round(getLapShopPriceMult() * 100) / 100;
+  return `Every tier: ${n(lap, "hazard")}, ${n(lap, "blue ball")} · Shop x${mult}`;
+}
+// The lap screen's top: the lap's number in a black square, then its news (and the late laps' cash and Tier 1 hazards).
+// Lap 2's (only Keep going reaches it: Endless from the menu has the start screen) has no blue ball line, and its spare
+// shots line says what Lap 1's end takes away, so its options (an ability, a perk and a hazard each) fit a phone screen.
 function buildLapAnnounceHtml(late) {
   let lap = getLapOf(RuleState.currentStage); // (the lap starting, counted from 0)
   let line = (text) => `<div class="tier-news-line">${text}</div>`;
-  let block = (head, headColor, name, tip) =>
-    `<div class="tier-hazard"><div class="tier-hazard-head" style="background: ${headColor}; color: ${themeTextOn(headColor)}">${head}</div>` +
-    `<div class="tier-hazard-body"><div class="tier-hazard-name">${name}</div>` +
-    (tip ? `<div class="tier-hazard-tip">${tip}</div>` : "") +
-    `</div></div>`;
   let lapsLeftWithChoice = LAP_CHOICE_LAPS - lap;
   let choiceNote = late
-    ? `From here on, every lap gives +$${LAP_LATE_CASH} and a drawback at random`
+    ? `From here on, every lap gives +$${LAP_LATE_CASH} and draws Tier 1's hazards at random`
     : lapsLeftWithChoice === 0
-      ? "The last lap with a choice: after this one, each lap picks its drawback for you"
+      ? "The last lap with a choice: after this one, Tier 1's hazards are drawn for you"
       : `${lapsLeftWithChoice} more lap${lapsLeftWithChoice === 1 ? "" : "s"} with a choice after this one`;
+  let hazards = late ? RuleState.tierExtraHazards || [] : [];
+  let entry = (name, tip, drawn) =>
+    `<div class="tier-hazard-body"${drawn ? ' data-drawn="1"' : ""}><div class="tier-hazard-name">${name}</div>` +
+    (tip ? `<div class="tier-hazard-tip">${tip}</div>` : "") +
+    `</div>`;
+  let block = (head, headColor, body) =>
+    `<div class="tier-hazard"><div class="tier-hazard-head" style="background: ${headColor}; color: ${themeTextOn(headColor)}">${head}</div>${body}</div>`;
   return `
     <div class="tier-head">
       <div class="tier-num" style="background: ${THEME.ink}; color: ${THEME.white}">${lap + 1}</div>
@@ -22193,13 +22105,22 @@ function buildLapAnnounceHtml(late) {
     </div>
     <div class="tier-news">
       ${line("Your hand and bonus slot start empty again")}
+      ${line(getLapClimbLine())}
       ${lap === 1 ? "" : line(`Blue balls start over: up to ${getBlueCap(0)} a table in Tier 1`)}
       ${line(`Spare shots: ${Math.max(0, RuleState.shotsRemaining)}${lap === 1 ? " (no more free ones, no tier picks)" : ""}`)}
       ${line(choiceNote)}
       ${line(`Next: a card for your hand, 1 of ${LAP_CARD_CHOICES}`)}
     </div>
-    ${late ? block("Lap reward", THEME.green, `+$${LAP_LATE_CASH}`, `Up to your cash cap ($${getCashCap()}).`) : ""}
-    ${late ? block("Drawback", THEME.red, late.label, late.tip) : ""}`;
+    ${late ? block("Lap reward", THEME.green, entry(`+$${LAP_LATE_CASH}`, `Up to your cash cap ($${getCashCap()}).`, false)) : ""}
+    ${
+      late && hazards.length
+        ? block(
+            hazards.length > 1 ? `Tier 1's hazards (${hazards.length})` : "Tier 1's hazard",
+            THEME.red,
+            hazards.map((h) => entry(hazardTitle(h), getHazardDescription(h), true)).join("")
+          )
+        : ""
+    }`;
 }
 // The top of a perk's own pick (cards to bring back): its name and a line about it
 function buildLapStepHtml(title, text) {
@@ -22393,7 +22314,8 @@ function openTierScreen(onDone, opts = {}) {
   shuffleTierHazards(newModSection, list);
 }
 
-// ---- HAZARDS SHUFFLE IN: on the tier screen, each hazard that was drawn at random (Classic's tier hazard, Vault Mode's
+// ---- HAZARDS SHUFFLE IN: on the tier screen, each hazard that was drawn at random (Classic's tier hazard, Endless's
+// extra hazards (and a late lap screen's Tier 1 ones), Vault Mode's
 // hazard offers) flicks through other hazards' names for a moment before it lands on its own, the way a New Card's
 // duration does (see startTtlShuffleAnimation), to show it's a random draw. A name keeps the size of the one it lands
 // on, so nothing jumps; its description shows once it lands; each lands a little after the one above it. Vault Mode's
@@ -22404,10 +22326,14 @@ const HAZARD_SHUFFLE_TICKS = 18; // (the first lands after this many ticks, each
 const HAZARD_SHUFFLE_STAGGER = 5;
 function shuffleTierHazards(section, list) {
   const targets = [];
-  const box = section && section.querySelector('.tier-hazard[data-drawn="1"]');
-  if (box) targets.push({ name: box.querySelector(".tier-hazard-name"), tip: box.querySelector(".tier-hazard-tip"), btn: null });
+  // (the tier screen's drawn hazards: its own, and in Endless its extra ones, see EXTRA HAZARDS)
+  if (section) {
+    section.querySelectorAll('.tier-hazard [data-drawn="1"]').forEach((box) => {
+      targets.push({ name: box.querySelector(".tier-hazard-name"), tip: box.querySelector(".tier-hazard-tip"), btn: null });
+    });
+  }
   if (list) {
-    list.querySelectorAll('.tier-offer[data-offer^="hazard:"], .tier-offer[data-offer^="extra:"]').forEach((btn) => {
+    list.querySelectorAll('.tier-offer[data-offer^="hazard:"]').forEach((btn) => {
       targets.push({ name: btn.querySelector(".tier-offer-name"), tip: btn.querySelector(".tier-offer-tip"), btn });
     });
   }
