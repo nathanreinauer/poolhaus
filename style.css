@@ -1483,19 +1483,19 @@ body.card-zoom-open #ui-container {
   line-height: 1.25;
 }
 
-/* ---- Choosing a card (the next card, the 8 ball's card, the tier pick's card, Endless's lap card: five, so a row of 3
-   and a row of 2): real cards, three across, each with
-   its tip under it (see openCardMenu) */
+/* ---- Choosing a card (the next card, the 8 ball's card, the tier pick's card, Endless's lap card): real cards, always
+   three across, each with its tip under it (see openCardMenu). A grid of six columns, each card two of them wide, so a
+   short last row sits in the middle: five cards are a row of 3 and a row of 2, four a row of 3 and one card. (v49: a
+   wrapping row of 30%-wide cards, which some phones fitted four of to a row.) */
 #dev-mod-list.card-choices {
-  flex-direction: row;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: start;
   gap: 10px 8px;
 }
 .card-choice {
-  width: 30%;
-  min-width: 86px;
+  grid-column: span 2;
+  min-width: 0;
   padding: 0;
   background: transparent;
   border: none;
@@ -1506,6 +1506,13 @@ body.card-zoom-open #ui-container {
   gap: 6px;
   font-family: "Archivo", sans-serif;
   color: var(--ink);
+}
+/* (a last row of two starts at the second column, a last card alone at the third: both centered) */
+.card-choice:nth-child(3n + 1):nth-last-child(2) {
+  grid-column: 2 / span 2;
+}
+.card-choice:nth-child(3n + 1):last-child {
+  grid-column: 3 / span 2;
 }
 .card-choice .mod-card {
   --card-scale: 0.82;
