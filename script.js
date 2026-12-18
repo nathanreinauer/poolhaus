@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 48;
+const GAME_VERSION = 49;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -158,7 +158,8 @@ const GAME_CHANGELOG = [
   "v45: Text written over the table moves clear of every ball (blues and mines too): \"Tap a spot to place the cue ball\" (which avoided only the spots and the target ball), \"Tap a pocket to call your shot\" (not the mines), and the trivia question's box (which never moved; it moves only while the balls are still). The prompts try more heights. With the hand minimized, a trick shot shows in a banner over the top of the table instead of taking the hazards' line, which pushed the table down. The iPhone home screen app's status bar: the paper strip behind it now takes taps, as Safari needs to use its color instead of a blur. Hidden: hold the Endless best at the main menu for 1.5 seconds to reset it.",
   "v46: Endless: every new lap (Lap 2 on) starts the emptied hand with a card, 1 of 5 at random (no Ban Me cards), at full duration, after the lap screen and its extra hazard pick. The lap screen's perk and drawback are one pick, 1 of 2 options, each a perk with a drawback (was a perk 1 of 2 and a drawback 1 of 2), and Endless from the menu's start screen is 1 of 2 options, each a bonus slot ability, a perk and a drawback. The 'A new bonus slot ability' perk is gone: the ability is only picked once (Classic's Tier 3, or the start screen). Endless from the menu starts with 3 spare shots (was 12); Keep going still keeps the Classic run's. Play log: lap_offers=lap:<perk>+<drawback>, start_offers=start:<ability>+<perk>+<drawback>, lap_cards, pick=lap_card:<card>.",
   "v47: Keep going's Lap 2 options look like Endless's start screen from the menu: an ability, a perk and a drawback each, the ability being the one the Classic run already has, the same in both (and, as on the start screen, never 'Bonus slot disabled'). Play log: that lap's lap_offers are start:<its ability>+<perk>+<drawback>.",
-  "v48: Endless from the menu starts with $25 (was $80). The 'Resurrect 2 cards' perk is only offered when there are at least 2 banned or destroyed cards to bring back and room in the hand for both (it needed just 1 card), and never with 'Lose a hand slot' when that would leave too little room."
+  "v48: Endless from the menu starts with $25 (was $80). The 'Resurrect 2 cards' perk is only offered when there are at least 2 banned or destroyed cards to bring back and room in the hand for both (it needed just 1 card), and never with 'Lose a hand slot' when that would leave too little room.",
+  "v49: The exploding cue ball ('Cue ball explodes on impact') follows the aim lines: the ball it hits is pushed along the line the aim line shows (it was pushed along the line between the two balls once they'd overlapped, up to ~20 degrees off on a hard cut), and the cue ball glances off along the enhanced aim line's path (it mostly rolled straight on). The hit ball's push is as strong as before. Choosing a card is always three cards to a row: Endless's 5 are a row of 3 and a row of 2 (some phones showed 4 and 1)."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -9092,7 +9093,16 @@ function logBlueDestruction() {
 // Only clean hits are corrected: two plain round balls (no bullets, squares, mines, turret or sensor pairs), neither
 // touching anything else that step, and no game effect having changed either ball's speed as the hit began (a sticky
 // cue, the impact brake...). Anything else is left to the engine.
+// An explosive cue ball's hit (see processExplosion) is corrected too, and its blast on the ball it hit waits for it
+// (h.blast): that ball is pushed along the line the hit was corrected to, the one the aim lines show, its speed along
+// it at least the blast's. (v49: the blast pushed it along the line between the centers once the balls had overlapped,
+// a few degrees off on a cut, and, faster than the cue ball, it left the cue ball rolling straight on instead of
+// glancing off as the enhanced aim line shows.) A hit that isn't corrected gets its blast along that overlapped line.
 const pendingBallHits = [];
+// (the hit's record, if it has one: an explosive cue ball's blast can wait for it)
+function findPendingBallHit(x, y) {
+  return pendingBallHits.find((h) => (h.a === x && h.b === y) || (h.a === y && h.b === x)) || null;
+}
 function isPlainRoundBall(b) {
   return (
     !!b && !b.isStatic && !b.isSensor && !b.isSquare && !b.isWeaponBullet && b.customRadius > 0 && PhysicsState.balls.includes(b)
@@ -9133,34 +9143,59 @@ function correctBallHits() {
   });
   const isCue = (b) => RuleState.playerRoles.includes(b.label);
   pendingBallHits.forEach((h) => {
-    const { a, b, va, vb, pa, pb } = h;
-    if (h.skip || contacts.get(a) !== 1 || contacts.get(b) !== 1) return;
-    if ((PhysicsState.isSticky || PhysicsState.isImpactBrake) && (isCue(a) || isCue(b))) return;
-    // Rewind to first touch: where along this step's travel the centers were exactly the two radii apart
-    let dx = pb.x - pa.x, dy = pb.y - pa.y;
-    let wx = vb.x - va.x, wy = vb.y - va.y;
-    let reach = a.customRadius + b.customRadius + 2 * BALL_BORDER_PADDING;
-    let ww = wx * wx + wy * wy;
-    let dw = dx * wx + dy * wy;
-    let disc = dw * dw - ww * (dx * dx + dy * dy - reach * reach);
-    let t = ww > 1e-9 && disc >= 0 ? (-dw - Math.sqrt(disc)) / ww : 0;
-    t = Math.max(-1.5, Math.min(0, t));
-    let nx = dx + t * wx, ny = dy + t * wy;
-    let len = Math.hypot(nx, ny);
-    if (len < 1e-6) return;
-    nx /= len;
-    ny /= len;
-    let van = va.x * nx + va.y * ny;
-    let vbn = vb.x * nx + vb.y * ny;
-    if (van - vbn <= 0) return; // (not closing in along that line: nothing to correct)
-    let e = h.pair.restitution;
-    let ma = a.mass, mb = b.mass;
-    let vanAfter = (ma * van + mb * vbn - mb * e * (van - vbn)) / (ma + mb);
-    let vbnAfter = (ma * van + mb * vbn + ma * e * (van - vbn)) / (ma + mb);
-    Body.setVelocity(a, { x: va.x + (vanAfter - van) * nx, y: va.y + (vanAfter - van) * ny });
-    Body.setVelocity(b, { x: vb.x + (vbnAfter - vbn) * nx, y: vb.y + (vbnAfter - vbn) * ny });
+    let n = correctBallHit(h, contacts, isCue);
+    if (h.blast) addHitBlast(h, n);
   });
   pendingBallHits.length = 0;
+}
+// One hit corrected (see TRUE BALL COLLISIONS): the line it was corrected along (from a toward b), or null if it wasn't
+function correctBallHit(h, contacts, isCue) {
+  const { a, b, va, vb, pa, pb } = h;
+  if (h.skip || contacts.get(a) !== 1 || contacts.get(b) !== 1) return null;
+  if ((PhysicsState.isSticky || PhysicsState.isImpactBrake) && (isCue(a) || isCue(b))) return null;
+  // Rewind to first touch: where along this step's travel the centers were exactly the two radii apart
+  let dx = pb.x - pa.x, dy = pb.y - pa.y;
+  let wx = vb.x - va.x, wy = vb.y - va.y;
+  let reach = a.customRadius + b.customRadius + 2 * BALL_BORDER_PADDING;
+  let ww = wx * wx + wy * wy;
+  let dw = dx * wx + dy * wy;
+  let disc = dw * dw - ww * (dx * dx + dy * dy - reach * reach);
+  let t = ww > 1e-9 && disc >= 0 ? (-dw - Math.sqrt(disc)) / ww : 0;
+  t = Math.max(-1.5, Math.min(0, t));
+  let nx = dx + t * wx, ny = dy + t * wy;
+  let len = Math.hypot(nx, ny);
+  if (len < 1e-6) return null;
+  nx /= len;
+  ny /= len;
+  let van = va.x * nx + va.y * ny;
+  let vbn = vb.x * nx + vb.y * ny;
+  if (van - vbn <= 0) return null; // (not closing in along that line: nothing to correct)
+  let e = h.pair.restitution;
+  let ma = a.mass, mb = b.mass;
+  let vanAfter = (ma * van + mb * vbn - mb * e * (van - vbn)) / (ma + mb);
+  let vbnAfter = (ma * van + mb * vbn + ma * e * (van - vbn)) / (ma + mb);
+  Body.setVelocity(a, { x: va.x + (vanAfter - van) * nx, y: va.y + (vanAfter - van) * ny });
+  Body.setVelocity(b, { x: vb.x + (vbnAfter - vbn) * nx, y: vb.y + (vbnAfter - vbn) * ny });
+  return { x: nx, y: ny };
+}
+// An explosive cue ball's blast on the ball it hit, after the hit (see TRUE BALL COLLISIONS): along the corrected line
+// (n, from a toward b), or, if the hit wasn't corrected, along the line between the centers as the hit was noticed.
+// Its speed along that line becomes at least the blast's (a hit already faster keeps its speed).
+function addHitBlast(h, n) {
+  const body = h.blast.body;
+  if (!PhysicsState.balls.includes(body) || body.toDestroy || body.isStatic) return;
+  let dir;
+  if (n) {
+    dir = body === h.b ? n : { x: -n.x, y: -n.y };
+  } else {
+    let from = body === h.b ? h.pa : h.pb;
+    let to = body === h.b ? h.pb : h.pa;
+    let len = Math.hypot(to.x - from.x, to.y - from.y);
+    dir = len > 1e-6 ? { x: (to.x - from.x) / len, y: (to.y - from.y) / len } : { x: 1, y: 0 };
+  }
+  let along = body.velocity.x * dir.x + body.velocity.y * dir.y;
+  let add = Math.max(0, h.blast.speed - along);
+  Body.setVelocity(body, { x: body.velocity.x + dir.x * add, y: body.velocity.y + dir.y * add });
 }
 Events.on(engine, "collisionStart", noteBallHitsBefore);
 Events.on(engine, "afterUpdate", correctBallHits);
@@ -10304,7 +10339,8 @@ function handleExplosiveAndBrake(
   if (PhysicsState.isExplosive && playerBody) {
     let now = simNow();
     if (!playerBody.nextExplosionTime || now >= playerBody.nextExplosionTime) {
-      processExplosion(playerBody, props);
+      let other = playerBody === bodyA ? bodyB : bodyA;
+      processExplosion(playerBody, props, isAWall || isBWall ? null : other);
     }
   }
 
@@ -11599,7 +11635,8 @@ function executeMissileImpact(blue, idx) {
   PhysicsState.balls.splice(idx, 1);
 }
 
-function processExplosion(originBody, props) {
+// hitBody: the ball the explosive cue ball hit, if any (its push waits for the hit: see TRUE BALL COLLISIONS)
+function processExplosion(originBody, props, hitBody = null) {
   if (
     RuleState.playerRoles.includes(originBody.label) ||
     originBody.isWeaponBullet
@@ -11726,10 +11763,16 @@ function processExplosion(originBody, props) {
             dist = 1;
           }
           let blastSpeed = 18 * (1 - dist / pushRadius);
-          Body.setVelocity(b, {
-            x: b.velocity.x + (dx / dist) * blastSpeed,
-            y: b.velocity.y + (dy / dist) * blastSpeed
-          });
+          // (the ball the cue ball hit: pushed after the hit, along the line the aim lines show, see addHitBlast)
+          let hit = b === hitBody ? findPendingBallHit(originBody, b) : null;
+          if (hit) {
+            hit.blast = { body: b, speed: blastSpeed };
+          } else {
+            Body.setVelocity(b, {
+              x: b.velocity.x + (dx / dist) * blastSpeed,
+              y: b.velocity.y + (dy / dist) * blastSpeed
+            });
+          }
         }
       }
     }
