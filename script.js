@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 50;
+const GAME_VERSION = 51;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -160,7 +160,8 @@ const GAME_CHANGELOG = [
   "v47: Keep going's Lap 2 options look like Endless's start screen from the menu: an ability, a perk and a drawback each, the ability being the one the Classic run already has, the same in both (and, as on the start screen, never 'Bonus slot disabled'). Play log: that lap's lap_offers are start:<its ability>+<perk>+<drawback>.",
   "v48: Endless from the menu starts with $25 (was $80). The 'Resurrect 2 cards' perk is only offered when there are at least 2 banned or destroyed cards to bring back and room in the hand for both (it needed just 1 card), and never with 'Lose a hand slot' when that would leave too little room.",
   "v49: The exploding cue ball ('Cue ball explodes on impact') follows the aim lines: the ball it hits is pushed along the line the aim line shows (it was pushed along the line between the two balls once they'd overlapped, up to ~20 degrees off on a hard cut), and the cue ball glances off along the enhanced aim line's path (it mostly rolled straight on). The hit ball's push is as strong as before. Choosing a card is always three cards to a row: Endless's 5 are a row of 3 and a row of 2 (some phones showed 4 and 1).",
-  "v50: Endless's drawbacks are gone. Instead each lap after the first is harder: every tier gets one more hazard than the lap before (Lap 2's tiers have 1, 2, 2, 2 and 2 + 1 at a time; Lap 3's 2, 3, 3, 3 and 2 + 2), drawn at random at the tier's start and on every table of it (they don't shuffle with the final tier's assorted pair), one more blue ball in every tier's cap, and shop prices up by half the normal price (x1.5, x2, x2.5...). The lap screen's options are a perk with Tier 1's hazards (plus the ability on Endless's first screen and Keep going's Lap 2); from Lap 5 on, +$50 and Tier 1's hazards drawn at random. Endless from the menu starts with 5 spare shots (was 3)."
+  "v50: Endless's drawbacks are gone. Instead each lap after the first is harder: every tier gets one more hazard than the lap before (Lap 2's tiers have 1, 2, 2, 2 and 2 + 1 at a time; Lap 3's 2, 3, 3, 3 and 2 + 2), drawn at random at the tier's start and on every table of it (they don't shuffle with the final tier's assorted pair), one more blue ball in every tier's cap, and shop prices up by half the normal price (x1.5, x2, x2.5...). The lap screen's options are a perk with Tier 1's hazards (plus the ability on Endless's first screen and Keep going's Lap 2); from Lap 5 on, +$50 and Tier 1's hazards drawn at random. Endless from the menu starts with 5 spare shots (was 3).",
+  "v51: How to play has a tab for each mode, in the main menu's colors and shapes: Vault Mode, Classic (where it opens) and Endless. The long Endless tip is gone from the tables: its rules are in the Endless tab."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -1541,7 +1542,6 @@ const GameTips = [
   "Cards only move in and out of your bonus slot on the table setup screen.",
   "A card that goes into The Vault never counts down, and never comes out: it's yours, for better or worse, for the rest of the run.",
   "Vault Mode lets you play a whole run with one card locked in The Vault. Your best score with each card is shown in its list.",
-  `Endless never ends until your spare shots run out. Laps of 50 tables: the tiers start over each lap, and you keep everything but your hand and bonus slot card, and each new lap starts your empty hand with a card: pick 1 of ${LAP_CARD_CHOICES}. From the menu it starts at Lap 2 with only ${ENDLESS_START.spares} spare shots and $${ENDLESS_START.cash}, and you pick 1 of 2 options, each a bonus slot ability, a perk and Tier 1's hazard. Or win a Classic run and tap Keep going to carry on with everything you have. After Lap 1 there are no tier picks and no spare shots from anything: the shop's are out of stock, and cards that give spares do nothing. Each lap after the first adds a hazard and a blue ball to every tier, and the shop's prices go up by half again. Between laps you pick 1 of 2 options, each a perk with Tier 1's hazards (from the fifth lap on, you get $50 and they're drawn at random). Your furthest table is your Endless best.`,
   "There are many ways to make cash in the game, including: destroying blue balls, winning prizes, investing, and more.",
   "There are four ways to sell a card: in the shop, with the selling card, with the 8 ball, or on The Scale.",
   "There are {MOD_COUNT} unique cards in the game ({META_COUNT} Meta, {UTILITY_COUNT} Utility, {MONEY_COUNT} Money, {ANTI_BLUE_COUNT} Destructive, {WHITE_COUNT} Ban Me), and {HAZARD_COUNT} hazards.",
@@ -16826,16 +16826,39 @@ function tableTextMaxWidth(zs, margins) {
   return Math.min(WIDTH - margins * zs, WIDTH - 2 * (reach + 8 * zs));
 }
 
-// ---- HOW TO PLAY: what used to be the tutorial printed on tables 1 to 5, now behind the main menu's "How to play"
-// button (see showHowToPlay). Tables 1 to 5 show tips like every other table.
-const HOW_TO_PLAY = [
-  "Drag anywhere to shoot the white cue ball. Pocket the red target ball to win, and avoid pocketing the blue penalty balls.",
-  "Each table comes with a new card that changes the rules of the game. Press the Take button to use it with more tables.",
-  "Each card has a random duration, which is the number of tables it will stay in your hand before it leaves.",
-  "Lots of cards can destroy blue balls, which will earn cash to be spent in the shop.",
-  "If you take a shot that doesn't pocket a target ball or destroy a blue ball, it will consume one of your Spare Shots. If you run out, game over.",
-  "Win by beating Table 50."
-];
+// ---- HOW TO PLAY: behind the main menu's "How to play" button (see showHowToPlay), a tab for each game mode, in the
+// main menu's colors and shapes (MAIN_MENU_MODES): Vault Mode on the left, Classic in the middle (where it opens), and
+// Endless on the right. Classic's is what used to be the tutorial printed on tables 1 to 5 (tables 1 to 5 show tips like
+// every other table). (v51: Endless's was a single tip, far longer than the others, shown on the tables; and How to play
+// had Classic's only.)
+const HOW_TO_PLAY_TABS = ["vault", "classic", "endless"];
+const HOW_TO_PLAY_TAB_NAMES = { vault: "Vault", classic: "Classic", endless: "Endless" };
+const HOW_TO_PLAY = {
+  classic: [
+    "Drag anywhere to shoot the white cue ball. Pocket the red target ball to win, and avoid pocketing the blue penalty balls.",
+    "Each table comes with a new card that changes the rules of the game. Press the Take button to use it with more tables.",
+    "Each card has a random duration, which is the number of tables it will stay in your hand before it leaves.",
+    "Lots of cards can destroy blue balls, which will earn cash to be spent in the shop.",
+    "If you take a shot that doesn't pocket a target ball or destroy a blue ball, it will consume one of your Spare Shots. If you run out, game over.",
+    "Win by beating Table 50."
+  ],
+  vault: [
+    `A shorter run: ${VAULT_MODE_TIERS.handSlots.length} tiers of ${TABLES_PER_TIER} tables. Win by beating Table ${VAULT_MODE_FINAL_STAGE}.`,
+    "Before it starts, pick one card. It goes in The Vault, your bonus slot, for the whole run: it never counts down and never comes out.",
+    "There are no tier rewards to pick: hand slots, the duration cap and blue balls go up by themselves each tier.",
+    "You choose the hazards: none in the first tier, 1 of 2 in the second, then 2 of 3 in the last, both on every table.",
+    "A shop appears after each of the first two tiers.",
+    "Your best score with each card is kept, and shown when you pick it."
+  ],
+  endless: [
+    "Endless goes on until your spare shots run out. Your furthest table is your Endless best.",
+    `Start it from the menu, at Lap 2 with ${ENDLESS_START.spares} spare shots and $${ENDLESS_START.cash}, or win a Classic run and tap Keep going to carry on with everything you have.`,
+    `A lap is ${TABLES_PER_LAP} tables, its tiers like Classic's. Each new lap empties your hand and bonus slot, then you pick a card to start your hand: 1 of ${LAP_CARD_CHOICES}.`,
+    `At the start of Laps 2 to ${LAP_CHOICE_LAPS + 1}, pick 1 of 2 options: a perk with Tier 1's hazards (from the menu, Lap 2's also picks your bonus slot ability). From Lap ${LAP_CHOICE_LAPS + 2} on, you get +$${LAP_LATE_CASH}, and Tier 1's hazards are drawn at random.`,
+    "Each lap after the first is harder: every tier gets one more hazard and one more blue ball, and shop prices go up by half the normal price.",
+    "After Lap 1 there are no tier picks and no more spare shots from anything: the shop's are out of stock, and cards that give spares do nothing."
+  ]
+};
 
 function drawTip(zs, baseY) {
   if (RuleState.isShopActive || RuleState.isShowInfoActive) return;
@@ -17994,25 +18017,78 @@ function getMainMenuRails() {
   };
 }
 
-// ---- How to play (the main menu's left rail): HOW_TO_PLAY as a list, in the same box as a hazard's
-function showHowToPlay() {
+// ---- How to play (the main menu's left rail): a tab for each mode (see HOW TO PLAY), each its HOW_TO_PLAY list, in the
+// same box as a hazard's. It opens on Classic. The three lists sit in the same spot, only the open one showing, so the
+// box is as tall as the longest and doesn't change size from tab to tab. The tabs stay at the top while a long list
+// scrolls (style.css).
+function showHowToPlay(tab = "classic") {
   const modal = document.getElementById("tip-modal");
   const content = document.getElementById("tip-modal-content");
   if (!modal || !content) return;
   modal.querySelector("h3").textContent = "How to play";
   modal.querySelector(".dev-menu-header").style.background = THEME.ink;
   content.innerHTML = "";
-  const list = document.createElement("ul");
-  list.style.cssText = "margin: 0; padding-left: 20px; list-style: disc; text-align: left;";
-  HOW_TO_PLAY.forEach((text, i) => {
-    const item = document.createElement("li");
-    item.style.cssText = `font-size: 15px; font-weight: 400; line-height: 1.35;${i ? " margin-top: 10px;" : ""}`;
-    item.textContent = text;
-    list.appendChild(item);
+  const tabs = document.createElement("div");
+  tabs.className = "howto-tabs";
+  tabs.setAttribute("role", "tablist");
+  const panels = document.createElement("div");
+  panels.className = "howto-panels";
+  HOW_TO_PLAY_TABS.forEach((mode) => {
+    const list = document.createElement("ul");
+    list.className = "howto-list";
+    list.dataset.mode = mode;
+    list.setAttribute("role", "tabpanel");
+    HOW_TO_PLAY[mode].forEach((text) => {
+      const item = document.createElement("li");
+      item.textContent = text;
+      list.appendChild(item);
+    });
+    panels.appendChild(list);
   });
-  content.appendChild(list);
+  const show = (mode) => {
+    tabs.querySelectorAll(".howto-tab").forEach((b) => {
+      let on = b.dataset.mode === mode;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    panels.querySelectorAll(".howto-list").forEach((l) => {
+      let on = l.dataset.mode === mode;
+      l.classList.toggle("is-active", on);
+      l.setAttribute("aria-hidden", on ? "false" : "true");
+    });
+    content.scrollTop = 0;
+  };
+  HOW_TO_PLAY_TABS.forEach((mode) => {
+    const m = MAIN_MENU_MODES[mode];
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "howto-tab";
+    btn.dataset.mode = mode;
+    btn.setAttribute("role", "tab");
+    btn.style.setProperty("--tab-bg", m.band);
+    btn.style.setProperty("--tab-fg", themeTextOn(m.band));
+    btn.innerHTML = `${howToPlayShapeSvg(m.shape)}<span>${HOW_TO_PLAY_TAB_NAMES[mode]}</span>`;
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      show(mode);
+    });
+    tabs.appendChild(btn);
+  });
+  content.appendChild(tabs);
+  content.appendChild(panels);
+  show(HOW_TO_PLAY[tab] ? tab : "classic");
   modalOverlay.style.display = "block";
   modal.style.display = "flex";
+}
+// A mode's shape on its tab (the main menu's: see MAIN_MENU_MODES), filled with the mode's color (style.css)
+function howToPlayShapeSvg(shape) {
+  const body =
+    shape === "triangle"
+      ? '<polygon points="6,1 11,11 1,11" />'
+      : shape === "square"
+        ? '<rect x="1.5" y="1.5" width="9" height="9" />'
+        : '<circle cx="6" cy="6" r="4.75" />';
+  return `<svg class="howto-shape" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">${body}</svg>`;
 }
 
 // ---- LIFETIME STATS (the main menu's right rail): every lifetime stat the game keeps (GlobalStats), in the same box as
