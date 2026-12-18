@@ -1365,6 +1365,10 @@ body.card-zoom-open #ui-container {
 .tier-hazard-body {
   padding: 8px 10px;
 }
+/* (a block with several hazards, Endless's extra ones under the tier's own: a line between them) */
+.tier-hazard-body + .tier-hazard-body {
+  border-top: 1px dashed var(--grey);
+}
 .tier-hazard-name {
   font-size: 14px;
   font-weight: 900;
@@ -1845,6 +1849,14 @@ body.card-zoom-open #ui-container {
 }
 #action-new-mod-section {
   flex-shrink: 0;
+}
+/* (a screen with nothing to pick, whose top can be long: Endless's tier screens and late lap screens list a hazard per
+   lap, with what each does. Its top scrolls instead of pushing the button off the screen.) */
+#action-mod-menu:has(> #action-mod-list:empty) > #action-new-mod-section {
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* ---- A spare shot card that pays nothing (Endless after Lap 1: see NO MORE SPARE SHOTS in script.js): its title struck
