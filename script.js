@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 47;
+const GAME_VERSION = 48;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -157,7 +157,8 @@ const GAME_CHANGELOG = [
   "v44: The table is drawn sharp at any size: its canvas has as many pixels as the screen shows it with (up to 2.5 per table unit; on a 3x phone 2.25 with the hand minimized, 1.5 beside the rails), where it used to have one per unit, stretched. Checked again whenever the table changes size on screen. No change to the game itself (the physics and taps use the table's own units, as before).",
   "v45: Text written over the table moves clear of every ball (blues and mines too): \"Tap a spot to place the cue ball\" (which avoided only the spots and the target ball), \"Tap a pocket to call your shot\" (not the mines), and the trivia question's box (which never moved; it moves only while the balls are still). The prompts try more heights. With the hand minimized, a trick shot shows in a banner over the top of the table instead of taking the hazards' line, which pushed the table down. The iPhone home screen app's status bar: the paper strip behind it now takes taps, as Safari needs to use its color instead of a blur. Hidden: hold the Endless best at the main menu for 1.5 seconds to reset it.",
   "v46: Endless: every new lap (Lap 2 on) starts the emptied hand with a card, 1 of 5 at random (no Ban Me cards), at full duration, after the lap screen and its extra hazard pick. The lap screen's perk and drawback are one pick, 1 of 2 options, each a perk with a drawback (was a perk 1 of 2 and a drawback 1 of 2), and Endless from the menu's start screen is 1 of 2 options, each a bonus slot ability, a perk and a drawback. The 'A new bonus slot ability' perk is gone: the ability is only picked once (Classic's Tier 3, or the start screen). Endless from the menu starts with 3 spare shots (was 12); Keep going still keeps the Classic run's. Play log: lap_offers=lap:<perk>+<drawback>, start_offers=start:<ability>+<perk>+<drawback>, lap_cards, pick=lap_card:<card>.",
-  "v47: Keep going's Lap 2 options look like Endless's start screen from the menu: an ability, a perk and a drawback each, the ability being the one the Classic run already has, the same in both (and, as on the start screen, never 'Bonus slot disabled'). Play log: that lap's lap_offers are start:<its ability>+<perk>+<drawback>."
+  "v47: Keep going's Lap 2 options look like Endless's start screen from the menu: an ability, a perk and a drawback each, the ability being the one the Classic run already has, the same in both (and, as on the start screen, never 'Bonus slot disabled'). Play log: that lap's lap_offers are start:<its ability>+<perk>+<drawback>.",
+  "v48: Endless from the menu starts with $25 (was $80). The 'Resurrect 2 cards' perk is only offered when there are at least 2 banned or destroyed cards to bring back and room in the hand for both (it needed just 1 card), and never with 'Lose a hand slot' when that would leave too little room."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -182,7 +183,7 @@ const PLAYLOG_LEGENDS = {
   // Format 2: times are active play time; an attempt open when the game closes carries on after the reload (in format
   // 1 it was lost, and the next attempt number started); Monty Hall says whether the player switched.
   2: [
-    "R = a run: id, game version (v), log format (f; f1>2 = a run that was being logged when format 2 arrived, see '(log format 2 from here)'), start date/time, DEV if the developer menu was used, from=T# if logging started mid-run, mode = the game mode (v29+: classic, or vault:<card> for a Vault Mode run, that card in The Vault all run, 30 tables from v30; endless from v38, see L below, which from v39 starts at T51 (Lap 2) with set spares (v46+: 3), cash, 5 hand slots and duration cap 9; classic>endless (v39+) = a won Classic run that kept going into Endless, see KEEP GOING; runs without one are Classic), cfg = tunable settings in effect.",
+    "R = a run: id, game version (v), log format (f; f1>2 = a run that was being logged when format 2 arrived, see '(log format 2 from here)'), start date/time, DEV if the developer menu was used, from=T# if logging started mid-run, mode = the game mode (v29+: classic, or vault:<card> for a Vault Mode run, that card in The Vault all run, 30 tables from v30; endless from v38, see L below, which from v39 starts at T51 (Lap 2) with set spares (v46+: 3), cash (v48+: $25), 5 hand slots and duration cap 9; classic>endless (v39+) = a won Classic run that kept going into Endless, see KEEP GOING; runs without one are Classic), cfg = tunable settings in effect.",
     "T<table>[.a<attempt>] = one attempt at a table (an attempt ends with a win, a reset after a penalty/scratch, or the end of the run). An attempt still going when the game closes carries on after the reload, in the same entry. L<n> (Endless, v38+) = the lap (50 tables each; tier counts within the lap). tier, hz = hazard(s) in effect (- for none; in the final tier two are joined by +), blues = blue balls at the start, 8ball = an 8-ball table, new = this table's New Card id:duration, h = the cards in hand when it changed since the last table (omitted = unchanged).",
     "  s<n> = one shot. Result: keep (the shot kept its spare shot), lost (cost a spare shot), win (won the table), pen (sank a penalty ball: table resets), scr (scratched the cue ball). d=<total>(<cause>:<n>,...) = blue balls destroyed by cause (bullet, missile, explosion, fire, absorb, line = clothesline/tether, pocket = hungry pocket, other). $ = change in cash (including cash banked during the shot). bul = bullets fired, wh = cue-ball wall hits, awh = wall hits by other balls through the ANY ball card. Flags: mv = re-shot while moving, hs = used hold-to-stop, tr = trick shot rewarded, tr- = a trick shot with no reward because of the 'Trick shots don't give rewards' hazard (in format 1, tr marked every trick shot, rewarded or not), free = the free shot was used, interrupted = the game closed during the shot (charged as a miss on reload). t = seconds of active play (all times in the log stop while the game is hidden or closed and while it sits idle; time choosing the 8 ball's reward isn't counted in a shot or a playout).",
     "  +<n> more shots = shots beyond the per-table limit, folded into one line (with their blue kills).",
@@ -1224,10 +1225,10 @@ function isDeadSpareCard(id) {
 //   openLapCardPick)
 // - ENDLESS_MAX_HAND_SLOTS: the most hand slots (Classic's 5, and a 6th from a lap perk: the hand's rows hold 3 and 3)
 // - LAP_CASH, LAP_CASH_CAP_RAISE, LAP_BAN_SLOTS, LAP_RESURRECT_COUNT: the perks' amounts
-// - ENDLESS_START: Endless picked from the main menu starts at Lap 2 (table 51), with about what a typical Classic win
-//   ends with: the play log's Classic wins (v16-v38) ended Table 50 with $89 (the median, often capped at $99 with no
-//   shop after Tier 4's; mean $79), all 5 hand slots and a duration cap of about 9. Its spare shots are far fewer than
-//   a win's (11 was the median): just ENDLESS_START_SPARES (v46: 3, was 12). Its first screen picks 1 of 2 options, each
+// - ENDLESS_START: Endless picked from the main menu starts at Lap 2 (table 51), with a typical Classic win's hand: the
+//   play log's Classic wins (v16-v38) ended Table 50 with all 5 hand slots and a duration cap of about 9. Its spare
+//   shots and cash are far less than a win's (11 spares and $89 were the medians): just ENDLESS_START_SPARES (v46: 3,
+//   was 12) and $25 (v48; was $80). Its first screen picks 1 of 2 options, each
 //   a bonus slot ability with a perk and a drawback (see openEndlessStartScreen). A Classic run won and carried on with
 //   "Keep going" starts Lap 2 with whatever it had instead, its spare shots too (see keepGoingIntoEndless).
 const LAP_CHOICE_LAPS = 3;
@@ -1239,11 +1240,12 @@ const ENDLESS_START = {
   get spares() {
     return ENDLESS_START_SPARES;
   },
-  cash: 80,
+  cash: 25,
   handSlots: 5,
   durationCap: 9
 };
-// (the perks the start screen's options can have: nothing to resurrect yet, and +$99 would mostly hit the cash cap)
+// (the perks the start screen's options can have: nothing to resurrect yet. +$99 was left out when the run started with
+// $80, as it would mostly have hit the cash cap.)
 const ENDLESS_START_PERKS = ["hand_slot", "cash_cap", "ban_slots"];
 const ENDLESS_MAX_HAND_SLOTS = 6;
 const LAP_CASH = 99;
@@ -21773,8 +21775,9 @@ function showTierPickOnScreen(offer, section, btn) {
 // - The lap screen: at the ends of laps 1 to LAP_CHOICE_LAPS, 1 of 2 options, each a perk with a drawback (v46: they
 //   were picked apart, a perk 1 of 2 and a drawback 1 of 2), both for the rest of the run. Later lap screens give
 //   LAP_LATE_CASH and a drawback at random, no choice. Offers can come up again (the 6th hand slot only while there's
-//   room for it, a drawback only while it would do something), the two options never have the same perk or the same
-//   drawback, and an option's drawback never cancels out its perk (LAP_CLASHES). "An extra hazard each tier" has its
+//   room for it, Resurrect only while there are LAP_RESURRECT_COUNT cards to bring back and room in the hand for all of
+//   them, a drawback only while it would do something), the two options never have the same perk or the same drawback,
+//   and an option's drawback never cancels out its perk (isLapClash). "An extra hazard each tier" has its
 //   picks at every tier's start (EXTRA HAZARD PICKS). The bonus slot's ability is only picked once, at the start
 //   (Classic's Tier 3, or Endless's start screen from the menu): v38-v45's "A new bonus slot ability" perk is gone.
 //   Keep going's Lap 2 options look like the start screen's, with the run's ability in both (see getLapOffers).
@@ -21803,11 +21806,14 @@ const LAP_PERKS = {
     }
   },
   resurrect: {
-    label: () => `Resurrect ${LAP_RESURRECT_COUNT} cards`,
+    label: () => `Resurrect ${LAP_RESURRECT_COUNT} card${LAP_RESURRECT_COUNT === 1 ? "" : "s"}`,
     tip: () =>
       `Pick ${LAP_RESURRECT_COUNT} of your banned or destroyed cards: they go straight into your hand. A banned one ` +
       "gives its ban slot back.",
-    can: () => getResurrectableCards().length > 0,
+    // (only with all LAP_RESURRECT_COUNT cards to bring back, and room in the hand for them: never fewer than it says)
+    can: () =>
+      getResurrectableCards().length >= LAP_RESURRECT_COUNT &&
+      getHandSize() - getHandSlotsUsed() >= LAP_RESURRECT_COUNT,
     followUp: true // (see openResurrectPick)
   },
   ban_slots: {
@@ -21887,8 +21893,14 @@ const LAP_DRAWBACKS = {
     }
   }
 };
-// (a perk and the drawback that would undo it: never in the same option)
-const LAP_CLASHES = { hand_slot: "hand_slot" };
+// A perk and the drawback that would undo it: never in the same option. (+1 hand slot and Lose a hand slot; and
+// Resurrect with Lose a hand slot when the slot lost would leave too few for all its cards: the drawback comes first,
+// see applyLapOption.)
+function isLapClash(perk, drawback) {
+  if (perk === "hand_slot" && drawback === "hand_slot") return true;
+  if (perk === "resurrect" && drawback === "hand_slot") return getHandSize() - 1 - getHandSlotsUsed() < LAP_RESURRECT_COUNT;
+  return false;
+}
 function countLapPerks(id) {
   return (RuleState.lapPerks || []).filter((p) => p === id).length;
 }
@@ -21902,7 +21914,7 @@ function getResurrectableCards() {
   return ids.filter((id, i) => ids.indexOf(id) === i && CardLibrary.some((d) => d.id === id) && !isCardOwned(id));
 }
 // Two options to pick 1 of (see ENDLESS), each a perk with a drawback: two different perks from perkPool, and for each,
-// the first drawback left (shuffled) that doesn't cancel out its perk (LAP_CLASHES), isn't the other option's, and isn't
+// the first drawback left (shuffled) that doesn't cancel out its perk (isLapClash), isn't the other option's, and isn't
 // in excludeDrawbacks. With abilities (the start screen's two different ones, or Keep going's Lap 2, the run's own
 // ability twice), each option starts with one of them:
 // "start:<ability>+<perk>+<drawback>"; otherwise "lap:<perk>+<drawback>".
@@ -21914,7 +21926,7 @@ function drawLapOptions(random, perkPool, excludeDrawbacks = [], abilities = nul
   );
   let options = [];
   perks.forEach((perk, i) => {
-    let d = drawbacks.findIndex((id) => id !== LAP_CLASHES[perk]);
+    let d = drawbacks.findIndex((id) => !isLapClash(perk, id));
     if (d < 0) return;
     let drawback = drawbacks.splice(d, 1)[0];
     options.push(abilities ? `start:${abilities[i]}+${perk}+${drawback}` : `lap:${perk}+${drawback}`);
