@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 51;
+const GAME_VERSION = 52;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -161,7 +161,8 @@ const GAME_CHANGELOG = [
   "v48: Endless from the menu starts with $25 (was $80). The 'Resurrect 2 cards' perk is only offered when there are at least 2 banned or destroyed cards to bring back and room in the hand for both (it needed just 1 card), and never with 'Lose a hand slot' when that would leave too little room.",
   "v49: The exploding cue ball ('Cue ball explodes on impact') follows the aim lines: the ball it hits is pushed along the line the aim line shows (it was pushed along the line between the two balls once they'd overlapped, up to ~20 degrees off on a hard cut), and the cue ball glances off along the enhanced aim line's path (it mostly rolled straight on). The hit ball's push is as strong as before. Choosing a card is always three cards to a row: Endless's 5 are a row of 3 and a row of 2 (some phones showed 4 and 1).",
   "v50: Endless's drawbacks are gone. Instead each lap after the first is harder: every tier gets one more hazard than the lap before (Lap 2's tiers have 1, 2, 2, 2 and 2 + 1 at a time; Lap 3's 2, 3, 3, 3 and 2 + 2), drawn at random at the tier's start and on every table of it (they don't shuffle with the final tier's assorted pair), one more blue ball in every tier's cap, and shop prices up by half the normal price (x1.5, x2, x2.5...). The lap screen's options are a perk with Tier 1's hazards (plus the ability on Endless's first screen and Keep going's Lap 2); from Lap 5 on, +$50 and Tier 1's hazards drawn at random. Endless from the menu starts with 5 spare shots (was 3).",
-  "v51: How to play has a tab for each mode, in the main menu's colors and shapes: Vault Mode, Classic (where it opens) and Endless. The long Endless tip is gone from the tables: its rules are in the Endless tab."
+  "v51: How to play has a tab for each mode, in the main menu's colors and shapes: Vault Mode, Classic (where it opens) and Endless. The long Endless tip is gone from the tables: its rules are in the Endless tab.",
+  "v52: How to play's Vault and Endless tabs rewritten as how each differs from Classic, every number read from the game's values (so it follows any change). Endless's +1 blue ball and +1 hazard per lap are now values of their own (LAP_BLUE_CAP_STEP, LAP_HAZARD_STEP)."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -1225,8 +1226,9 @@ function isDeadSpareCard(id) {
 // - LAP_CHOICE_LAPS: how many lap screens offer a choice (1 of 2 options, each a perk with Tier 1's hazards): the ends of
 //   laps 1-3 (tables 50, 100, 150). From the end of lap 4 on, each lap screen gives LAP_LATE_CASH, and Tier 1's hazards
 //   are drawn at random.
-// - Each lap after the first is harder (see ENDLESS'S CLIMB): every tier gets one more hazard and one more blue ball
-//   than the lap before, and the shop's prices go up LAP_SHOP_PRICE_STEP of the normal price (+50%) each lap.
+// - Each lap after the first is harder (see ENDLESS'S CLIMB): every tier gets LAP_HAZARD_STEP more hazards and
+//   LAP_BLUE_CAP_STEP more blue balls (one each) than the lap before, and the shop's prices go up LAP_SHOP_PRICE_STEP of
+//   the normal price (+50%) each lap.
 // - LAP_CARD_CHOICES: every lap after the first starts with a card for the empty hand, 1 of this many (see
 //   openLapCardPick)
 // - ENDLESS_MAX_HAND_SLOTS: the most hand slots (Classic's 5, and a 6th from a lap perk: the hand's rows hold 3 and 3)
@@ -1241,6 +1243,8 @@ const LAP_CHOICE_LAPS = 3;
 const LAP_LATE_CASH = 50;
 const LAP_CARD_CHOICES = 5;
 const LAP_SHOP_PRICE_STEP = 0.5;
+const LAP_BLUE_CAP_STEP = 1;
+const LAP_HAZARD_STEP = 1;
 const ENDLESS_START_SPARES = 5;
 const ENDLESS_START = {
   table: TABLES_PER_LAP + 1,
@@ -1397,9 +1401,12 @@ const RUN_RULES = {
     durationCap: () => RuleState.durationCap || BaseConfig.START_DURATION_CAP,
     durationCapPick: () => BaseConfig.DURATION_CAP_PICK,
     tierSpareReward: (tier) => (getLapOf(RuleState.currentStage) === 0 ? BaseConfig.TIER_SPARE_REWARDS[tier] || 0 : 0),
-    // (each lap after the first, every tier's cap is one higher than the lap before's: see ENDLESS'S CLIMB)
+    // (each lap after the first, every tier's cap is LAP_BLUE_CAP_STEP higher than the lap before's: see ENDLESS'S
+    // CLIMB)
     blueCap: (tier) =>
-      BaseConfig.BASE_BLUE_CAP + tier * BaseConfig.BLUE_CAP_TIER_INCREMENT + getLapOf(RuleState.currentStage),
+      BaseConfig.BASE_BLUE_CAP +
+      tier * BaseConfig.BLUE_CAP_TIER_INCREMENT +
+      getLapOf(RuleState.currentStage) * LAP_BLUE_CAP_STEP,
     look: (tier) => tier,
     songTierCount: () => TIER_SONG_POOLS.length,
     songPool: (tier) => TIER_SONG_POOLS[Math.min(tier, TIER_SONG_POOLS.length - 1)],
@@ -8048,7 +8055,7 @@ function rollTierHazard(tier) {
 // and the final tier's pairs never use them, and the preview card doesn't show them. (v39-v49: they came from the "An
 // extra hazard each tier" drawback, picked out of offers at each tier's start; before v39 drawn for every table.)
 function getExtraHazardCount() {
-  return isEndlessRun() ? getLapOf(RuleState.currentStage) : 0;
+  return isEndlessRun() ? getLapOf(RuleState.currentStage) * LAP_HAZARD_STEP : 0;
 }
 // A lap's Tier 1 whose lap screen has options (its hazards come from the one picked: see getLapOffers)
 function isLapStartWithOptions() {
@@ -16829,36 +16836,72 @@ function tableTextMaxWidth(zs, margins) {
 // ---- HOW TO PLAY: behind the main menu's "How to play" button (see showHowToPlay), a tab for each game mode, in the
 // main menu's colors and shapes (MAIN_MENU_MODES): Vault Mode on the left, Classic in the middle (where it opens), and
 // Endless on the right. Classic's is what used to be the tutorial printed on tables 1 to 5 (tables 1 to 5 show tips like
-// every other table). (v51: Endless's was a single tip, far longer than the others, shown on the tables; and How to play
-// had Classic's only.)
+// every other table). Vault Mode's and Endless's say how they differ from Classic. Every number is read from the game's
+// own values (VAULT_MODE_TIERS, ENDLESS_START, the LAP_ constants...) when the box opens, so changing one changes the
+// text. A tab's items: a string is a bullet; { lead } a line above the bullets after it; { tip } a note at the end.
+// (v51: Endless's was a single tip, far longer than the others, shown on the tables; and How to play had Classic's
+// only. v52: Vault Mode's and Endless's rewritten as how they differ from Classic.)
 const HOW_TO_PLAY_TABS = ["vault", "classic", "endless"];
 const HOW_TO_PLAY_TAB_NAMES = { vault: "Vault", classic: "Classic", endless: "Endless" };
-const HOW_TO_PLAY = {
-  classic: [
-    "Drag anywhere to shoot the white cue ball. Pocket the red target ball to win, and avoid pocketing the blue penalty balls.",
-    "Each table comes with a new card that changes the rules of the game. Press the Take button to use it with more tables.",
-    "Each card has a random duration, which is the number of tables it will stay in your hand before it leaves.",
-    "Lots of cards can destroy blue balls, which will earn cash to be spent in the shop.",
-    "If you take a shot that doesn't pocket a target ball or destroy a blue ball, it will consume one of your Spare Shots. If you run out, game over.",
-    "Win by beating Table 50."
-  ],
-  vault: [
-    `A shorter run: ${VAULT_MODE_TIERS.handSlots.length} tiers of ${TABLES_PER_TIER} tables. Win by beating Table ${VAULT_MODE_FINAL_STAGE}.`,
-    "Before it starts, pick one card. It goes in The Vault, your bonus slot, for the whole run: it never counts down and never comes out.",
-    "There are no tier rewards to pick: hand slots, the duration cap and blue balls go up by themselves each tier.",
-    "You choose the hazards: none in the first tier, 1 of 2 in the second, then 2 of 3 in the last, both on every table.",
-    "A shop appears after each of the first two tiers.",
-    "Your best score with each card is kept, and shown when you pick it."
-  ],
-  endless: [
-    "Endless goes on until your spare shots run out. Your furthest table is your Endless best.",
-    `Start it from the menu, at Lap 2 with ${ENDLESS_START.spares} spare shots and $${ENDLESS_START.cash}, or win a Classic run and tap Keep going to carry on with everything you have.`,
-    `A lap is ${TABLES_PER_LAP} tables, its tiers like Classic's. Each new lap empties your hand and bonus slot, then you pick a card to start your hand: 1 of ${LAP_CARD_CHOICES}.`,
-    `At the start of Laps 2 to ${LAP_CHOICE_LAPS + 1}, pick 1 of 2 options: a perk with Tier 1's hazards (from the menu, Lap 2's also picks your bonus slot ability). From Lap ${LAP_CHOICE_LAPS + 2} on, you get +$${LAP_LATE_CASH}, and Tier 1's hazards are drawn at random.`,
-    "Each lap after the first is harder: every tier gets one more hazard and one more blue ball, and shop prices go up by half the normal price.",
-    "After Lap 1 there are no tier picks and no more spare shots from anything: the shop's are out of stock, and cards that give spares do nothing."
-  ]
-};
+function getHowToPlay() {
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const signed = (n) => (n >= 0 ? `+${n}` : `${n}`);
+  const classicTiers = BaseConfig.FINAL_STAGE / TABLES_PER_TIER;
+  const vaultTiers = VAULT_MODE_TIERS.handSlots.length;
+  // (a Vault Mode value by tier: the same throughout, a steady climb, or each tier's)
+  const vaultClimb = (values) => {
+    let steps = values.slice(1).map((v, i) => v - values[i]);
+    if (steps.every((d) => d === 0)) return { same: values[0] };
+    if (steps.every((d) => d === steps[0])) return { start: values[0], step: steps[0] };
+    return { list: values.join(", ") };
+  };
+  const slots = vaultClimb(VAULT_MODE_TIERS.handSlots);
+  const cap = vaultClimb(VAULT_MODE_TIERS.durationCaps);
+  const slotsLine = slots.same
+    ? `Start with all ${slots.same} hand slots unlocked`
+    : slots.step
+      ? `Start with ${plural(slots.start, "hand slot")}, ${signed(slots.step)} each Tier`
+      : `Hand slots by Tier: ${slots.list}`;
+  const capLine = cap.same
+    ? `Duration cap stays at ${cap.same}`
+    : cap.step
+      ? `Duration cap starts at ${cap.start} and goes up by ${signed(cap.step)} each Tier`
+      : `Duration cap by Tier: ${cap.list}`;
+  // (the lap Endless from the menu starts on, counted from 1: getLapOf counts only during an Endless run)
+  const menuLap = Math.floor((ENDLESS_START.table - 1) / TABLES_PER_LAP) + 1;
+  const lastChoiceLap = LAP_CHOICE_LAPS + 1;
+  return {
+    classic: [
+      "Drag anywhere to shoot the white cue ball. Pocket the red target ball to win, and avoid pocketing the blue penalty balls.",
+      "Each table comes with a new card that changes the rules of the game. Press the Take button to use it with more tables.",
+      "Each card has a random duration, which is the number of tables it will stay in your hand before it leaves.",
+      "Lots of cards can destroy blue balls, which will earn cash to be spent in the shop.",
+      "If you take a shot that doesn't pocket a target ball or destroy a blue ball, it will consume one of your Spare Shots. If you run out, game over.",
+      `Win by beating Table ${BaseConfig.FINAL_STAGE}.`
+    ],
+    vault: [
+      { lead: "Same rules as Classic, except the following:" },
+      `${vaultTiers} Tiers (${VAULT_MODE_FINAL_STAGE} tables) instead of ${classicTiers} Tiers (${BaseConfig.FINAL_STAGE} tables)`,
+      `Bonus slot will be ${STASH_ABILITY_DEFS.vault.name}; you choose the card to put there`,
+      "No more Tier rewards",
+      slotsLine,
+      capLine,
+      "You choose the hazards for each Tier"
+    ],
+    endless: [
+      `You can play Endless by finishing a Classic run and choosing "Keep Going" (which counts as Lap 1) or by choosing Endless, which starts from Lap ${menuLap}. A Lap is just Tiers 1 through ${TIERS_PER_LAP}, repeating.`,
+      { lead: "Same rules as Classic, except the following:" },
+      `The start of each Lap removes your cards and lets you choose 1 new card (out of ${LAP_CARD_CHOICES}) to start with`,
+      `You start with ${plural(ENDLESS_START.spares, "spare shot")} and cannot gain more`,
+      `You start with $${ENDLESS_START.cash}`,
+      `Each Lap raises every Tier's blue ball cap by ${signed(LAP_BLUE_CAP_STEP)}`,
+      `Each Lap raises the Shop prices by ${Math.round(LAP_SHOP_PRICE_STEP * 100)}%`,
+      `Each Lap adds ${signed(LAP_HAZARD_STEP)} ${LAP_HAZARD_STEP === 1 ? "hazard" : "hazards"} to every Tier`,
+      `Each Lap you choose a helpful Perk and your starting Hazards (from Lap ${lastChoiceLap + 1} on, you get +$${LAP_LATE_CASH} instead, and the hazards are random)`,
+      { tip: `If you start with Classic and choose "Keep Going", you begin Lap ${menuLap} with all your spares and cash` }
+    ]
+  };
+}
 
 function drawTip(zs, baseY) {
   if (RuleState.isShopActive || RuleState.isShowInfoActive) return;
@@ -18017,7 +18060,7 @@ function getMainMenuRails() {
   };
 }
 
-// ---- How to play (the main menu's left rail): a tab for each mode (see HOW TO PLAY), each its HOW_TO_PLAY list, in the
+// ---- How to play (the main menu's left rail): a tab for each mode (see HOW TO PLAY), each its getHowToPlay list, in the
 // same box as a hazard's. It opens on Classic. The three lists sit in the same spot, only the open one showing, so the
 // box is as tall as the longest and doesn't change size from tab to tab. The tabs stay at the top while a long list
 // scrolls (style.css).
@@ -18033,17 +18076,35 @@ function showHowToPlay(tab = "classic") {
   tabs.setAttribute("role", "tablist");
   const panels = document.createElement("div");
   panels.className = "howto-panels";
+  const howTo = getHowToPlay();
   HOW_TO_PLAY_TABS.forEach((mode) => {
-    const list = document.createElement("ul");
-    list.className = "howto-list";
-    list.dataset.mode = mode;
-    list.setAttribute("role", "tabpanel");
-    HOW_TO_PLAY[mode].forEach((text) => {
-      const item = document.createElement("li");
-      item.textContent = text;
-      list.appendChild(item);
+    const panel = document.createElement("div");
+    panel.className = "howto-list";
+    panel.dataset.mode = mode;
+    panel.setAttribute("role", "tabpanel");
+    panel.style.setProperty("--mode-color", MAIN_MENU_MODES[mode].band);
+    // (bullets in a list each; a lead line or a tip between or after them: see HOW TO PLAY)
+    let list = null;
+    howTo[mode].forEach((entry) => {
+      if (typeof entry === "string") {
+        if (!list) list = panel.appendChild(document.createElement("ul"));
+        const item = document.createElement("li");
+        item.textContent = entry;
+        list.appendChild(item);
+        return;
+      }
+      list = null;
+      const line = document.createElement("p");
+      line.className = entry.tip ? "howto-tip" : "howto-lead";
+      if (entry.tip) {
+        const label = document.createElement("b");
+        label.textContent = "Tip: ";
+        line.appendChild(label);
+      }
+      line.appendChild(document.createTextNode(entry.tip || entry.lead));
+      panel.appendChild(line);
     });
-    panels.appendChild(list);
+    panels.appendChild(panel);
   });
   const show = (mode) => {
     tabs.querySelectorAll(".howto-tab").forEach((b) => {
@@ -18076,7 +18137,7 @@ function showHowToPlay(tab = "classic") {
   });
   content.appendChild(tabs);
   content.appendChild(panels);
-  show(HOW_TO_PLAY[tab] ? tab : "classic");
+  show(HOW_TO_PLAY_TABS.includes(tab) ? tab : "classic");
   modalOverlay.style.display = "block";
   modal.style.display = "flex";
 }
@@ -21939,9 +22000,10 @@ const LAP_PERKS = {
     // (nothing to apply: the cash cap counts these picks, see RUN RULES)
   }
 };
-// ---- ENDLESS'S CLIMB: each lap after the first, counted from Lap 1 (getLapOf: Lap 2 is 1), adds to every tier one
-// hazard (EXTRA HAZARDS) and one blue ball (the blue cap: see RUN RULES), and LAP_SHOP_PRICE_STEP of the normal price to
-// the shop's prices (getShopPricing). Lap 2's Tier 1 has 1 hazard and a blue cap of 3; Lap 3's, 2 and 4.
+// ---- ENDLESS'S CLIMB: each lap after the first, counted from Lap 1 (getLapOf: Lap 2 is 1), adds to every tier
+// LAP_HAZARD_STEP hazards (EXTRA HAZARDS) and LAP_BLUE_CAP_STEP blue balls (the blue cap: see RUN RULES), one each, and
+// LAP_SHOP_PRICE_STEP of the normal price to the shop's prices (getShopPricing). Lap 2's Tier 1 has 1 hazard and a blue
+// cap of 3; Lap 3's, 2 and 4. (How to play's Endless tab is written from these: see getHowToPlay.)
 function getLapShopPriceMult() {
   return isEndlessRun() ? 1 + LAP_SHOP_PRICE_STEP * getLapOf(RuleState.currentStage) : 1;
 }
@@ -22153,7 +22215,7 @@ function getLapClimbLine() {
   let lap = getLapOf(RuleState.currentStage);
   let n = (k, what) => `+${k} ${what}${k === 1 ? "" : "s"}`;
   let mult = Math.round(getLapShopPriceMult() * 100) / 100;
-  return `Every tier: ${n(lap, "hazard")}, ${n(lap, "blue ball")} · Shop x${mult}`;
+  return `Every tier: ${n(lap * LAP_HAZARD_STEP, "hazard")}, ${n(lap * LAP_BLUE_CAP_STEP, "blue ball")} · Shop x${mult}`;
 }
 // The lap screen's top: the lap's number in a black square, then its news (and the late laps' cash and Tier 1 hazards).
 // Lap 2's (only Keep going reaches it: Endless from the menu has the start screen) has no blue ball line, and its spare
