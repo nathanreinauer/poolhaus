@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 52;
+const GAME_VERSION = 53;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -162,7 +162,8 @@ const GAME_CHANGELOG = [
   "v49: The exploding cue ball ('Cue ball explodes on impact') follows the aim lines: the ball it hits is pushed along the line the aim line shows (it was pushed along the line between the two balls once they'd overlapped, up to ~20 degrees off on a hard cut), and the cue ball glances off along the enhanced aim line's path (it mostly rolled straight on). The hit ball's push is as strong as before. Choosing a card is always three cards to a row: Endless's 5 are a row of 3 and a row of 2 (some phones showed 4 and 1).",
   "v50: Endless's drawbacks are gone. Instead each lap after the first is harder: every tier gets one more hazard than the lap before (Lap 2's tiers have 1, 2, 2, 2 and 2 + 1 at a time; Lap 3's 2, 3, 3, 3 and 2 + 2), drawn at random at the tier's start and on every table of it (they don't shuffle with the final tier's assorted pair), one more blue ball in every tier's cap, and shop prices up by half the normal price (x1.5, x2, x2.5...). The lap screen's options are a perk with Tier 1's hazards (plus the ability on Endless's first screen and Keep going's Lap 2); from Lap 5 on, +$50 and Tier 1's hazards drawn at random. Endless from the menu starts with 5 spare shots (was 3).",
   "v51: How to play has a tab for each mode, in the main menu's colors and shapes: Vault Mode, Classic (where it opens) and Endless. The long Endless tip is gone from the tables: its rules are in the Endless tab.",
-  "v52: How to play's Vault and Endless tabs rewritten as how each differs from Classic, every number read from the game's values (so it follows any change). Endless's +1 blue ball and +1 hazard per lap are now values of their own (LAP_BLUE_CAP_STEP, LAP_HAZARD_STEP)."
+  "v52: How to play's Vault and Endless tabs rewritten as how each differs from Classic, every number read from the game's values (so it follows any change). Endless's +1 blue ball and +1 hazard per lap are now values of their own (LAP_BLUE_CAP_STEP, LAP_HAZARD_STEP).",
+  "v53: Resurrect's pick shows its cards' text with the values filled in (it showed '$ban_val'), and the cards it brings back go back into the pool of available cards instead of into the hand (it no longer needs room in the hand). The Sponge's card is used up when its tier ends, so a new one can go in next tier (a long one soaked on into the next tier). The Ban button's price, and the Take button's under 'The Take button costs cash', go up with Endless's laps like the shop's (x1.5 on Lap 2, x2 on Lap 3...). Halving an odd amount rounds in the player's favor: half off rounds the price down ($75 is $37, was $38, Endless's lap prices included), 'cash is halved' takes the smaller half, and 'Half the pockets are bad' makes an odd count's extra pocket a safe one."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -2388,7 +2389,7 @@ const STASH_ABILITY_DEFS = {
   },
   sponge: {
     name: "The Sponge",
-    rule: "The card in here is not active, but soaks up one hazard a table (a random one when there are two), losing 1 duration a table. One card per tier."
+    rule: "The card in here is not active, but soaks up one hazard a table (a random one when there are more), losing 1 duration a table. It's used up when the tier ends: one card per tier."
   },
   hourglass: {
     name: "The Hourglass",
@@ -2599,10 +2600,12 @@ function filterCardsByMagnet(pool) {
   return pulled.length > 0 ? pulled : pool;
 }
 
-// The Sponge: while it holds a card, the table's hazard is switched off, one hazard at a time: in the final tier, one of
-// the table's two, picked at random each table (see getSpongeSoakedHazard; the rails show it as "Soaked"). The card loses 1 duration as each table ends (soakSponge) and leaves the slot when it runs out. One card per
-// tier: the first card that soaks up a table claims the tier (RuleState.spongeClaim), and once it leaves the slot the
-// slot locks until the next tier (see isSpongeSpent). Otherwise fresh cards could keep it going all run.
+// The Sponge: while it holds a card, the table's hazard is switched off, one hazard at a time: where a table has more
+// than one, one of them, picked at random each table (see getSpongeSoakedHazard; the rails show it as "Soaked"). The
+// card loses 1 duration as each table ends (soakSponge) and leaves the slot when it runs out, or as its tier's last
+// table ends, whatever duration it has left (v53: a long card soaked on into the next tier). One card per tier: the
+// first card that soaks up a table claims the tier (RuleState.spongeClaim), and once it leaves the slot the slot locks
+// until the next tier (see isSpongeSpent), when a new card can go in. Otherwise fresh cards could keep it going all run.
 function getTierIndex() {
   return getTierOf(RuleState.currentStage);
 }
@@ -2637,18 +2640,21 @@ function isSpongeSoaking() {
   let claim = RuleState.spongeClaim;
   return !claim || claim.tier !== getTierIndex() || claim.cardId === CardState.heldCard.id;
 }
-// As a soaked table ends (after its hazards are recorded, see processStageAdvancement)
+// As a soaked table ends (after its hazards are recorded, see processStageAdvancement): 1 duration off, and the card
+// leaves when it runs out, or when this is its tier's last table
 function soakSponge() {
   if (!isSpongeSoaking()) return;
   let card = CardState.heldCard;
   RuleState.spongeClaim = { tier: getTierIndex(), cardId: card.id };
   card.ttl = Math.max(0, (card.ttl || 0) - 1);
-  if (card.ttl <= 0) {
+  let tierOver = isTierEnd(RuleState.currentStage);
+  if (card.ttl <= 0 || tierOver) {
     let def = CardLibrary.find((d) => d.id === card.id);
     CardState.heldCard = null;
     handleCardRemoval(card, false, true); // (it ran out, like any card: not destroyed)
     addNotification(
-      `${STASH_ABILITY_DEFS.sponge.name}: "${def ? parseCardTextPlain(def.title, card) : card.id}" is used up. ${getSpongeLockText()}.`
+      `${STASH_ABILITY_DEFS.sponge.name}: "${def ? parseCardTextPlain(def.title, card) : card.id}" is used up` +
+        (tierOver ? " as the tier ends. A new card can go in next tier." : `. ${getSpongeLockText()}.`)
     );
   }
 }
@@ -3990,13 +3996,8 @@ const DerivedState = {
 
   getShopPricing: function () {
     const halfOff = this.isHalfOffActive();
-    // (Endless: each lap after the first adds LAP_SHOP_PRICE_STEP of the price, +50% (Lap 2 x1.5, Lap 3 x2, Lap 4
-    // x2.5...), rounded, but a price never goes past the cash cap, so everything stays affordable. See ENDLESS'S CLIMB.)
-    const mult = getLapShopPriceMult();
-    const price = (base) => {
-      let p = halfOff ? Math.floor(base / 2) : base;
-      return mult > 1 ? Math.min(getCashCap(), Math.round(p * mult)) : p;
-    };
+    // (Endless's laps raise them, and half off halves them: see getClimbPrice)
+    const price = (base) => getClimbPrice(base, halfOff);
     return {
       topUpCost: price(BaseConfig.SHOP_TOP_UP_COST),
       randomModCost: price(BaseConfig.SHOP_RANDOM_MOD_COST),
@@ -4018,17 +4019,15 @@ const DerivedState = {
     return val;
   },
 
+  // (the Ban button's price, and the Take button's under "The Take button costs cash": both go up with Endless's laps
+  // like the shop's, v53, and half off halves them: see getClimbPrice)
   getBanCost: function () {
-    const halfOff = this.isHalfOffActive();
-    const cost = getRunRules().banCost(); // (see RUN RULES)
-    return halfOff ? Math.floor(cost / 2) : cost;
+    return getClimbPrice(getRunRules().banCost(), this.isHalfOffActive()); // (see RUN RULES)
   },
 
   getKeepCost: function () {
     const tier = getTierOf(Math.max(1, RuleState.currentStage)) + 1;
-    const halfOff = this.isHalfOffActive();
-    const cost = getRunRules().keepCost(tier); // (see RUN RULES: $1 per tier)
-    return halfOff ? Math.floor(cost / 2) : cost;
+    return getClimbPrice(getRunRules().keepCost(tier), this.isHalfOffActive()); // (see RUN RULES: $1 per tier)
   },
 
   getActiveShooters: function () {
@@ -5265,8 +5264,9 @@ function applyCardEffects() {
 
   if (PhysicsState.activePockets.length > 0) {
     let totalPockets = PhysicsState.activePockets.length;
+    // (half the pockets are bad: an odd count's extra pocket is a safe one, in the player's favor. v53; it was a bad one)
     let safeCount = PhysicsState.isHungryPockets
-      ? Math.floor(totalPockets / 2)
+      ? Math.ceil(totalPockets / 2)
       : totalPockets;
 
     // Seeded by run, table and pocket count, so every card refresh gives the same roles: bad pockets, the good / prize
@@ -10848,7 +10848,8 @@ function processStageAdvancement(isDevWin = false) {
         });
 
         if (!hasMod && RuleState.blueCurrency > 0) {
-          let loss = Math.ceil(RuleState.blueCurrency / 2);
+          // (half, rounded in the player's favor: $75 loses $37 and keeps $38. v53; it lost $38)
+          let loss = Math.floor(RuleState.blueCurrency / 2);
           RuleState.blueCurrency -= loss;
           setTimeout(() => addNotification(`Hazard: $${loss} removed`, "bad"), 500);
         }
@@ -16895,7 +16896,7 @@ function getHowToPlay() {
       `You start with ${plural(ENDLESS_START.spares, "spare shot")} and cannot gain more`,
       `You start with $${ENDLESS_START.cash}`,
       `Each Lap raises every Tier's blue ball cap by ${signed(LAP_BLUE_CAP_STEP)}`,
-      `Each Lap raises the Shop prices by ${Math.round(LAP_SHOP_PRICE_STEP * 100)}%`,
+      `Each Lap raises the Shop prices (and the Ban and Take costs) by ${Math.round(LAP_SHOP_PRICE_STEP * 100)}%`,
       `Each Lap adds ${signed(LAP_HAZARD_STEP)} ${LAP_HAZARD_STEP === 1 ? "hazard" : "hazards"} to every Tier`,
       `Each Lap you choose a helpful Perk and your starting Hazards (from Lap ${lastChoiceLap + 1} on, you get +$${LAP_LATE_CASH} instead, and the hazards are random)`,
       { tip: `If you start with Classic and choose "Keep Going", you begin Lap ${menuLap} with all your spares and cash` }
@@ -21547,10 +21548,13 @@ const TIER_OFFER_DEFS = {
     color: THEME.red
   },
   // (the cards Endless's "Resurrect" perk can bring back, "revive:<id>": see ENDLESS)
+  // (the card's title and description with their values filled in from the run, "Ban this to gain $15...": v53, they
+  // showed placeholders, "$ban_val")
   revive: {
-    label: (id) => vaultCardName(CardLibrary.find((d) => d.id === id)),
+    label: (id) => parseCardTextPlain(CardLibrary.find((d) => d.id === id).title),
     tip: (id) =>
-      `${RuleState.bannedCards.includes(id) ? "Banned" : "Destroyed"}. ${CardLibrary.find((d) => d.id === id).description || ""}`,
+      `${RuleState.bannedCards.includes(id) ? "Banned" : "Destroyed"}. ` +
+      parseCardTextColorsHTML(CardLibrary.find((d) => d.id === id).description || ""),
     color: THEME.white
   },
   // (Endless's options, 1 of 2: the lap screen's, a perk with Tier 1's hazards, "lap:<perk>+<hazard>&<hazard>...", and
@@ -21946,7 +21950,7 @@ function showTierPickOnScreen(offer, section, btn) {
 // - The lap screen: at the ends of laps 1 to LAP_CHOICE_LAPS, 1 of 2 options, each a perk (for the rest of the run) with
 //   Tier 1's hazards (one per lap after the first: see EXTRA HAZARDS). Later lap screens give LAP_LATE_CASH, and Tier
 //   1's hazards are drawn at random. Perks can come up again (the 6th hand slot only while there's room for it,
-//   Resurrect only while there are LAP_RESURRECT_COUNT cards to bring back and room in the hand for all of them), and
+//   Resurrect only while there are LAP_RESURRECT_COUNT cards to bring back), and
 //   the two options never have the same perk or a hazard in common. The bonus slot's ability is only picked once, at the
 //   start (Classic's Tier 3, or Endless's start screen from the menu): v38-v45's "A new bonus slot ability" perk is
 //   gone. Keep going's Lap 2 options look like the start screen's, with the run's ability in both (see getLapOffers).
@@ -21979,12 +21983,10 @@ const LAP_PERKS = {
   resurrect: {
     label: () => `Resurrect ${LAP_RESURRECT_COUNT} card${LAP_RESURRECT_COUNT === 1 ? "" : "s"}`,
     tip: () =>
-      `Pick ${LAP_RESURRECT_COUNT} of your banned or destroyed cards: they go straight into your hand. A banned one ` +
-      "gives its ban slot back.",
-    // (only with all LAP_RESURRECT_COUNT cards to bring back, and room in the hand for them: never fewer than it says)
-    can: () =>
-      getResurrectableCards().length >= LAP_RESURRECT_COUNT &&
-      getHandSize() - getHandSlotsUsed() >= LAP_RESURRECT_COUNT,
+      `Pick ${LAP_RESURRECT_COUNT} of your banned or destroyed cards: they go back into the pool of available cards, so ` +
+      "they can be offered again. A banned one gives its ban slot back.",
+    // (only with all LAP_RESURRECT_COUNT cards to bring back: never fewer than it says)
+    can: () => getResurrectableCards().length >= LAP_RESURRECT_COUNT,
     followUp: true // (see openResurrectPick)
   },
   ban_slots: {
@@ -22002,10 +22004,22 @@ const LAP_PERKS = {
 };
 // ---- ENDLESS'S CLIMB: each lap after the first, counted from Lap 1 (getLapOf: Lap 2 is 1), adds to every tier
 // LAP_HAZARD_STEP hazards (EXTRA HAZARDS) and LAP_BLUE_CAP_STEP blue balls (the blue cap: see RUN RULES), one each, and
-// LAP_SHOP_PRICE_STEP of the normal price to the shop's prices (getShopPricing). Lap 2's Tier 1 has 1 hazard and a blue
-// cap of 3; Lap 3's, 2 and 4. (How to play's Endless tab is written from these: see getHowToPlay.)
+// LAP_SHOP_PRICE_STEP of the normal price to the shop's prices (getShopPricing), and the Ban and Take buttons' (see
+// getClimbPrice). Lap 2's Tier 1 has 1 hazard and a blue cap of 3; Lap 3's, 2 and 4. (How to play's Endless tab is
+// written from these: see getHowToPlay.)
 function getLapShopPriceMult() {
   return isEndlessRun() ? 1 + LAP_SHOP_PRICE_STEP * getLapOf(RuleState.currentStage) : 1;
+}
+// A price that climbs with the laps: the shop's (getShopPricing), the Ban button's and the Take button's (getBanCost,
+// getKeepCost). The base price times getLapShopPriceMult (Lap 2 x1.5, Lap 3 x2...), rounded to the nearest dollar; then
+// half off halves it, a half dollar rounded down, in the player's favor ($75 half off is $37: v53, it halved first and
+// rounded to the nearest, $38). After Lap 1 a price never goes past the cash cap, so everything stays affordable.
+// Classic and Vault Mode: the base price, halved (rounded down) with half off, as before.
+function getClimbPrice(base, halfOff) {
+  let mult = getLapShopPriceMult();
+  let p = Math.round(base * mult);
+  if (halfOff) p = Math.floor(p / 2);
+  return mult > 1 ? Math.min(getCashCap(), p) : p;
 }
 function countLapPerks(id) {
   return (RuleState.lapPerks || []).filter((p) => p === id).length;
@@ -22120,22 +22134,19 @@ function isFollowUpOffer(offer) {
   let def = LAP_PERKS[getLapOptionPerk(offer)];
   return !!(def && def.followUp);
 }
-// "Resurrect 2 cards": the banned and destroyed cards, one above the other, to pick up to LAP_RESURRECT_COUNT of (as many
-// as there are, and as the hand has room for)
+// "Resurrect 2 cards": the banned and destroyed cards, one above the other, to pick LAP_RESURRECT_COUNT of (as many as
+// there are). They go back into the pool of available cards, not into the hand: most are Ban Me cards, which would only
+// fill a hand slot for a whole tier at full duration (v53; they went into the hand).
 function openResurrectPick(done) {
   let ids = getResurrectableCards();
-  let room = Math.max(0, getHandSize() - getHandSlotsUsed());
-  let picks = Math.min(LAP_RESURRECT_COUNT, ids.length, room);
-  if (picks === 0) {
-    addNotification("No room in your hand to bring a card back", "bad");
-    return done();
-  }
+  let picks = Math.min(LAP_RESURRECT_COUNT, ids.length);
+  if (picks === 0) return done();
   let offers = ids.map((id) => "revive:" + id);
   openTierScreen(done, {
     announceHtml: buildLapStepHtml(
       "Resurrect",
-      `Pick ${picks === 1 ? "1 card" : picks + " cards"} to bring back. They go straight into your hand at full duration` +
-        " (a banned one gives its ban slot back)."
+      `Pick ${picks === 1 ? "1 card" : picks + " cards"} to bring back. They go back into the pool of available cards, so` +
+        " they can be offered again (a banned one gives its ban slot back)."
     ),
     drawn: { groups: [{ heading: `Pick ${picks}:`, offers, picks, stacked: true }], offers },
     logEvent: "lap_resurrect_offers"
@@ -22144,21 +22155,25 @@ function openResurrectPick(done) {
 // ---- THE LAP'S CARD: every new lap of Endless (Lap 2 on, from the menu or kept going) starts the emptied hand with a
 // card, 1 of LAP_CARD_CHOICES, drawn at random from the cards the run could still get (no Ban Me cards, nothing banned,
 // destroyed or already owned), straight into the hand at full duration (openCardMenu's "lap_card"). It comes after the
-// lap screen, which gives Tier 1 its hazards, so the card can answer them; skipped if the hand has no room
-// (Resurrect can fill a small one). Seeded by the table, like the lap screen: reopening the game offers the same cards.
+// lap screen, which gives Tier 1 its hazards, so the card can answer them (and after Resurrect, whose cards can be among
+// them); skipped if the hand has no room. Seeded by the table, like the lap screen: reopening the game offers the same
+// cards.
 function openLapCardPick(done) {
   if (getHandSlotsUsed() >= getHandSize()) return done();
   openCardMenu("lap_card", done, null, LAP_CARD_CHOICES);
 }
-// A banned or destroyed card back: out of the run's banned and destroyed lists (a ban slot frees up), into the hand
+// A banned or destroyed card back: out of the run's banned and destroyed lists (a ban slot frees up), so it's in the pool
+// of available cards again (see CARD POOLS): the New Card, the shop and the card picks can offer it
 function reviveCard(id) {
   const def = CardLibrary.find((d) => d.id === id);
   if (!def) return;
   let wasBanned = RuleState.bannedCards.includes(id);
   RuleState.bannedCards = RuleState.bannedCards.filter((c) => c !== id);
   RuleState.deletedMods = RuleState.deletedMods.filter((c) => c !== id);
-  if (!isCardOwned(id) && getHandSlotsUsed() < getHandSize()) registerActiveCard(id, getCurrentMaxTtl());
-  addNotification(`Back in your hand: '${vaultCardName(def)}'${wasBanned ? " (its ban slot is free again)" : ""}`);
+  addNotification(
+    `Added back to the pool of available cards: '${parseCardTextPlain(def.title)}'` +
+      (wasBanned ? " (its ban slot is free again)" : "")
+  );
 }
 // ---- ENDLESS FROM THE MENU: the run starts at Lap 2 (ENDLESS_START), and its first screen is the start screen instead of
 // a lap screen: 1 of 2 options, each a bonus slot ability, a perk and Tier 1's hazard (two different abilities and perks,
@@ -22215,7 +22230,7 @@ function getLapClimbLine() {
   let lap = getLapOf(RuleState.currentStage);
   let n = (k, what) => `+${k} ${what}${k === 1 ? "" : "s"}`;
   let mult = Math.round(getLapShopPriceMult() * 100) / 100;
-  return `Every tier: ${n(lap * LAP_HAZARD_STEP, "hazard")}, ${n(lap * LAP_BLUE_CAP_STEP, "blue ball")} · Shop x${mult}`;
+  return `Every tier: ${n(lap * LAP_HAZARD_STEP, "hazard")}, ${n(lap * LAP_BLUE_CAP_STEP, "blue ball")} · Prices x${mult}`;
 }
 // The lap screen's top: the lap's number in a black square, then its news (and the late laps' cash and Tier 1 hazards).
 // Lap 2's (only Keep going reaches it: Endless from the menu has the start screen) has no blue ball line, and its spare
