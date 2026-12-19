@@ -1081,23 +1081,45 @@ body.card-zoom-open #ui-container {
 .howto-tab.is-active .howto-shape {
   fill: var(--white);
 }
-/* (the three lists in one grid cell: the box is the longest's height; only the open one shows) */
+/* (the three tabs' contents in one grid cell: the box is the longest's height; only the open one shows) */
 .howto-panels {
   display: grid;
 }
 .howto-list {
   grid-area: 1 / 1;
-  margin: 0;
-  padding-left: 20px;
-  list-style: disc;
   text-align: left;
 }
 .howto-list:not(.is-active) {
   visibility: hidden;
 }
+.howto-list ul {
+  margin: 0;
+  padding-left: 20px;
+  list-style: disc;
+}
 .howto-list li {
   font-size: 15px;
   font-weight: 400;
+  line-height: 1.35;
+}
+/* (a line above bullets, "Same rules as Classic, except the following:", and a tip at the end, edged in the tab's
+   mode color) */
+.howto-lead {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+.howto-list > * + .howto-lead {
+  margin-top: 14px;
+}
+.howto-tip {
+  margin: 14px 0 0;
+  padding: 8px 10px;
+  border: 2px solid var(--ink);
+  border-left: 8px solid var(--mode-color);
+  background: var(--white);
+  font-size: 14px;
   line-height: 1.35;
 }
 .howto-list li + li {
