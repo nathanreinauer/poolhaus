@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 53;
+const GAME_VERSION = 57;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -163,7 +163,11 @@ const GAME_CHANGELOG = [
   "v50: Endless's drawbacks are gone. Instead each lap after the first is harder: every tier gets one more hazard than the lap before (Lap 2's tiers have 1, 2, 2, 2 and 2 + 1 at a time; Lap 3's 2, 3, 3, 3 and 2 + 2), drawn at random at the tier's start and on every table of it (they don't shuffle with the final tier's assorted pair), one more blue ball in every tier's cap, and shop prices up by half the normal price (x1.5, x2, x2.5...). The lap screen's options are a perk with Tier 1's hazards (plus the ability on Endless's first screen and Keep going's Lap 2); from Lap 5 on, +$50 and Tier 1's hazards drawn at random. Endless from the menu starts with 5 spare shots (was 3).",
   "v51: How to play has a tab for each mode, in the main menu's colors and shapes: Vault Mode, Classic (where it opens) and Endless. The long Endless tip is gone from the tables: its rules are in the Endless tab.",
   "v52: How to play's Vault and Endless tabs rewritten as how each differs from Classic, every number read from the game's values (so it follows any change). Endless's +1 blue ball and +1 hazard per lap are now values of their own (LAP_BLUE_CAP_STEP, LAP_HAZARD_STEP).",
-  "v53: Resurrect's pick shows its cards' text with the values filled in (it showed '$ban_val'), and the cards it brings back go back into the pool of available cards instead of into the hand (it no longer needs room in the hand). The Sponge's card is used up when its tier ends, so a new one can go in next tier (a long one soaked on into the next tier). The Ban button's price, and the Take button's under 'The Take button costs cash', go up with Endless's laps like the shop's (x1.5 on Lap 2, x2 on Lap 3...). Halving an odd amount rounds in the player's favor: half off rounds the price down ($75 is $37, was $38, Endless's lap prices included), 'cash is halved' takes the smaller half, and 'Half the pockets are bad' makes an odd count's extra pocket a safe one."
+  "v53: Resurrect's pick shows its cards' text with the values filled in (it showed '$ban_val'), and the cards it brings back go back into the pool of available cards instead of into the hand (it no longer needs room in the hand). The Sponge's card is used up when its tier ends, so a new one can go in next tier (a long one soaked on into the next tier). The Ban button's price, and the Take button's under 'The Take button costs cash', go up with Endless's laps like the shop's (x1.5 on Lap 2, x2 on Lap 3...). Halving an odd amount rounds in the player's favor: half off rounds the price down ($75 is $37, was $38, Endless's lap prices included), 'cash is halved' takes the smaller half, and 'Half the pockets are bad' makes an odd count's extra pocket a safe one.",
+  "v54: Endless's start and lap screens list three lines above their options: spare shots (no more for the rest of the run), cash, hand slots and the duration cap, and the lap's climb (they also said the hand and bonus slot start empty, the blue balls start over, how many laps with a choice were left, and that a card pick comes next).",
+  "v55: 'Pocketing a target ball sprays X bullet(s) from the pocket': one bullet for every ban used (was always 3).",
+  "v56: The Endless end screen says 'Reached Lap N · Table N' and 'New best!' (or the best to beat), and no longer what cost the last spare shot or that table's hazards. New card, the magic bullet (replaces 'X bullet(s) spawn randomly at table start'): the table's first shot also fires a gold bullet along the aim; each time it hits a ball or a mine it jumps to the nearest blue ball or mine (never the red), once for every ban used. New Ban Me card: 'Ban this to raise your cash cap by $X', $10 for every ban used counting its own (stacks with the cash cap perk; gives no cash).",
+  "v57: The magic bullet is gone after its last hit (out of jumps, or nothing left to jump to) instead of flying on as an ordinary bullet."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -190,7 +194,7 @@ const PLAYLOG_LEGENDS = {
   2: [
     "R = a run: id, game version (v), log format (f; f1>2 = a run that was being logged when format 2 arrived, see '(log format 2 from here)'), start date/time, DEV if the developer menu was used, from=T# if logging started mid-run, mode = the game mode (v29+: classic, or vault:<card> for a Vault Mode run, that card in The Vault all run, 30 tables from v30; endless from v38, see L below, which from v39 starts at T51 (Lap 2) with set spares (v46-v49: 3, v50+: 5), cash (v48+: $25), 5 hand slots and duration cap 9; classic>endless (v39+) = a won Classic run that kept going into Endless, see KEEP GOING; runs without one are Classic), cfg = tunable settings in effect.",
     "T<table>[.a<attempt>] = one attempt at a table (an attempt ends with a win, a reset after a penalty/scratch, or the end of the run). An attempt still going when the game closes carries on after the reload, in the same entry. L<n> (Endless, v38+) = the lap (50 tables each; tier counts within the lap). tier, hz = hazard(s) in effect (- for none; in the final tier two are joined by +), blues = blue balls at the start, 8ball = an 8-ball table, new = this table's New Card id:duration, h = the cards in hand when it changed since the last table (omitted = unchanged).",
-    "  s<n> = one shot. Result: keep (the shot kept its spare shot), lost (cost a spare shot), win (won the table), pen (sank a penalty ball: table resets), scr (scratched the cue ball). d=<total>(<cause>:<n>,...) = blue balls destroyed by cause (bullet, missile, explosion, fire, absorb, line = clothesline/tether, pocket = hungry pocket, other). $ = change in cash (including cash banked during the shot). bul = bullets fired, wh = cue-ball wall hits, awh = wall hits by other balls through the ANY ball card. Flags: mv = re-shot while moving, hs = used hold-to-stop, tr = trick shot rewarded, tr- = a trick shot with no reward because of the 'Trick shots don't give rewards' hazard (in format 1, tr marked every trick shot, rewarded or not), free = the free shot was used, interrupted = the game closed during the shot (charged as a miss on reload). t = seconds of active play (all times in the log stop while the game is hidden or closed and while it sits idle; time choosing the 8 ball's reward isn't counted in a shot or a playout).",
+    "  s<n> = one shot. Result: keep (the shot kept its spare shot), lost (cost a spare shot), win (won the table), pen (sank a penalty ball: table resets), scr (scratched the cue ball). d=<total>(<cause>:<n>,...) = blue balls destroyed by cause (bullet, missile, explosion, fire, absorb, line = clothesline/tether, pocket = hungry pocket, other). $ = change in cash (including cash banked during the shot). bul = bullets fired, mbj = magic bullet jumps (v56+), wh = cue-ball wall hits, awh = wall hits by other balls through the ANY ball card. Flags: mv = re-shot while moving, hs = used hold-to-stop, tr = trick shot rewarded, tr- = a trick shot with no reward because of the 'Trick shots don't give rewards' hazard (in format 1, tr marked every trick shot, rewarded or not), free = the free shot was used, interrupted = the game closed during the shot (charged as a miss on reload). t = seconds of active play (all times in the log stop while the game is hidden or closed and while it sits idle; time choosing the 8 ball's reward isn't counted in a shot or a playout).",
     "  +<n> more shots = shots beyond the per-table limit, folded into one line (with their blue kills).",
     "  e = events at that table: ban=<card>@$<cost>, pick=<menu>:<card> (a card chosen from a menu; menus: choose_next_mod, shop, eight_ball_reward, dev...), 8ball=<reward chosen>, trivia=ok/no, monty=ok/no (+ '(switched)' when the player tried the other pocket), shop=<pocket>@$<cash before>, hzban=<hazard> (a hazard banned), pawn_shop=<card>@$<price> (a card the bonus slot sold as the table ended, with the ability players see as The Scale; v9+), shredder=<card> (destroyed by The Shredder as the table ended, v11+), sponge=<card> (that table's hazards were soaked up by The Sponge, v11+), hourglass=<prize> (The Hourglass's prize, picked as this table started, v11+). Endless (v38+), at a lap's first table: lap=<n> (a new lap: the hand and bonus slot emptied), lap_offers=lap:<perk>+<hazard>&<hazard>...+lap:<perk>+<hazard>&... (v50+: the lap screen's 2 options, each a perk with Tier 1's hazards, one per lap after the first; tier_pick= the one picked; a Keep going run's Lap 2: start:<its ability>+<perk>+<hazard>, the same ability in both. v46-v49: lap:<perk>+<drawback>, v47-v49's Keep going Lap 2 start:<its ability>+<perk>+<drawback>; v38-v45: perk:<id>+perk:<id>+drawback:<id>+drawback:<id>, 1 of each picked), lap_late=<hazard>+... (v50+, from lap 5 on: Tier 1's hazards drawn at random, with +$50; v38-v49: the drawback drawn at random), lap_resurrect_offers (the Resurrect perk's own pick: revive:<card>; v38-v45 also lap_ability_offers, ability:<id>, for a perk that's gone), lap_cards=<card>+... (v46+: the 5 cards offered for the emptied hand, after the lap screen) and pick=lap_card:<card>. Endless from the menu (v39+), at T51: start_offers=start:<ability>+<perk>+<hazard>+start:<ability>+<perk>+<hazard> (v50+: the start screen's 2 options, each a bonus slot ability, a perk and Tier 1's hazard; v46-v49: start:<ability>+<perk>+<drawback>; v39-v45: start:<ability>+<perk>+start:<ability>+<perk>+drawback:<id>+drawback:<id>, an ability with a perk, and a drawback). v50+: every tier of a lap after the first has one extra hazard per lap after the first (drawn at random at the tier's start; Tier 1's from the lap screen), on every table of the tier after its own, all in hz=; each tier's blue cap is one higher per lap after the first; shop prices are x(1 + 0.5 per lap after the first). The extra_hazard drawback (v39-v49: 'An extra hazard each tier', picked by the player; v38's drew one at random every table): extra_offers=extra:<hazard>+... (1 of 2, or 2 of 3 with the drawback taken twice; v39-v40: one more offer) (picked right after the lap screen), or extra:<hazard> offers in tier_offers (a tier's start), and tier_pick=extra:<hazard>; the hazards picked are on every table of that tier, in hz=.",
     "  = <result> = how the attempt ended: win / win(alt) (destroyed all blues) / reset(pen) / reset(scr) / reset(ban) (a ban put the table back to its start) / lost / abandoned / closed (left open, and the game had moved on by the next load). shots, spares = spare shots left, $ = cash at the end, t = seconds, new>take/skip/ban/full = what happened to the New Card (full = the hand had no room), ff = fast-forward used, po=<s> = seconds of physics after the win (! = hit the time cap).",
@@ -228,6 +232,7 @@ const PLAYLOG_LEGENDS = {
 // - fire_carries_over: no code of its own. Fire carries over by default now (captureCarriedFire); the card would need
 //   that to check for it again.
 // - red_wall_bullets: removed outright (v24): no code and no commented definition.
+// - ban_bullets: removed outright (v56, the magic bullet replaced it): no code and no commented definition.
 // Cards that were removed from the game (still named in old logs)
 const RETIRED_CARDS = {
   off_tier_music: ["Play music from a different tier", "meta"],
@@ -241,10 +246,11 @@ const RETIRED_CARDS = {
   chunky_up: ["Balls are larger", "utility"],
   chunky_down: ["Balls are smaller", "utility"],
   red_wall_bullets: ["Red ball fires a bullet at the nearest blue every time it hits a wall", "anti_blue"], // (v23 only)
-  fire_carries_over: ["Fire lasts between tables", "anti_blue"]
+  fire_carries_over: ["Fire lasts between tables", "anti_blue"],
+  ban_bullets: ["X bullet(s) spawn randomly at table start", "anti_blue"] // (v55 and before: the magic bullet replaced it)
 };
 const PLAYLOG_TUNABLES = [
-  "BULLET_BONUS_BOUNCES", "MAX_SPLIT_BULLETS", "WALL_BULLET_COUNT", "POCKET_SPRAY_BULLETS", "POCKET_LIGHTNING_RADIUS",
+  "BULLET_BONUS_BOUNCES", "MAX_SPLIT_BULLETS", "WALL_BULLET_COUNT", "POCKET_LIGHTNING_RADIUS",
   "CHAIN_LIGHTNING_RANGE", "WALL_HIT_CASH", "INTEREST_PERCENT", "CONSOLATION_PRIZE",
   "BLUE_BOUNTY_REWARD", "EXTRA_BAN_SLOTS", "START_DURATION_CAP", "DURATION_CAP_PICK", "WIN_SETTLE_MAX_MS",
   "POST_WIN_FAST_FORWARD", "SHOTGUN_BULLETS", "SHOTGUN_SPREAD_DEGREES", "BULLET_TRAIL_SPACING", "BULLET_TRAIL_MAX",
@@ -606,7 +612,7 @@ const PlayLog = {
       if (totalKills) parts.push(`d=${totalKills}(${Object.entries(s.kills).map(([k, v]) => k + ":" + v).join(",")})`);
       let dc = this.cash() - s.cash0;
       if (dc) parts.push(`$${dc > 0 ? "+" : ""}${dc}`);
-      ["bul", "wh", "awh"].forEach((k) => {
+      ["bul", "mbj", "wh", "awh"].forEach((k) => {
         if (s.counts[k]) parts.push(`${k}=${s.counts[k]}`);
       });
       s.flags.forEach((f) => parts.push(f));
@@ -1146,7 +1152,6 @@ const BaseConfig = {
   // Wall cash card: cash earned each time the cue ball (or any ball, with the ANY ball card) hits a wall
   WALL_HIT_CASH: 1,
   // Pocket spray card: bullets sprayed out of the pocket when a target ball is pocketed
-  POCKET_SPRAY_BULLETS: 3,
   // Wall pocket lightning card: how far from each pocket's centre the lightning reaches, and the shortest time
   // between two zaps in milliseconds (0 = every wall hit zaps)
   POCKET_LIGHTNING_RADIUS: 150,
@@ -1264,6 +1269,9 @@ const LAP_CASH = 99;
 const LAP_CASH_CAP_RAISE = 50;
 const LAP_BAN_SLOTS = 4;
 const LAP_RESURRECT_COUNT = 2;
+// The "raise your cash cap" Ban Me card (ban_for_cash_cap): this much for every ban used, its own included. It stacks
+// with the Endless cash cap perk (see getCashCap).
+const BAN_CASH_CAP_STEP = 10;
 // Which table of its tier a table is, from 1 to TABLES_PER_TIER
 function getTableInTier(stage) {
   return ((stage - 1) % TABLES_PER_TIER) + 1;
@@ -1438,8 +1446,9 @@ function getDurationCapPick() {
 function getTiersLeft(currentTier) {
   return getRunRules().tiersLeft(currentTier);
 }
+// (plus what the "raise your cash cap" Ban Me card added: see ban_for_cash_cap)
 function getCashCap() {
-  return getRunRules().cashCap();
+  return getRunRules().cashCap() + (RuleState.cashCapBonus || 0);
 }
 
 // ---- CARD CATEGORIES: each one's color, name and shape (shown on the card's band, the setup screen's chips and the
@@ -3204,7 +3213,13 @@ function fillCardTextPlaceholders(desc, modObj = null) {
     "Gain X spare shot(s)",
     `Gain ${RuleState.bannedCards.length} spare shot(s)`
   );
-  text = text.replace("X bullet(s) spawn", `${RuleState.bannedCards.length} bullet(s) spawn`);
+  text = text.replace("jumps X time(s)", `jumps ${RuleState.bannedCards.length} time(s)`);
+  // (the cash cap card: $10 for every ban used, counting its own. modObj.banPaid: what a banned copy raised it by)
+  text = text.replace(
+    "[cap_raise]",
+    modObj && modObj.banPaid !== undefined ? modObj.banPaid : (RuleState.bannedCards.length + 1) * BAN_CASH_CAP_STEP
+  );
+  text = text.replace("sprays X bullet(s)", `sprays ${RuleState.bannedCards.length} bullet(s)`);
   text = text.replace(
     "white hits red, earn $X",
     `white hits red, earn $${RuleState.bannedCards.length * mult}`
@@ -3501,7 +3516,7 @@ function physicsEffectDefaults() {
     isShotgunCue: false,
     isBulletFireTrails: false,
     isBlueFireZones: false,
-    isBanBullets: false
+    isMagicBullet: false
   };
 }
 
@@ -3672,8 +3687,8 @@ const RuleState = {
   })(),
   hasTakenFirstShotThisStage:
     SaveStore.get("billiards_first_shot_taken") === "true",
-  // (Ban bullets card: they've come out on this attempt at the table, see spawnBanBullets)
-  banBulletsFired: SaveStore.get("billiards_ban_bullets_fired") === "true",
+  // (Magic bullet card: it's been fired on this attempt at the table, see fireMagicBullet)
+  magicBulletFired: SaveStore.get("billiards_magic_bullet_fired") === "true",
   progression: SAVED_PROGRESSION,
   handSize:
     parseInt(SaveStore.get("billiards_hand_size"), 10) ||
@@ -3692,14 +3707,12 @@ const RuleState = {
   spongeClaim: safeParse("billiards_sponge_claim", null),
   // ---- Endless (see ENDLESS): the lap perks picked so far (an id per pick), whether a drawback disabled the bonus slot
   // (v40-v49 had drawbacks: a run from then can still have it), where this lap's hazards start in rolledHazards, the lap start whose hand has been emptied, the
-  // Endless best from before the run (the left rail's "Best"), and what cost the last spare shot (the end screen's)
+  // Endless best from before the run (the left rail's "Best" and the end screen's "New best!")
   lapPerks: safeParse("billiards_lap_perks", []),
   bonusSlotDisabled: SaveStore.get("billiards_bonus_disabled") === "true",
   lapHazardStart: parseInt(SaveStore.get("billiards_lap_hazard_start"), 10) || 0,
   lapStartedAt: parseInt(SaveStore.get("billiards_lap_started"), 10) || 0,
   endlessBestAtStart: parseInt(SaveStore.get("billiards_endless_best_start"), 10) || 0,
-  lastSpareLoss: safeParse("billiards_last_spare_loss", null),
-  pendingSpareCause: null, // (what the spare shot about to be lost goes on, set just before: see onSpareShotLost)
   // A won Classic run carried on with "Keep going" (its Lap 1 was that Classic run), and the play time it had when it
   // did, already counted in the lifetime stats (see keepGoingIntoEndless)
   endlessFromClassic: SaveStore.get("billiards_endless_from_classic") === "true",
@@ -3743,6 +3756,8 @@ const RuleState = {
   colorTaxHazardColor: SaveStore.get("billiards_color_tax") || null,
   extraBanSlots:
     parseInt(SaveStore.get("billiards_extra_ban_slots"), 10) || 0,
+  // what the "raise your cash cap" Ban Me card added to the cash cap this run (see ban_for_cash_cap, getCashCap)
+  cashCapBonus: parseInt(SaveStore.get("billiards_cash_cap_bonus"), 10) || 0,
   pendingMissBlues: 0
 };
 // ---- The "Must have a <colour> card or cash is halved" hazard's colour: one of every card colour, white (Ban Me)
@@ -4814,11 +4829,11 @@ const CardLibrary = [
     execute: () => (PhysicsState.isBlueFireZones = true)
   },
   {
-    id: "ban_bullets",
+    id: "magic_bullet",
     category: "anti_blue",
-    title: "X bullet(s) spawn randomly at table start",
-    description: "One for every ban you've used. On the table's first shot, and the first shot after it resets, they appear at random spots and ricochet around like any bullet.",
-    execute: () => (PhysicsState.isBanBullets = true)
+    title: "Your first shot fires a magic bullet that jumps X time(s)",
+    description: "One jump for every ban you've used. The table's first shot (and the first after it resets) also fires a bullet wherever you aim. Each time it hits a ball or a mine, it jumps to the nearest blue ball or mine, however far away (never to the red). Out of jumps, it's gone.",
+    execute: () => (PhysicsState.isMagicBullet = true)
   },
   {
     id: "wall_bullets",
@@ -4846,9 +4861,9 @@ const CardLibrary = [
   {
     id: "pocket_spray",
     category: "anti_blue",
-    title: `Pocketing a target ball sprays ${BaseConfig.POCKET_SPRAY_BULLETS} bullets from the pocket`,
+    title: "Pocketing a target ball sprays X bullet(s) from the pocket",
     description:
-      "Any target ball you pocket (the red, blue balls when they're targets, the 8 ball) sprays bullets back into the table.",
+      "One for every ban you've used. Any target ball you pocket (the red, blue balls when they're targets, the 8 ball) sprays them back into the table.",
     execute: () => (PhysicsState.isPocketSpray = true)
   },
   {
@@ -4879,6 +4894,21 @@ const CardLibrary = [
     title: `A marked blue ball pays $${BaseConfig.BLUE_BOUNTY_REWARD}`,
     description: `One blue ball each table is marked with a gold $${BaseConfig.BLUE_BOUNTY_REWARD}. Destroy it for the bonus, on top of the usual cash for blue balls. When blue balls are target balls, sinking it pays the bonus too.`,
     execute: () => (RuleState.isBlueBountyActive = true)
+  },
+  {
+    id: "ban_for_cash_cap",
+    category: "ban_me",
+    title: "Ban this to raise your cash cap by $[cap_raise]",
+    description: `Does nothing if taken. $${BAN_CASH_CAP_STEP} for every ban you've used, counting this one. It only raises how much cash you can hold: it doesn't give you any. Lasts the rest of the run.`,
+    execute: () => {},
+    onBan: () => {
+      // (bannedCards already holds this ban, see performBan)
+      let raise = RuleState.bannedCards.length * BAN_CASH_CAP_STEP;
+      RuleState.cashCapBonus = (RuleState.cashCapBonus || 0) + raise;
+      // (remembered, so the banned-cards list shows what it raised the cap by)
+      RuleState.bannedCardValues = Object.assign({}, RuleState.bannedCardValues, { ban_for_cash_cap: raise });
+      addNotification(`Cash cap raised to $${getCashCap()}`, "money");
+    }
   },
   {
     id: "ban_for_ban_slots",
@@ -5818,7 +5848,7 @@ function saveProgress(force = false) {
       "billiards_first_shot_taken",
       (!!RuleState.hasTakenFirstShotThisStage).toString()
     );
-    put("billiards_ban_bullets_fired", (!!RuleState.banBulletsFired).toString());
+    put("billiards_magic_bullet_fired", (!!RuleState.magicBulletFired).toString());
     put("billiards_cue_placed", (!!RuleState.cueBallPlacedThisStage).toString());
     put("billiards_progression", RuleState.progression);
     put("billiards_run_mode", RuleState.runMode || "classic");
@@ -5833,7 +5863,6 @@ function saveProgress(force = false) {
     put("billiards_lap_hazard_start", String(RuleState.lapHazardStart || 0));
     put("billiards_lap_started", String(RuleState.lapStartedAt || 0));
     put("billiards_endless_best_start", String(RuleState.endlessBestAtStart || 0));
-    put("billiards_last_spare_loss", JSON.stringify(RuleState.lastSpareLoss || null));
     put("billiards_endless_from_classic", String(!!RuleState.endlessFromClassic));
     put("billiards_keep_going_ms", String(RuleState.keepGoingPlayMs || 0));
     put("billiards_tier_extra_hazards", JSON.stringify(RuleState.tierExtraHazards || []));
@@ -5842,6 +5871,7 @@ function saveProgress(force = false) {
       "billiards_extra_ban_slots",
       (RuleState.extraBanSlots || 0).toString()
     );
+    put("billiards_cash_cap_bonus", String(RuleState.cashCapBonus || 0));
     put(
       "billiards_shots_remaining",
       RuleState.shotsRemaining.toString()
@@ -7861,7 +7891,7 @@ function generateStage() {
     RuleState.shufflesRemaining = 2;
     RuleState.hasTakenFirstShotThisStage = false;
     RuleState.cueBallPlacedThisStage = false;
-    RuleState.banBulletsFired = false;
+    RuleState.magicBulletFired = false;
   }
   RuleState.redIsCueConsumed = false;
 
@@ -8551,7 +8581,7 @@ function resetStage(opts = {}) {
   PhysicsState.isTargetUnlocked = false; // ...and locked pockets lock again
   UIState.lightningScorches = [];
 
-  RuleState.banBulletsFired = false; // (the reset table sets the ban bullets loose again: see spawnBanBullets)
+  RuleState.magicBulletFired = false; // (the reset table's first shot fires the magic bullet again: see fireMagicBullet)
   RuleState.currentNoScratchStreak = 0;
   RuleState.currentHoleInOneStreak = 0;
   RuleState.scrapUsedThisStage = false;
@@ -8635,8 +8665,6 @@ function clearRunState() {
   RuleState.lapHazardStart = 0;
   RuleState.lapStartedAt = 0;
   RuleState.endlessBestAtStart = 0;
-  RuleState.lastSpareLoss = null;
-  RuleState.pendingSpareCause = null;
   RuleState.endlessFromClassic = false;
   RuleState.keepGoingPlayMs = 0;
   RuleState.tierExtraHazards = [];
@@ -8688,7 +8716,7 @@ function clearRunState() {
   RuleState.shufflesRemaining = 2;
   RuleState.hasTakenFirstShotThisStage = false;
   RuleState.cueBallPlacedThisStage = false;
-  RuleState.banBulletsFired = false;
+  RuleState.magicBulletFired = false;
   RuleState.redIsCueConsumed = false;
 
   RuleState.calledPocket = null;
@@ -8703,6 +8731,7 @@ function clearRunState() {
   RuleState.banForMoneyGlobalValue = BaseConfig.BAN_FOR_MONEY_BASE_VALUE;
   RuleState.bannedCardValues = {};
   RuleState.extraBanSlots = 0;
+  RuleState.cashCapBonus = 0;
   RuleState.pendingMissBlues = 0;
 
   RuleState.startDeal = null;
@@ -9392,6 +9421,7 @@ Events.on(engine, "beforeUpdate", () => {
   updateClotheslineMechanics();
   processBallDestructionAndSplits();
   updateChainLightning();
+  steerMagicBullets(); // (Magic bullet card)
   bounceBulletsOffPockets();
   leaveBulletFireTrails(); // (Fire trails card)
 
@@ -9518,11 +9548,13 @@ function handleMineTriggers(bodyA, bodyB, isAMine, isBMine) {
     let mine = isAMine ? bodyA : bodyB;
     let other = isAMine ? bodyB : bodyA;
 
+    // (a magic bullet sets mines off in handleBulletImpacts, which needs to see whether one was already set off)
     if (
       other.speed > 0.1 &&
       !other.isSquare &&
       !PhysicsState.walls.includes(other) &&
-      other.label !== "mine"
+      other.label !== "mine" &&
+      !other.isMagicBullet
     ) {
       if (!mine.isTriggered) {
         mine.isTriggered = true;
@@ -10491,8 +10523,12 @@ function handleBulletImpacts(
       appendImpactLog(bodyA, bodyB, false, false, props);
       other.destroyByMissile = true;
       other.impactAngle = Math.atan2(bullet.velocity.y, bullet.velocity.x);
+      onMagicBulletHit(bullet, other); // (see MAGIC BULLET)
       return true;
     }
+
+    // (a magic bullet on its way to a target passes over the cushions: see MAGIC BULLET)
+    if (isOtherWall && bullet.magicTarget) return true;
 
     if (isOtherWall) {
       // Bullets bounce once, plus extra bounces from the bullet bounce card. A bullet with no bounces left stops where
@@ -10553,7 +10589,13 @@ function handleBulletImpacts(
     }
 
     if (other.label === "mine") {
-      bullet.toDestroy = true;
+      // (a magic bullet hits each mine once, sets it off, and jumps on if it can: see MAGIC BULLET. Any other bullet
+      // ends there, and so does a magic bullet that can't jump.)
+      if (bullet.isMagicBullet) {
+        if (bullet.hitBodies.has(other)) return true;
+        bullet.hitBodies.add(other);
+      }
+      let wasTriggered = other.isTriggered;
       if (!other.isTriggered) {
         other.isTriggered = true;
         other.explosionTimer = 20;
@@ -10562,6 +10604,9 @@ function handleBulletImpacts(
           AudioSys.playTone(1760, "sine", 0.05, 0.1);
         }
       }
+      // (one already set off isn't a hit for a magic bullet: on its way to a target it flies on over it)
+      if (bullet.isMagicBullet && (wasTriggered ? bullet.magicTarget : onMagicBulletHit(bullet, other))) return true;
+      bullet.toDestroy = true;
       return true;
     }
 
@@ -10640,6 +10685,8 @@ function handleBulletImpacts(
         }
       }
     }
+    // (after the push above, which goes by the bullet's speed at the hit: a jump turns it)
+    onMagicBulletHit(bullet, other); // (see MAGIC BULLET)
     return true;
   }
   return false;
@@ -12637,8 +12684,6 @@ function resolvePenaltyShot(failReason, penaltySunk, playerSunk) {
     RuleState.shotsRemaining--;
     UIState.spareShotsAnimStart = performance.now();
     triggerPenaltyPopups();
-    RuleState.pendingSpareCause =
-      penaltySunk && playerSunk ? "a scratch and a penalty ball" : penaltySunk ? "a penalty ball sunk" : "a scratch";
     onSpareShotLost(true);
   } else {
     RuleState.freeShotUsedThisStage = true;
@@ -13933,7 +13978,6 @@ function chargeInterruptedShot() {
       RuleState.hasLostSpareThisRun = true;
       RuleState.shotsRemaining--;
       UIState.spareShotsAnimStart = performance.now();
-      RuleState.pendingSpareCause = "a penalty (the game closed during it)";
       onSpareShotLost(true);
     }
     if (RuleState.shotsRemaining < 0) {
@@ -13962,7 +14006,6 @@ function chargeInterruptedShot() {
     RuleState.hasLostSpareThisRun = true;
     RuleState.shotsRemaining--;
     UIState.spareShotsAnimStart = performance.now();
-    RuleState.pendingSpareCause = "a shot cut off when the game closed";
     onSpareShotLost(false);
     addNotification("Your last shot was cut off when the game closed, so it counted as a miss.", "bad");
   }
@@ -14260,6 +14303,7 @@ function bounceBulletsOffPockets() {
   const cushion = BaseConfig.CUSHION_DEPTH * BaseConfig.CHUNK_SCALE;
   PhysicsState.balls.forEach((bullet) => {
     if (!bullet.isWeaponBullet || bullet.toDestroy) return;
+    if (bullet.magicTarget) return; // (a magic bullet on its way to a target: see MAGIC BULLET)
     if ((bullet.bounceCount || 0) >= getMaxBulletBounces()) return;
     let r = bullet.customRadius || 0;
     let vx = bullet.velocity.x;
@@ -14399,35 +14443,100 @@ function fireShotgunBlast(ball, dirX, dirY, strokeId) {
   }
 }
 
-// ---- Ban bullets card: on the table's first shot, and the first shot after the table resets (a lost shot, or a ban:
-// banBulletsFired is cleared each time), one bullet per ban used appears at a random open spot, flying off in a random
-// direction, and from then on it's a bullet like any other (bounces, the bounce card, fire trails...).
-// An open spot is well clear of the cushions, of every pocket (and hole), and of every ball, so no bullet starts
-// inside a wall, falls straight off the table or hits something the moment it appears; a spot that can't be found
-// in a couple of hundred tries is skipped. They're not part of the shot: they carry no stroke, so a target they knock
-// in can't be a trick shot (see TRICK SHOT EVALUATION RULES: the target's stroke must match the cue ball's).
-function spawnBanBullets() {
-  let count = RuleState.bannedCards.length;
-  if (count <= 0) return;
+// ---- MAGIC BULLET (the magic bullet card): the table's first shot, and the first shot after the table resets (a
+// penalty or a ban: magicBulletFired is cleared each time), also fires one gold bullet from the ball you shoot, straight
+// along your aim. It's an ordinary bullet (it pushes the red and the 8 ball, destroys blue balls and blue walls, sets off
+// mines, bounces off the cushions) until it hits something that isn't a cushion. Then, while it has jumps left (one for
+// every ban used, counted when it's fired), it uses one to fly at the nearest blue ball, blue wall or mine still on the
+// table, however far away, and never at the red (see magicBulletJump). It steers at that target until it gets there (see
+// steerMagicBullets), hitting it, and jumps again. On the way it passes over the cushions (the straight line between
+// two spots on the table only meets one at a corner), and a red or 8 ball in its path is pushed but isn't a hit: only
+// its target, or a blue ball or mine it meets first, is. A hit with no jumps left, or with nothing left to jump to, is
+// its last: it goes in a puff right there (see endMagicBullet), so it never flies on as an ordinary bullet. (A magic
+// bullet that never hits anything is an ordinary bullet all the way: it bounces off a cushion and stops at the next.)
+// It's part of the shot, like the turret's bullets (it carries the shot's stroke), so trick shots judge it like any
+// bullet: a red it knocks in is Force / Indirect Contact (Rule 2), and blue balls it destroys on the winning shot count
+// towards an Alt Win Multi-Kill (Rule 6).
+const MAGIC_BULLET_SPEED = 18; // (the same as every bullet: see spawnBullet)
+function fireMagicBullet(shooter, dirX, dirY, strokeId) {
   let bulletRadius = BaseConfig.BALL_RADIUS * BaseConfig.CHUNK_SCALE * 0.5;
-  let edge = BaseConfig.CUSHION_DEPTH * BaseConfig.CHUNK_SCALE + bulletRadius + 12;
-  let isOpen = (x, y) =>
-    PhysicsState.activePockets.every((p) => Math.hypot(p.x - x, p.y - y) > getPocketRadius(p) * 2 + bulletRadius) &&
-    PhysicsState.balls.every(
-      (b) => Math.hypot(b.position.x - x, b.position.y - y) > (b.customRadius || 0) + bulletRadius + 8
-    );
-  let fired = 0;
-  for (let i = 0; i < count; i++) {
-    for (let attempt = 0; attempt < 200; attempt++) {
-      let x = edge + Math.random() * (WIDTH - 2 * edge);
-      let y = edge + Math.random() * (HEIGHT - 2 * edge);
-      if (!isOpen(x, y)) continue;
-      let a = Math.random() * Math.PI * 2;
-      spawnBullet(x, y, Math.cos(a), Math.sin(a), null, fired > 0);
-      fired++;
-      break;
+  let gap = (shooter.customRadius || 0) + bulletRadius + 2;
+  let bullet = spawnBullet(shooter.position.x + dirX * gap, shooter.position.y + dirY * gap, dirX, dirY, strokeId);
+  bullet.isMagicBullet = true;
+  bullet.color = THEME.yellow;
+  bullet.jumpsLeft = RuleState.bannedCards.length;
+  bullet.magicTarget = null;
+  bullet.hitBodies.add(shooter); // (it never hits the ball that fired it: a red cue ball could catch up with it)
+}
+// What a magic bullet can jump to: a blue ball or blue wall, or a mine not set off yet, still on the table, that it
+// hasn't hit already. Never the red, the 8 ball or the white.
+function isMagicBulletTarget(b, bullet) {
+  if (!b || b.toDestroy || b.destroyByMissile || b.destroyByFire || bullet.hitBodies.has(b)) return false;
+  if (!PhysicsState.balls.includes(b)) return false;
+  if (b.label === "mine") return !b.isTriggered;
+  return b.label === "blue" && !RuleState.ghostRoles.includes("blue");
+}
+function findMagicBulletTarget(bullet) {
+  let best = null;
+  let bestDist = Infinity;
+  PhysicsState.balls.forEach((b) => {
+    if (!isMagicBulletTarget(b, bullet)) return;
+    let d = Math.hypot(b.position.x - bullet.position.x, b.position.y - bullet.position.y);
+    if (d < bestDist) {
+      best = b;
+      bestDist = d;
     }
-  }
+  });
+  return best;
+}
+function aimBulletAt(bullet, target) {
+  let dx = target.position.x - bullet.position.x;
+  let dy = target.position.y - bullet.position.y;
+  let d = Math.hypot(dx, dy);
+  if (d < 0.001) return;
+  Body.setVelocity(bullet, { x: (dx / d) * MAGIC_BULLET_SPEED, y: (dy / d) * MAGIC_BULLET_SPEED });
+}
+// A magic bullet has hit something (other): if that was a hit (see MAGIC BULLET), it jumps to the next target if it has a
+// jump left and there is one. True if it jumped.
+function onMagicBulletHit(bullet, other) {
+  if (!bullet.isMagicBullet || bullet.toDestroy) return false;
+  let isTargetKind = other.label === "blue" || other.label === "mine";
+  if (bullet.magicTarget && other !== bullet.magicTarget && !isTargetKind) return false; // (a red or 8 ball in its path)
+  if (magicBulletJump(bullet)) return true;
+  endMagicBullet(bullet); // (its last hit)
+  return false;
+}
+// A magic bullet out of jumps or targets ends where it is, in a small puff (the same as a bullet stopping at a cushion,
+// see stopBulletAtWall)
+function endMagicBullet(bullet) {
+  if (bullet.toDestroy) return;
+  bullet.magicTarget = null;
+  Body.setVelocity(bullet, { x: 0, y: 0 });
+  spawnDyingBall(bullet, bullet.position.x, bullet.position.y, "pocket"); // (a silent puff)
+  bullet.toDestroy = true;
+}
+function magicBulletJump(bullet) {
+  bullet.magicTarget = null;
+  if (!(bullet.jumpsLeft > 0)) return false;
+  let target = findMagicBulletTarget(bullet);
+  if (!target) return false;
+  bullet.jumpsLeft--;
+  bullet.magicTarget = target;
+  aimBulletAt(bullet, target);
+  PlayLog.count("mbj");
+  AudioSys.pew();
+  return true;
+}
+// Each physics step: a magic bullet on its way to a target steers straight at it (it may be rolling). If the target went
+// another way first (pocketed, destroyed by something else, set off), it flies at the next nearest instead, on the same
+// jump; with none left, it ends there.
+function steerMagicBullets() {
+  PhysicsState.balls.forEach((bullet) => {
+    if (!bullet.isMagicBullet || bullet.toDestroy || !bullet.magicTarget) return;
+    if (!isMagicBulletTarget(bullet.magicTarget, bullet)) bullet.magicTarget = findMagicBulletTarget(bullet);
+    if (bullet.magicTarget) aimBulletAt(bullet, bullet.magicTarget);
+    else endMagicBullet(bullet);
+  });
 }
 
 // ---- Adds a patch of fire to the table (a scorch node: see updateFireMechanics, which lights balls that roll over
@@ -14545,11 +14654,13 @@ function igniteBallsAlongBolt(points, skipBody) {
     }
   });
 }
-// ---- Pocket spray card: a pocketed target ball sprays bullets back out of the pocket, in a fan aimed straight out
-// of the pocket's mouth (along the diagonal for a corner pocket, straight across for a side pocket). Bullets start
-// just outside the pocket so they come out into the table, and the fan is narrow enough to clear the cushions.
+// ---- Pocket spray card: a pocketed target ball sprays bullets back out of the pocket, one for every ban used (v55; it
+// was always 3, so it does nothing until something's banned, like the magic bullet's jumps), in a fan aimed
+// straight out of the pocket's mouth (along the diagonal for a corner pocket, straight across for a side pocket).
+// Bullets start just outside the pocket so they come out into the table, and the fan is narrow enough to clear the
+// cushions.
 function sprayBulletsFromPocket(pocketPos, pocket, strokeId) {
-  let count = BaseConfig.POCKET_SPRAY_BULLETS;
+  let count = RuleState.bannedCards.length;
   if (!pocketPos || count <= 0) return;
   let edgeReach = (pocket ? getPocketRadius(pocket) : BaseConfig.POCKET_RADIUS) * 1.5;
   let outX = pocketPos.x <= edgeReach ? 1 : pocketPos.x >= WIDTH - edgeReach ? -1 : 0;
@@ -14685,13 +14796,6 @@ function refundSparesLostThisTable() {
 
 function onSpareShotLost(isPenalty) {
   PlayLog.noteSpareLost(isPenalty);
-  // (what it went on, and the table's hazards then: the end screen says what cost the last one, see drawEndGame)
-  RuleState.lastSpareLoss = {
-    cause: RuleState.pendingSpareCause || (isPenalty ? "a penalty" : "a missed shot"),
-    hazards: RuleState.isShopActive ? [] : getActiveHazards(),
-    table: RuleState.currentStage
-  };
-  RuleState.pendingSpareCause = null;
   RuleState.sparesLostThisTable = (RuleState.sparesLostThisTable || 0) + 1; // (see refundSparesLostThisTable)
   if (RuleState.isShopActive || RuleState.shotsRemaining < 0) return;
 
@@ -18681,51 +18785,21 @@ function getEndGraphPoints() {
     display: p.label === "Start" || p.label === "End" ? p.label : `Table ${p.table}`
   }));
 }
-// The Endless end screen's lines under "Reached Table ...": the best (a new one, or the one to beat), then what cost the
-// last spare shot and the hazards on that table (see onSpareShotLost)
+// The Endless end screen's line under "Reached Lap ... · Table ...": "New best!", or the best to beat
 function drawEndScreenEndlessLines(y, zs) {
   const before = RuleState.endlessBestAtStart || 0;
   const best = Math.max(GlobalStats.endlessBest || 0, RuleState.currentStage);
+  const isNewBest = RuleState.currentStage > before;
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = RuleState.currentStage > before ? THEME.red : THEME.ink;
+  ctx.fillStyle = isNewBest ? THEME.red : THEME.ink;
   ctx.font = "900 " + Math.floor(15 * zs) + "px 'Archivo', sans-serif";
   ctx.fillText(
-    RuleState.currentStage > before
-      ? before > 0
-        ? `New best! (it was Table ${before})`
-        : "Your first Endless best"
-      : `Best: Table ${best} (Lap ${GlobalStats.endlessBestLap || getLapOfTable(best)})`,
+    isNewBest ? "New best!" : `Best: Lap ${GlobalStats.endlessBestLap || getLapOfTable(best)} · Table ${best}`,
     WIDTH / 2,
     y
   );
-  const loss = RuleState.lastSpareLoss;
-  ctx.fillStyle = THEME.ink;
-  ctx.font = "bold " + Math.floor(13 * zs) + "px 'Archivo', sans-serif";
-  ctx.fillText(`Out of spare shots: the last went on ${loss ? loss.cause : "a missed shot"}`, WIDTH / 2, y + 19 * zs);
-  if (loss && loss.hazards && loss.hazards.length) {
-    // (the table's hazards, one to a line: a hazard's name can be a whole sentence, and each one shrinks to fit the width
-    // if it has to. As many lines as fit above the graph's key (drawn 12 above the graph, see drawEndGame), up to 3, at
-    // least 1; the last one says "+N more" for any left out.)
-    ctx.fillStyle = THEME.grey;
-    const firstY = y + 36 * zs;
-    const step = 15 * zs;
-    const lastY = HEIGHT * 0.48 - 28 * zs;
-    const room = Math.max(1, Math.min(3, Math.floor((lastY - firstY) / step) + 1));
-    let lines = loss.hazards.slice(0, room).map(hazardTitle);
-    if (loss.hazards.length > room) lines[room - 1] += ` (+${loss.hazards.length - room} more)`;
-    lines.forEach((name, i) => {
-      let text = (i === 0 ? "Hazards: " : "") + name;
-      let size = 12;
-      ctx.font = "bold " + Math.floor(size * zs) + "px 'Archivo', sans-serif";
-      while (size > 8 && ctx.measureText(text).width > WIDTH * 0.9) {
-        size--;
-        ctx.font = "bold " + Math.floor(size * zs) + "px 'Archivo', sans-serif";
-      }
-      ctx.fillText(text, WIDTH / 2, firstY + i * step);
-    });
-  }
   ctx.restore();
 }
 function drawEndGame() {
@@ -18890,7 +18964,7 @@ function drawEndGame() {
       isVaultModeRun()
         ? `Reached Table ${RuleState.currentStage}/${getFinalStage()}`
         : isEndlessRun()
-          ? `Reached Table ${RuleState.currentStage} · Lap ${getLapOf(RuleState.currentStage) + 1}`
+          ? `Reached Lap ${getLapOf(RuleState.currentStage) + 1} · Table ${RuleState.currentStage}`
           : `Reached Table ${RuleState.currentStage} out of ${BaseConfig.FINAL_STAGE}`,
       WIDTH / 2,
       HEIGHT * 0.32
@@ -21132,11 +21206,11 @@ function handlePointerEnd() {
       let curvedDx = drag.dx * scaleFactor;
       let curvedDy = drag.dy * scaleFactor;
 
-      // (Ban bullets card: the first shot at the table, or at it again after a reset, sets them loose)
-      if (PhysicsState.isBanBullets && !RuleState.banBulletsFired) {
-        RuleState.banBulletsFired = true;
-        spawnBanBullets();
-      }
+      // (Magic bullet card: the first shot at the table, or at it again after a reset, fires it. Not in the shop or
+      // on the main menu.)
+      let firesMagicBullet =
+        PhysicsState.isMagicBullet && !RuleState.magicBulletFired && !RuleState.isShopActive && !isMenuShot;
+      if (firesMagicBullet) RuleState.magicBulletFired = true;
 
       shooters.forEach((player) => {
         player.strokeId = currentStrokeId;
@@ -21198,6 +21272,7 @@ function handlePointerEnd() {
           });
         }
       });
+      if (firesMagicBullet && shooters.length) fireMagicBullet(shooters[0], dirX, dirY, currentStrokeId);
       UIState.hasStarted = true;
     }
   }
@@ -22194,20 +22269,12 @@ function getEndlessStartOffers() {
   return lapOptionsGroup(drawLapOptions(random, ENDLESS_START_PERKS, abilities));
 }
 function openEndlessStartScreen(onDone) {
-  let line = (text) => `<div class="tier-news-line">${text}</div>`;
-  let lapsWithChoice = LAP_CHOICE_LAPS - getLapOf(RuleState.currentStage);
   let html = `
     <div class="tier-head">
       <div class="tier-num" style="background: ${THEME.ink}; color: ${THEME.white}">${getLapOf(RuleState.currentStage) + 1}</div>
       <div><div class="tier-eyebrow">Endless · Starting at</div> <div class="tier-title">Lap ${getLapOf(RuleState.currentStage) + 1}</div></div>
     </div>
-    <div class="tier-news">
-      ${line(`Spare shots: ${Math.max(0, RuleState.shotsRemaining)} (none are given after Lap 1)`)}
-      ${line(`Cash: $${RuleState.blueCurrency} · Hand slots: ${getHandSize()} · Duration cap: ${getCurrentMaxTtl()}`)}
-      ${line(getLapClimbLine())}
-      ${line(`After this, ${lapsWithChoice} more lap${lapsWithChoice === 1 ? "" : "s"} with a choice`)}
-      ${line(`Next: a card for your hand, 1 of ${LAP_CARD_CHOICES}`)}
-    </div>`;
+    ${buildLapNewsHtml()}`;
   openTierScreen(onDone, { announceHtml: html, drawn: getEndlessStartOffers(), logEvent: "start_offers" });
 }
 // The lap screen (see ENDLESS): the lap's news, then its options (or, from lap LAP_CHOICE_LAPS + 2 on, the cash it
@@ -22217,12 +22284,12 @@ function openLapScreen(onDone) {
   if (isEndlessFreshStart()) return openEndlessStartScreen(onDone);
   let drawn = getLapOffers();
   let late = !!drawn.late;
-  let html = buildLapAnnounceHtml(late);
   if (late) {
     PlayLog.event("lap_late", (RuleState.tierExtraHazards || []).join("+") || "-");
     let added = addCash(LAP_LATE_CASH);
     if (added > 0) spawnCurrencyFlyer(WIDTH / 2, HEIGHT / 2, added);
   }
+  let html = buildLapAnnounceHtml(late); // (after the late laps' cash, so the news's cash includes it)
   openTierScreen(onDone, { announceHtml: html, drawn, logEvent: "lap_offers" });
 }
 // The climb this lap (see ENDLESS'S CLIMB), for the lap and start screens' news
@@ -22232,18 +22299,22 @@ function getLapClimbLine() {
   let mult = Math.round(getLapShopPriceMult() * 100) / 100;
   return `Every tier: ${n(lap * LAP_HAZARD_STEP, "hazard")}, ${n(lap * LAP_BLUE_CAP_STEP, "blue ball")} · Prices x${mult}`;
 }
-// The lap screen's top: the lap's number in a black square, then its news (and the late laps' cash and Tier 1 hazards).
-// Lap 2's (only Keep going reaches it: Endless from the menu has the start screen) has no blue ball line, and its spare
-// shots line says what Lap 1's end takes away, so its options (an ability, a perk and a hazard each) fit a phone screen.
+// A lap's news, on the start screen and every lap screen (v54; they had more lines: the hand and bonus slot emptied, the
+// blue balls starting over, the laps with a choice left, the card pick next): spare shots (none come after Lap 1), cash,
+// hand slots and the duration cap, and the climb (see getLapClimbLine)
+function buildLapNewsHtml() {
+  let line = (text) => `<div class="tier-news-line">${text}</div>`;
+  return `
+    <div class="tier-news">
+      ${line(`Spare shots: ${Math.max(0, RuleState.shotsRemaining)} (no more for the rest of the run)`)}
+      ${line(`Cash: $${RuleState.blueCurrency} · Hand slots: ${getHandSize()} · Duration cap: ${getCurrentMaxTtl()}`)}
+      ${line(getLapClimbLine())}
+    </div>`;
+}
+// The lap screen's top: the lap's number in a black square, then its news (buildLapNewsHtml), and the late laps' cash
+// and Tier 1 hazards.
 function buildLapAnnounceHtml(late) {
   let lap = getLapOf(RuleState.currentStage); // (the lap starting, counted from 0)
-  let line = (text) => `<div class="tier-news-line">${text}</div>`;
-  let lapsLeftWithChoice = LAP_CHOICE_LAPS - lap;
-  let choiceNote = late
-    ? `From here on, every lap gives +$${LAP_LATE_CASH} and draws Tier 1's hazards at random`
-    : lapsLeftWithChoice === 0
-      ? "The last lap with a choice: after this one, Tier 1's hazards are drawn for you"
-      : `${lapsLeftWithChoice} more lap${lapsLeftWithChoice === 1 ? "" : "s"} with a choice after this one`;
   let hazards = late ? RuleState.tierExtraHazards || [] : [];
   let entry = (name, tip, drawn) =>
     `<div class="tier-hazard-body"${drawn ? ' data-drawn="1"' : ""}><div class="tier-hazard-name">${name}</div>` +
@@ -22256,14 +22327,7 @@ function buildLapAnnounceHtml(late) {
       <div class="tier-num" style="background: ${THEME.ink}; color: ${THEME.white}">${lap + 1}</div>
       <div><div class="tier-eyebrow">Lap ${lap} done · Now entering</div> <div class="tier-title">Lap ${lap + 1}</div></div>
     </div>
-    <div class="tier-news">
-      ${line("Your hand and bonus slot start empty again")}
-      ${line(getLapClimbLine())}
-      ${lap === 1 ? "" : line(`Blue balls start over: up to ${getBlueCap(0)} a table in Tier 1`)}
-      ${line(`Spare shots: ${Math.max(0, RuleState.shotsRemaining)}${lap === 1 ? " (no more free ones, no tier picks)" : ""}`)}
-      ${line(choiceNote)}
-      ${line(`Next: a card for your hand, 1 of ${LAP_CARD_CHOICES}`)}
-    </div>
+    ${buildLapNewsHtml()}
     ${late ? block("Lap reward", THEME.green, entry(`+$${LAP_LATE_CASH}`, `Up to your cash cap ($${getCashCap()}).`, false)) : ""}
     ${
       late && hazards.length
