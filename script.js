@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 57;
+const GAME_VERSION = 60;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -167,7 +167,10 @@ const GAME_CHANGELOG = [
   "v54: Endless's start and lap screens list three lines above their options: spare shots (no more for the rest of the run), cash, hand slots and the duration cap, and the lap's climb (they also said the hand and bonus slot start empty, the blue balls start over, how many laps with a choice were left, and that a card pick comes next).",
   "v55: 'Pocketing a target ball sprays X bullet(s) from the pocket': one bullet for every ban used (was always 3).",
   "v56: The Endless end screen says 'Reached Lap N · Table N' and 'New best!' (or the best to beat), and no longer what cost the last spare shot or that table's hazards. New card, the magic bullet (replaces 'X bullet(s) spawn randomly at table start'): the table's first shot also fires a gold bullet along the aim; each time it hits a ball or a mine it jumps to the nearest blue ball or mine (never the red), once for every ban used. New Ban Me card: 'Ban this to raise your cash cap by $X', $10 for every ban used counting its own (stacks with the cash cap perk; gives no cash).",
-  "v57: The magic bullet is gone after its last hit (out of jumps, or nothing left to jump to) instead of flying on as an ordinary bullet."
+  "v57: The magic bullet is gone after its last hit (out of jumps, or nothing left to jump to) instead of flying on as an ordinary bullet.",
+  "v58: The magic bullet is an ordinary bullet apart from its colour and jumps: with 'Bullets bounce 10 additional times' it flies on after its last jump with all 10 extra bounces to come (without that card it still ends there). Its tip is back to the short text. On a hard shot it keeps ahead of the cue ball until its first hit (it used to be overtaken, so the cue ball knocked the red out of its path), pushing as hard as any bullet. Bullets no longer fly past a ball they clip between two physics steps.",
+  "v59: Bullets hit what the aim line shows. The magic bullet flies at the ball the cue ball's aim line shows it touching first, and sends it off along the line Advanced aim draws (it was up to 25 degrees off on cuts, and passed beside the ball on thin cuts). A turret's bullet no longer misses a ball its aim line shows it just clipping, and its aim line is as wide as its bullet whatever the cue ball's size.",
+  "v60: The aim line shows where the cue ball goes, as before, and a shot that fires a bullet down it (a turret's, or the magic bullet) adds a small dot where the bullet touches something first. With Advanced aim, dotted lines show the paths that split off at the dot: the ball the bullet pushes, its rebound off a cushion, and the magic bullet's first jump. The magic bullet flies straight along the aim again (v59 steered it at the cue ball's target), and the ball it pushes goes off along the line drawn from its dot. A turret's cue ball shows only the bullet's line and dot."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -835,6 +838,10 @@ window.addEventListener("error", (e) => PlayLog.noteError(e && e.message));
 // (customRadius + this padding). Any math that rewinds a collision has to
 // use the same size as the body, or the bounce direction comes out wrong.
 const BALL_BORDER_PADDING = 1.5;
+
+// How far a bullet flies each physics step (see spawnBullet; a magic bullet keeping ahead of a hard-hit cue ball goes
+// faster until its first hit, see keepMagicBulletsAhead)
+const BULLET_SPEED = 18;
 
 // Matter has no true circles, only polygons. Its built-in circle is capped at
 // 25 sides (18 at our ball size), and the flat facets visibly deflect shots.
@@ -4832,7 +4839,7 @@ const CardLibrary = [
     id: "magic_bullet",
     category: "anti_blue",
     title: "Your first shot fires a magic bullet that jumps X time(s)",
-    description: "One jump for every ban you've used. The table's first shot (and the first after it resets) also fires a bullet wherever you aim. Each time it hits a ball or a mine, it jumps to the nearest blue ball or mine, however far away (never to the red). Out of jumps, it's gone.",
+    description: "Your first shot will fire a bullet wherever you aim; if it hits an object, it will jump to the next nearest destructible object once for each used ban.",
     execute: () => (PhysicsState.isMagicBullet = true)
   },
   {
@@ -6657,9 +6664,13 @@ function spawnDyingBall(b, x, y, deathType, impactAngle = 0) {
   });
 }
 
+// Every bullet's radius, whatever fired it (half a standard ball's, however big the cue ball is)
+function getBulletRadius() {
+  return BaseConfig.BALL_RADIUS * BaseConfig.CHUNK_SCALE * 0.5;
+}
 function spawnBullet(startX, startY, dirX, dirY, strokeId, silent = false) {
   PlayLog.count("bul");
-  let bulletRadius = BaseConfig.BALL_RADIUS * BaseConfig.CHUNK_SCALE * 0.5;
+  let bulletRadius = getBulletRadius();
   let bullet = Bodies.circle(startX, startY, bulletRadius, {
     isBullet: true,
     isSensor: true,
@@ -6676,7 +6687,7 @@ function spawnBullet(startX, startY, dirX, dirY, strokeId, silent = false) {
   bullet.strokeId = strokeId;
   bullet.hitBodies = new Set();
 
-  let bulletSpeed = 18;
+  let bulletSpeed = BULLET_SPEED;
   Body.setVelocity(bullet, {
     x: dirX * bulletSpeed,
     y: dirY * bulletSpeed
@@ -9421,8 +9432,11 @@ Events.on(engine, "beforeUpdate", () => {
   updateClotheslineMechanics();
   processBallDestructionAndSplits();
   updateChainLightning();
+  resumeSweptBullets(); // (see BULLETS NEVER SKIP A BALL)
+  keepMagicBulletsAhead(); // (Magic bullet card)
   steerMagicBullets(); // (Magic bullet card)
   bounceBulletsOffPockets();
+  sweepBulletsOntoBalls(); // (last: it goes by each bullet's movement this step)
   leaveBulletFireTrails(); // (Fire trails card)
 
   if (UIState.hasStarted) {
@@ -10520,6 +10534,7 @@ function handleBulletImpacts(
       if (!bullet.hitBodies) bullet.hitBodies = new Set();
       if (bullet.hitBodies.has(other) || other.destroyByMissile) return true;
       bullet.hitBodies.add(other);
+      bullet.aimBody = null; // (see BULLETS HIT WHERE THE AIM LINE'S DOT SHOWS)
       appendImpactLog(bodyA, bodyB, false, false, props);
       other.destroyByMissile = true;
       other.impactAngle = Math.atan2(bullet.velocity.y, bullet.velocity.x);
@@ -10531,6 +10546,7 @@ function handleBulletImpacts(
     if (isOtherWall && bullet.magicTarget) return true;
 
     if (isOtherWall) {
+      bullet.aimBody = null; // (off a cushion first: see BULLETS HIT WHERE THE AIM LINE'S DOT SHOWS)
       // Bullets bounce once, plus extra bounces from the bullet bounce card. A bullet with no bounces left stops where
       // it hits the cushion, in a little puff: it never flies on through it (see stopBulletAtWall).
       // (Pockets never catch bullets: see bounceBulletsOffPockets.)
@@ -10590,11 +10606,12 @@ function handleBulletImpacts(
 
     if (other.label === "mine") {
       // (a magic bullet hits each mine once, sets it off, and jumps on if it can: see MAGIC BULLET. Any other bullet
-      // ends there, and so does a magic bullet that can't jump.)
-      if (bullet.isMagicBullet) {
+      // ends there, and so does a magic bullet that can't jump, whatever bounces it has left.)
+      if (bullet.isMagicBullet && !bullet.isMagicSpent) {
         if (bullet.hitBodies.has(other)) return true;
         bullet.hitBodies.add(other);
       }
+      bullet.aimBody = null; // (see BULLETS HIT WHERE THE AIM LINE'S DOT SHOWS)
       let wasTriggered = other.isTriggered;
       if (!other.isTriggered) {
         other.isTriggered = true;
@@ -10613,6 +10630,10 @@ function handleBulletImpacts(
     if (!bullet.hitBodies) bullet.hitBodies = new Set();
     if (bullet.hitBodies.has(other)) return true;
     bullet.hitBodies.add(other);
+    // (only the first ball it touches can be the one its aim dot showed: see BULLETS HIT WHERE THE AIM LINE'S DOT
+    // SHOWS)
+    let isAimBodyHit = !!bullet.aimBody && bullet.aimBody === other;
+    bullet.aimBody = null;
 
     appendImpactLog(bodyA, bodyB, isAWall, isBWall, props);
 
@@ -10673,7 +10694,20 @@ function handleBulletImpacts(
           }
         }
 
+        // (the ball this bullet's aim dot showed it touching first goes off along the line drawn from there, if it
+        // hasn't moved since: see BULLETS HIT WHERE THE AIM LINE'S DOT SHOWS)
+        if (
+          isAimBodyHit &&
+          Math.hypot(other.position.x - bullet.aimBodyPos.x, other.position.y - bullet.aimBodyPos.y) < 1
+        ) {
+          nx = bullet.aimNormal.x;
+          ny = bullet.aimNormal.y;
+        }
+
         let impactSpeed = bullet.velocity.x * nx + bullet.velocity.y * ny;
+        // (a magic bullet keeping ahead of a hard-hit cue ball pushes only as hard as a bullet at a bullet's speed:
+        // see keepMagicBulletsAhead)
+        if (bullet.isMagicBullet && mSpeed > BULLET_SPEED) impactSpeed *= BULLET_SPEED / mSpeed;
         if (impactSpeed > 0) {
           let massRatio = bullet.mass / (bullet.mass + other.mass);
           let transferSpeed = impactSpeed * massRatio * 2.0;
@@ -14445,28 +14479,48 @@ function fireShotgunBlast(ball, dirX, dirY, strokeId) {
 
 // ---- MAGIC BULLET (the magic bullet card): the table's first shot, and the first shot after the table resets (a
 // penalty or a ban: magicBulletFired is cleared each time), also fires one gold bullet from the ball you shoot, straight
-// along your aim. It's an ordinary bullet (it pushes the red and the 8 ball, destroys blue balls and blue walls, sets off
-// mines, bounces off the cushions) until it hits something that isn't a cushion. Then, while it has jumps left (one for
+// along your aim. It's an ordinary bullet in every way but its colour, its jumps, and keeping ahead of the cue ball on a
+// hard shot until its first hit (see keepMagicBulletsAhead): it pushes the red and the 8 ball,
+// destroys blue balls and blue walls, sets off mines, bounces off the cushions, and every card that changes bullets
+// works on it too (extra bounces, fire trails, catching fire, splitting off split walls). It flies straight until it
+// hits something that isn't a cushion. Then, while it has jumps left (one for
 // every ban used, counted when it's fired), it uses one to fly at the nearest blue ball, blue wall or mine still on the
 // table, however far away, and never at the red (see magicBulletJump). It steers at that target until it gets there (see
 // steerMagicBullets), hitting it, and jumps again. On the way it passes over the cushions (the straight line between
 // two spots on the table only meets one at a corner), and a red or 8 ball in its path is pushed but isn't a hit: only
 // its target, or a blue ball or mine it meets first, is. A hit with no jumps left, or with nothing left to jump to, is
-// its last: it goes in a puff right there (see endMagicBullet), so it never flies on as an ordinary bullet. (A magic
-// bullet that never hits anything is an ordinary bullet all the way: it bounces off a cushion and stops at the next.)
+// its last jump's end (see finishMagicBullet): with the bullet bounce card it flies on from there with that card's
+// extra bounces all still to come; without it, it goes in a puff right there. From then on it's an ordinary bullet.
 // It's part of the shot, like the turret's bullets (it carries the shot's stroke), so trick shots judge it like any
 // bullet: a red it knocks in is Force / Indirect Contact (Rule 2), and blue balls it destroys on the winning shot count
 // towards an Alt Win Multi-Kill (Rule 6).
-const MAGIC_BULLET_SPEED = 18; // (the same as every bullet: see spawnBullet)
+const MAGIC_BULLET_SPEED = BULLET_SPEED; // (the same as every bullet)
 function fireMagicBullet(shooter, dirX, dirY, strokeId) {
-  let bulletRadius = BaseConfig.BALL_RADIUS * BaseConfig.CHUNK_SCALE * 0.5;
+  let bulletRadius = getBulletRadius();
   let gap = (shooter.customRadius || 0) + bulletRadius + 2;
   let bullet = spawnBullet(shooter.position.x + dirX * gap, shooter.position.y + dirY * gap, dirX, dirY, strokeId);
   bullet.isMagicBullet = true;
   bullet.color = THEME.yellow;
   bullet.jumpsLeft = RuleState.bannedCards.length;
   bullet.magicTarget = null;
+  bullet.magicShooter = shooter; // (it keeps ahead of it until its first hit: see keepMagicBulletsAhead)
   bullet.hitBodies.add(shooter); // (it never hits the ball that fired it: a red cue ball could catch up with it)
+  aimBulletAtItsHit(bullet, shooter, dirX, dirY); // (see BULLETS HIT WHERE THE AIM LINE'S DOT SHOWS)
+}
+// A magic bullet keeps ahead of the ball that fired it until its first hit: a hard shot sends the cue ball faster than
+// a bullet flies (up to about 27 units a step at full power, against 18), so it would reach the red first and knock it
+// out of the bullet's path, and the bullet would fly on through the spot where the red was. Until then it flies at
+// MAGIC_BULLET_LEAD times that ball's speed when that's faster than a bullet; from its first hit on it flies at a
+// bullet's speed again (a jump, see aimBulletAt, or finishMagicBullet).
+const MAGIC_BULLET_LEAD = 1.25;
+function keepMagicBulletsAhead() {
+  PhysicsState.balls.forEach((bullet) => {
+    if (!bullet.isMagicBullet || bullet.hasMagicHit || bullet.toDestroy || !bullet.magicShooter) return;
+    let want = Math.max(MAGIC_BULLET_SPEED, (bullet.magicShooter.speed || 0) * MAGIC_BULLET_LEAD);
+    let v = Math.hypot(bullet.velocity.x, bullet.velocity.y);
+    if (v < 0.001 || Math.abs(v - want) < 0.01) return;
+    Body.setVelocity(bullet, { x: (bullet.velocity.x / v) * want, y: (bullet.velocity.y / v) * want });
+  });
 }
 // What a magic bullet can jump to: a blue ball or blue wall, or a mine not set off yet, still on the table, that it
 // hasn't hit already. Never the red, the 8 ball or the white.
@@ -14477,17 +14531,32 @@ function isMagicBulletTarget(b, bullet) {
   return b.label === "blue" && !RuleState.ghostRoles.includes("blue");
 }
 function findMagicBulletTarget(bullet) {
+  return findNearestMagicTarget(bullet.position.x, bullet.position.y, (b) => isMagicBulletTarget(b, bullet));
+}
+// (the nearest of the balls isOk lets through to (x, y))
+function findNearestMagicTarget(x, y, isOk) {
   let best = null;
   let bestDist = Infinity;
   PhysicsState.balls.forEach((b) => {
-    if (!isMagicBulletTarget(b, bullet)) return;
-    let d = Math.hypot(b.position.x - bullet.position.x, b.position.y - bullet.position.y);
+    if (!isOk(b)) return;
+    let d = Math.hypot(b.position.x - x, b.position.y - y);
     if (d < bestDist) {
       best = b;
       bestDist = d;
     }
   });
   return best;
+}
+// Whether the shot about to be taken fires the magic bullet from shooter (as the shot code decides it: the table's first
+// shot, or the first after a reset; not in the shop or on the main menu; from the first ball shot)
+function willFireMagicBullet(shooter) {
+  return (
+    PhysicsState.isMagicBullet &&
+    !RuleState.magicBulletFired &&
+    !RuleState.isShopActive &&
+    !UIState.isMainMenu &&
+    DerivedState.getActiveShooters()[0] === shooter
+  );
 }
 function aimBulletAt(bullet, target) {
   let dx = target.position.x - bullet.position.x;
@@ -14497,20 +14566,36 @@ function aimBulletAt(bullet, target) {
   Body.setVelocity(bullet, { x: (dx / d) * MAGIC_BULLET_SPEED, y: (dy / d) * MAGIC_BULLET_SPEED });
 }
 // A magic bullet has hit something (other): if that was a hit (see MAGIC BULLET), it jumps to the next target if it has a
-// jump left and there is one. True if it jumped.
+// jump left and there is one. True if it jumped. (One whose jumps are over is an ordinary bullet: never true.)
 function onMagicBulletHit(bullet, other) {
-  if (!bullet.isMagicBullet || bullet.toDestroy) return false;
+  if (!bullet.isMagicBullet || bullet.isMagicSpent || bullet.toDestroy) return false;
   let isTargetKind = other.label === "blue" || other.label === "mine";
   if (bullet.magicTarget && other !== bullet.magicTarget && !isTargetKind) return false; // (a red or 8 ball in its path)
+  bullet.hasMagicHit = true; // (no longer keeping ahead of the cue ball: see keepMagicBulletsAhead)
   if (magicBulletJump(bullet)) return true;
-  endMagicBullet(bullet); // (its last hit)
+  finishMagicBullet(bullet); // (its last hit)
   return false;
 }
-// A magic bullet out of jumps or targets ends where it is, in a small puff (the same as a bullet stopping at a cushion,
-// see stopBulletAtWall)
-function endMagicBullet(bullet) {
-  if (bullet.toDestroy) return;
+// A magic bullet out of jumps or targets: from here it's an ordinary bullet. With the bullet bounce card it flies on
+// with that card's extra bounces all still to come (however many bounces it used before its first hit), so it then
+// stops at a cushion like any bullet out of bounces. Without the card it ends right here, in a small puff (the same as a
+// bullet stopping at a cushion, see stopBulletAtWall). (A mine it ends on still takes it, as a mine takes any bullet.)
+function finishMagicBullet(bullet) {
+  if (bullet.toDestroy || bullet.isMagicSpent) return;
+  bullet.isMagicSpent = true;
   bullet.magicTarget = null;
+  if (PhysicsState.isBulletBounceBonus) {
+    bullet.bounceCount = getMaxBulletBounces() - BaseConfig.BULLET_BONUS_BOUNCES;
+    // (at a bullet's speed, if it was still keeping ahead of the cue ball: see keepMagicBulletsAhead)
+    let v = Math.hypot(bullet.velocity.x, bullet.velocity.y);
+    if (v > 0.001) {
+      Body.setVelocity(bullet, {
+        x: (bullet.velocity.x / v) * MAGIC_BULLET_SPEED,
+        y: (bullet.velocity.y / v) * MAGIC_BULLET_SPEED
+      });
+    }
+    return;
+  }
   Body.setVelocity(bullet, { x: 0, y: 0 });
   spawnDyingBall(bullet, bullet.position.x, bullet.position.y, "pocket"); // (a silent puff)
   bullet.toDestroy = true;
@@ -14529,13 +14614,147 @@ function magicBulletJump(bullet) {
 }
 // Each physics step: a magic bullet on its way to a target steers straight at it (it may be rolling). If the target went
 // another way first (pocketed, destroyed by something else, set off), it flies at the next nearest instead, on the same
-// jump; with none left, it ends there.
+// jump; with none left, its jumps are over (see finishMagicBullet).
 function steerMagicBullets() {
   PhysicsState.balls.forEach((bullet) => {
     if (!bullet.isMagicBullet || bullet.toDestroy || !bullet.magicTarget) return;
     if (!isMagicBulletTarget(bullet.magicTarget, bullet)) bullet.magicTarget = findMagicBulletTarget(bullet);
     if (bullet.magicTarget) aimBulletAt(bullet, bullet.magicTarget);
-    else endMagicBullet(bullet);
+    else finishMagicBullet(bullet);
+  });
+}
+
+// ---- BULLETS HIT WHERE THE AIM LINE'S DOT SHOWS: a bullet fired down the aim line (a turret's, or the magic bullet)
+// gets its own mark on the aim line, a small dot where it will touch something first (drawBulletAim), worked out by
+// getBulletLineHit: the bullet's own line, as wide as a bullet, which the cue ball's aim line (as wide as the cue ball)
+// isn't. The bullet flies straight along it, and its push on a ball it touches goes along the line from where it touches
+// it through its centre (what Advanced aim draws). Only a bullet just clipping a ball is turned a hair towards it, so the
+// physics can't miss the touch the dot shows; the push still goes along the line drawn (see handleBulletImpacts). The
+// bullet is aimed at the spot it touches the ball, or nearer the ball's centre along the same line if the path there
+// would only clip it (the path must pass at least AIM_HIT_DEPTH inside touching distance).
+const AIM_HIT_DEPTH = 3;
+// What a bullet fired from shooter along (dirX, dirY) touches first: the cushions, a blue wall, or a ball. Bullets pass
+// through the white and other bullets. x, y: the bullet's centre then (where the aim line's dot goes). For a ball, nx, ny:
+// the line it's pushed along (from there, through its centre).
+function getBulletLineHit(shooter, dirX, dirY) {
+  let ignored = [shooter];
+  PhysicsState.balls.forEach((b) => {
+    if (b.isWeaponBullet || b.label === "white") ignored.push(b);
+  });
+  let cast = getSpherecastDistance(
+    shooter.position.x,
+    shooter.position.y,
+    dirX,
+    dirY,
+    2000,
+    getBulletRadius(),
+    ignored
+  );
+  let hit = {
+    distance: cast.distance,
+    body: cast.body,
+    normal: cast.normal,
+    x: shooter.position.x + dirX * cast.distance,
+    y: shooter.position.y + dirY * cast.distance,
+    isBall: false
+  };
+  let b = cast.body;
+  if (b && !b.isSquare && b.customRadius > 0 && PhysicsState.balls.includes(b)) {
+    let len = Math.hypot(b.position.x - hit.x, b.position.y - hit.y);
+    if (len > 1e-6) {
+      hit.isBall = true;
+      hit.nx = (b.position.x - hit.x) / len;
+      hit.ny = (b.position.y - hit.y) / len;
+    }
+  }
+  return hit;
+}
+function aimBulletAtItsHit(bullet, shooter, dirX, dirY) {
+  let hit = getBulletLineHit(shooter, dirX, dirY);
+  if (!hit.isBall) return;
+  let b = hit.body;
+  let speed = Math.hypot(bullet.velocity.x, bullet.velocity.y);
+  let reach = bullet.customRadius + b.customRadius + BALL_BORDER_PADDING; // (touching: see handleBulletImpacts)
+  let cx = b.position.x - bullet.position.x;
+  let cy = b.position.y - bullet.position.y;
+  if (Math.hypot(cx, cy) <= reach + 1) return; // (on it already, or as good as: it touches it straight away)
+  for (let k = reach; k >= 0; k -= 1) {
+    let ux = b.position.x - hit.nx * k - bullet.position.x;
+    let uy = b.position.y - hit.ny * k - bullet.position.y;
+    let ul = Math.hypot(ux, uy);
+    if (ul < 1) return;
+    ux /= ul;
+    uy /= ul;
+    // (how near that path passes the ball's centre)
+    if (cx * ux + cy * uy > 0 && Math.abs(cx * uy - cy * ux) <= reach - AIM_HIT_DEPTH) {
+      Body.setVelocity(bullet, { x: ux * speed, y: uy * speed });
+      bullet.aimBody = b;
+      bullet.aimNormal = { x: hit.nx, y: hit.ny };
+      bullet.aimBodyPos = { x: b.position.x, y: b.position.y };
+      return;
+    }
+  }
+}
+
+// ---- BULLETS NEVER SKIP A BALL: Matter only looks for contacts where things are at the end of each step, and a bullet
+// moves 18 units a step (a magic bullet keeping ahead of a hard-hit cue ball, more), so one clipping the edge of a ball
+// could be short of it before a step and past it after, and never touch it. So before each step, a bullet whose path
+// this step would cross a ball it can hit, without ending the step on it, only goes as far as the point on that path
+// nearest the ball (a little inside touching distance, so it's always a contact), and Matter sees the contact as
+// usual. On the next step it goes on at its full speed (see resumeSweptBullets). Balls only: the white (which bullets
+// pass through), blue walls and the cushions are left as they were.
+function sweepBulletsOntoBalls() {
+  const k = engine.timing.timeScale;
+  if (!(k > 0)) return;
+  PhysicsState.balls.forEach((bullet) => {
+    if (!bullet.isWeaponBullet || bullet.toDestroy) return;
+    let vx = bullet.velocity.x * k;
+    let vy = bullet.velocity.y * k;
+    if (vx * vx + vy * vy < 1) return;
+    let bestT = Infinity;
+    PhysicsState.balls.forEach((b) => {
+      if (b === bullet || b.isWeaponBullet || b.isSquare || b.label === "white" || b.toDestroy) return;
+      if (bullet.hitBodies && bullet.hitBodies.has(b)) return;
+      if (!Matter.Detector.canCollide(bullet.collisionFilter, b.collisionFilter)) return;
+      // (the bullet's movement this step relative to the ball's, which moves too)
+      let rvx = vx - b.velocity.x * k;
+      let rvy = vy - b.velocity.y * k;
+      let rl2 = rvx * rvx + rvy * rvy;
+      if (rl2 < 1e-6) return;
+      let px = b.position.x - bullet.position.x;
+      let py = b.position.y - bullet.position.y;
+      // (a little inside touching distance: both are many-sided polygons a shade smaller than their circles)
+      let reach = bullet.customRadius * 0.9 + (b.customRadius || 0) + BALL_BORDER_PADDING;
+      let reach2 = reach * reach;
+      if (px * px + py * py <= reach2) return; // (on it already)
+      let t = (px * rvx + py * rvy) / rl2; // (how far through the step it passes nearest the ball)
+      if (t <= 0 || t >= 1) return; // (nearest before this step, or after it: the next step looks again)
+      let cx = px - rvx * t;
+      let cy = py - rvy * t;
+      if (cx * cx + cy * cy > reach2) return; // (it never touches it)
+      let ex = px - rvx;
+      let ey = py - rvy;
+      if (ex * ex + ey * ey <= reach2) return; // (it ends the step on it: Matter sees that)
+      if (t < bestT) bestT = t;
+    });
+    if (bestT === Infinity) return;
+    bullet.sweepSpeed = Math.hypot(bullet.velocity.x, bullet.velocity.y);
+    Body.setVelocity(bullet, { x: bullet.velocity.x * bestT, y: bullet.velocity.y * bestT });
+    bullet.sweepShortSpeed = Math.hypot(bullet.velocity.x, bullet.velocity.y);
+  });
+}
+// The step after a bullet was held back to touch a ball (see BULLETS NEVER SKIP A BALL): it goes on at its full speed,
+// in whatever direction it now has (a cushion it also met may have turned it). Not if the contact set a new speed (a
+// magic bullet's jump does).
+function resumeSweptBullets() {
+  PhysicsState.balls.forEach((bullet) => {
+    if (!bullet.sweepSpeed) return;
+    let speed = bullet.sweepSpeed;
+    bullet.sweepSpeed = 0;
+    if (bullet.toDestroy) return;
+    let v = Math.hypot(bullet.velocity.x, bullet.velocity.y);
+    if (v < 0.001 || Math.abs(v - bullet.sweepShortSpeed) > 0.01) return;
+    Body.setVelocity(bullet, { x: (bullet.velocity.x / v) * speed, y: (bullet.velocity.y / v) * speed });
   });
 }
 
@@ -19732,6 +19951,92 @@ function isOverOpenPocket(x, y) {
   return !!p && !isPocketLocked(p) && !isHoleInactive(p);
 }
 
+// ---- The aim line's bullet mark (see BULLETS HIT WHERE THE AIM LINE'S DOT SHOWS): when the shot fires a bullet down the
+// aim line (a turret's, or the magic bullet), a small solid dot where the bullet touches something first (with the
+// bullet's colour at its heart: white, or the magic bullet's gold), with a lighter dashed line up to it from lineFrom (where the cue ball's own
+// aim line stops; 0 for a turret, whose cue ball doesn't move). With Advanced aim, dotted lines for the paths that split
+// off there: the ball it pushes (the red or the 8 ball), its rebound off a cushion, and the magic bullet's first jump (to
+// the nearest blue ball or mine, if it has a jump left). (The cue ball's own predictions stay as they are: dashed for the
+// ball it hits, blue dots for its own path after.)
+function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
+  let hit = getBulletLineHit(player, dirX, dirY);
+  let b = hit.body;
+  ctx.save();
+  if (hit.distance > lineFrom + 1) {
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = withAlpha(aimInk, 0.5);
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(player.position.x + dirX * lineFrom, player.position.y + dirY * lineFrom);
+    ctx.lineTo(hit.x, hit.y);
+    ctx.stroke();
+  }
+
+  if (RuleState.isThickAim) {
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = withAlpha(aimInk, 0.6);
+    ctx.setLineDash([0.1, 9]);
+    const dotted = (x1, y1, x2, y2) => {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    };
+    let isBlueSquare = b && b.isSquare && b.label === "blue" && !RuleState.ghostRoles.includes("blue");
+    let isPushed = hit.isBall && !b.isStatic && (b.label === "red" || b.configId === "eight_ball");
+    // (the ball it pushes goes off along the line from where it's touched through its centre)
+    if (isPushed) dotted(b.position.x, b.position.y, b.position.x + hit.nx * 2000, b.position.y + hit.ny * 2000);
+    // (the magic bullet jumps from any ball or mine it hits, and a blue wall: never to the red)
+    let jumps = RuleState.bannedCards.length;
+    if (isMagic && jumps > 0 && (hit.isBall || isBlueSquare)) {
+      let next = findNearestMagicTarget(
+        hit.x,
+        hit.y,
+        (t) =>
+          t !== b &&
+          PhysicsState.balls.includes(t) &&
+          !t.toDestroy &&
+          !t.destroyByMissile &&
+          !t.destroyByFire &&
+          (t.label === "mine" ? !t.isTriggered : t.label === "blue" && !RuleState.ghostRoles.includes("blue"))
+      );
+      if (next) {
+        let dx = next.position.x - hit.x;
+        let dy = next.position.y - hit.y;
+        let d = Math.hypot(dx, dy);
+        let stop = Math.max(0, d - (next.customRadius || 0));
+        if (d > 0) dotted(hit.x, hit.y, hit.x + (dx / d) * stop, hit.y + (dy / d) * stop);
+      }
+    } else if (
+      b &&
+      !hit.isBall &&
+      !isBlueSquare &&
+      (PhysicsState.walls.includes(b) || b.isSquare) &&
+      hit.normal &&
+      !isOverOpenPocket(hit.x, hit.y)
+    ) {
+      // (its rebound off a cushion or a wall)
+      let dot = dirX * hit.normal.x + dirY * hit.normal.y;
+      let rx = dirX - 2 * dot * hit.normal.x;
+      let ry = dirY - 2 * dot * hit.normal.y;
+      dotted(hit.x, hit.y, hit.x + rx * 2000, hit.y + ry * 2000);
+    }
+  }
+
+  // (the dot: solid, in the aim lines' ink, with the bullet's colour at its heart)
+  ctx.setLineDash([]);
+  ctx.fillStyle = aimInk;
+  ctx.beginPath();
+  ctx.arc(hit.x, hit.y, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = isMagic ? THEME.yellow : THEME.white;
+  ctx.beginPath();
+  ctx.arc(hit.x, hit.y, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawDragVector() {
   // (on the dark table the aim lines are drawn light, like the table text there, so they show over the darkness)
   const aimInk = isLightsOutActive() ? THEME.paper : THEME.ink;
@@ -19761,9 +20066,12 @@ function drawDragVector() {
         let startX = player.position.x;
         let startY = player.position.y;
 
-        let isTurret = RuleState.isTurretWhite && player.label === "white";
-        let bulletRadius = player.customRadius * 0.5;
-        let rayThickness = isTurret ? bulletRadius : player.customRadius + 1.5;
+        // (a turret's cue ball doesn't move: its aim line is only its bullet's, see drawBulletAim)
+        if (RuleState.isTurretWhite && player.label === "white") {
+          drawBulletAim(player, dirX, dirY, aimInk, 0, willFireMagicBullet(player));
+          return;
+        }
+        let rayThickness = player.customRadius + 1.5;
 
         let ignoredBodies = [player];
         if (player.stuckTo) {
@@ -19787,55 +20095,34 @@ function drawDragVector() {
         let endX = startX + dirX * hitDist;
         let endY = startY + dirY * hitDist;
 
-        if (isTurret) {
-          ctx.save();
-          ctx.lineWidth = 3.5; // (the aim lines: thick enough to notice)
-          ctx.strokeStyle = withAlpha(aimInk, 0.5);
-          ctx.setLineDash([8, 6]);
-          ctx.beginPath();
-          ctx.moveTo(startX, startY);
-          ctx.lineTo(endX, endY);
-          ctx.stroke();
-
-          ctx.fillStyle = withAlpha(aimInk, 0.25);
-          ctx.setLineDash([]);
-          ctx.beginPath();
-          ctx.arc(endX, endY, rayThickness, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        } else {
-          // (the standard aim line: a thin dashed line, like the Advanced aim card's, to where the ball will touch, and a
-          // dashed outline of the ball there; the card adds the predictions after the hit)
-          ctx.save();
-          ctx.lineWidth = 3.5; // (the aim lines: thick enough to notice)
-          ctx.strokeStyle = withAlpha(aimInk, 0.7);
-          ctx.setLineDash([8, 6]);
-          ctx.beginPath();
-          ctx.moveTo(startX, startY);
-          ctx.lineTo(endX, endY);
-          ctx.stroke();
-          ctx.lineWidth = 2.5;
-          ctx.setLineDash([5, 4]);
-          ctx.beginPath();
-          ctx.arc(endX, endY, player.customRadius + BALL_BORDER_PADDING, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
-        }
+        // (the standard aim line: a thin dashed line, like the Advanced aim card's, to where the ball will touch, and a
+        // dashed outline of the ball there; the card adds the predictions after the hit)
+        ctx.save();
+        ctx.lineWidth = 3.5; // (the aim lines: thick enough to notice)
+        ctx.strokeStyle = withAlpha(aimInk, 0.7);
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(endX, endY, player.customRadius + BALL_BORDER_PADDING, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
 
         let centerEndX = startX + dirX * hitDist;
         let centerEndY = startY + dirY * hitDist;
 
-        let willDestroyBlue = isTurret && hitBody && hitBody.label === "blue";
-
-        // (Advanced aim works for the white turret's bullet too: where a ball it hits is pushed, and its rebound off a
-        // wall. A blue ball it hits is destroyed instead, and there's no cue ball to follow after a bullet's hit.)
+        // (Advanced aim: where the ball it hits goes, and the cue ball after; or its rebound off a wall. A turret's bullet
+        // has its own, see drawBulletAim.)
         if (
           RuleState.isThickAim &&
           hitBody &&
           PhysicsState.balls.includes(hitBody) &&
           !hitBody.isSquare &&
-          !hitBody.isStatic &&
-          !willDestroyBlue
+          !hitBody.isStatic
         ) {
           let tx = hitBody.position.x - centerEndX;
           let ty = hitBody.position.y - centerEndY;
@@ -19860,7 +20147,7 @@ function drawDragVector() {
             ctx.restore();
 
             // Short dotted hint of where the cue ball heads after the hit
-            let cuePath = isTurret ? null : getCuePathAfterImpact(
+            let cuePath = getCuePathAfterImpact(
               player,
               hitBody,
               dirX,
@@ -19909,6 +20196,9 @@ function drawDragVector() {
           ctx.stroke();
           ctx.restore();
         }
+
+        // (the magic bullet fired on this shot gets its own mark, from where the cue ball's line stops)
+        if (willFireMagicBullet(player)) drawBulletAim(player, dirX, dirY, aimInk, hitDist, true);
       });
 
       let uiScale = WIDTH / BaseConfig.BASE_WIDTH;
@@ -21219,13 +21509,14 @@ function handlePointerEnd() {
         if (PhysicsState.isShotgunCue) fireShotgunBlast(player, -dirX, -dirY, currentStrokeId);
 
         if (RuleState.isTurretWhite && player.label === "white") {
-          let bulletRadius = player.customRadius * 0.5;
+          let bulletRadius = getBulletRadius();
           let startX =
             player.position.x + dirX * (player.customRadius + bulletRadius + 2);
           let startY =
             player.position.y + dirY * (player.customRadius + bulletRadius + 2);
 
-          spawnBullet(startX, startY, dirX, dirY, currentStrokeId);
+          let turretBullet = spawnBullet(startX, startY, dirX, dirY, currentStrokeId);
+          aimBulletAtItsHit(turretBullet, player, dirX, dirY); // (see BULLETS HIT WHERE THE AIM LINE'S DOT SHOWS)
         } else {
           let totalMass = player.mass;
 
