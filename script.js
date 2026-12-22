@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 60;
+const GAME_VERSION = 62;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -170,7 +170,9 @@ const GAME_CHANGELOG = [
   "v57: The magic bullet is gone after its last hit (out of jumps, or nothing left to jump to) instead of flying on as an ordinary bullet.",
   "v58: The magic bullet is an ordinary bullet apart from its colour and jumps: with 'Bullets bounce 10 additional times' it flies on after its last jump with all 10 extra bounces to come (without that card it still ends there). Its tip is back to the short text. On a hard shot it keeps ahead of the cue ball until its first hit (it used to be overtaken, so the cue ball knocked the red out of its path), pushing as hard as any bullet. Bullets no longer fly past a ball they clip between two physics steps.",
   "v59: Bullets hit what the aim line shows. The magic bullet flies at the ball the cue ball's aim line shows it touching first, and sends it off along the line Advanced aim draws (it was up to 25 degrees off on cuts, and passed beside the ball on thin cuts). A turret's bullet no longer misses a ball its aim line shows it just clipping, and its aim line is as wide as its bullet whatever the cue ball's size.",
-  "v60: The aim line shows where the cue ball goes, as before, and a shot that fires a bullet down it (a turret's, or the magic bullet) adds a small dot where the bullet touches something first. With Advanced aim, dotted lines show the paths that split off at the dot: the ball the bullet pushes, its rebound off a cushion, and the magic bullet's first jump. The magic bullet flies straight along the aim again (v59 steered it at the cue ball's target), and the ball it pushes goes off along the line drawn from its dot. A turret's cue ball shows only the bullet's line and dot."
+  "v60: The aim line shows where the cue ball goes, as before, and a shot that fires a bullet down it (a turret's, or the magic bullet) adds a small dot where the bullet touches something first. With Advanced aim, dotted lines show the paths that split off at the dot: the ball the bullet pushes, its rebound off a cushion, and the magic bullet's first jump. The magic bullet flies straight along the aim again (v59 steered it at the cue ball's target), and the ball it pushes goes off along the line drawn from its dot. A turret's cue ball shows only the bullet's line and dot.",
+  "v61: The magic bullet has a bold dark ring round its gold, so it shows on the Tier 1 felt (the same gold: it was only a hairline circle there). A bullet in play always keeps the shot going, even on a step it barely moves.",
+  "v62: New card, 'X bullet(s) circle the red ball': one bullet for every ban used, each in its own lane (no limit: more bans, wider rings), going wherever the red goes and over the cushions. They only hit while a shot is moving (destroying blue balls and blue walls, pushing the 8 ball); at rest they keep circling, faint, and touch nothing. A mine uses one up until the table resets. Bullets no longer block the aim line."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -3221,6 +3223,7 @@ function fillCardTextPlaceholders(desc, modObj = null) {
     `Gain ${RuleState.bannedCards.length} spare shot(s)`
   );
   text = text.replace("jumps X time(s)", `jumps ${RuleState.bannedCards.length} time(s)`);
+  text = text.replace("X bullet(s) circle", `${RuleState.bannedCards.length} bullet(s) circle`);
   // (the cash cap card: $10 for every ban used, counting its own. modObj.banPaid: what a banned copy raised it by)
   text = text.replace(
     "[cap_raise]",
@@ -3505,6 +3508,8 @@ function physicsEffectDefaults() {
     bluesPocketedThisShot: 0,
     zoomScale: BaseConfig.BASE_ZOOM,
     shotInFlight: false,
+    lastStrokeId: null, // (the latest shot's: see the shot code. The orbit bullets carry it, see updateOrbitBullets)
+    orbitAngles: [], // (where each orbit bullet's lane has got to, by lane: see ORBIT BULLETS)
     isRedClothesline: false,
     isWhiteRedTether: false,
     clotheslineAnchor: null,
@@ -3523,7 +3528,8 @@ function physicsEffectDefaults() {
     isShotgunCue: false,
     isBulletFireTrails: false,
     isBlueFireZones: false,
-    isMagicBullet: false
+    isMagicBullet: false,
+    isOrbitBullets: false
   };
 }
 
@@ -3696,6 +3702,8 @@ const RuleState = {
     SaveStore.get("billiards_first_shot_taken") === "true",
   // (Magic bullet card: it's been fired on this attempt at the table, see fireMagicBullet)
   magicBulletFired: SaveStore.get("billiards_magic_bullet_fired") === "true",
+  // (Orbit bullets card: lanes whose bullet a mine used up on this attempt at the table, see ORBIT BULLETS)
+  orbitLanesUsed: safeParse("billiards_orbit_lanes_used", []),
   progression: SAVED_PROGRESSION,
   handSize:
     parseInt(SaveStore.get("billiards_hand_size"), 10) ||
@@ -4843,6 +4851,13 @@ const CardLibrary = [
     execute: () => (PhysicsState.isMagicBullet = true)
   },
   {
+    id: "orbit_bullets",
+    category: "anti_blue",
+    title: "X bullet(s) circle the red ball",
+    description: "One for every ban you've used, each in its own lane. They only hit while your shot is moving, and pass over the cushions.",
+    execute: () => (PhysicsState.isOrbitBullets = true)
+  },
+  {
     id: "wall_bullets",
     category: "anti_blue",
     title: `If cue ball hits wall, it fires ${BaseConfig.WALL_BULLET_COUNT} bullets in random directions`,
@@ -5856,6 +5871,7 @@ function saveProgress(force = false) {
       (!!RuleState.hasTakenFirstShotThisStage).toString()
     );
     put("billiards_magic_bullet_fired", (!!RuleState.magicBulletFired).toString());
+    put("billiards_orbit_lanes_used", JSON.stringify(RuleState.orbitLanesUsed || []));
     put("billiards_cue_placed", (!!RuleState.cueBallPlacedThisStage).toString());
     put("billiards_progression", RuleState.progression);
     put("billiards_run_mode", RuleState.runMode || "classic");
@@ -6706,7 +6722,7 @@ function spawnBullet(startX, startY, dirX, dirY, strokeId, silent = false) {
 // BaseConfig.MAX_SPLIT_BULLETS or more bullets are on the table (they still bounce).
 function splitBulletOffWall(bullet) {
   if (!RuleState.isWallsSplit || bullet.toDestroy) return;
-  let bulletsOnTable = PhysicsState.balls.filter((b) => b.isWeaponBullet && !b.toDestroy).length;
+  let bulletsOnTable = PhysicsState.balls.filter((b) => b.isWeaponBullet && !b.toDestroy && !b.isOrbitBullet).length;
   if (bulletsOnTable >= BaseConfig.MAX_SPLIT_BULLETS) return;
   const spread = 0.21; // (radians either side of the bounce: about 12 degrees)
   const turn = (x, y, a) => ({ x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a) });
@@ -7903,6 +7919,7 @@ function generateStage() {
     RuleState.hasTakenFirstShotThisStage = false;
     RuleState.cueBallPlacedThisStage = false;
     RuleState.magicBulletFired = false;
+    RuleState.orbitLanesUsed = [];
   }
   RuleState.redIsCueConsumed = false;
 
@@ -8593,6 +8610,7 @@ function resetStage(opts = {}) {
   UIState.lightningScorches = [];
 
   RuleState.magicBulletFired = false; // (the reset table's first shot fires the magic bullet again: see fireMagicBullet)
+  RuleState.orbitLanesUsed = []; // (and every orbit bullet is back in its lane: see ORBIT BULLETS)
   RuleState.currentNoScratchStreak = 0;
   RuleState.currentHoleInOneStreak = 0;
   RuleState.scrapUsedThisStage = false;
@@ -8728,6 +8746,7 @@ function clearRunState() {
   RuleState.hasTakenFirstShotThisStage = false;
   RuleState.cueBallPlacedThisStage = false;
   RuleState.magicBulletFired = false;
+  RuleState.orbitLanesUsed = [];
   RuleState.redIsCueConsumed = false;
 
   RuleState.calledPocket = null;
@@ -9277,6 +9296,9 @@ Events.on(engine, "collisionStart", (event) => {
     // whatever its role: as the cue ball, a turret, or a target), and nothing about the contact counts: no push, no
     // explosion, no braking, no trigger, no trick-shot log. Checked first, before anything reacts to the pair.
     if ((isABullet && bodyB.label === "white") || (isBBullet && bodyA.label === "white")) return;
+    // (nor does an orbit bullet touch the red it circles, if a hard hit on the red catches it up for a step: see ORBIT
+    // BULLETS)
+    if ((bodyA.isOrbitBullet && bodyB.label === "red") || (bodyB.isOrbitBullet && bodyA.label === "red")) return;
 
     const isAWhite = bodyA.label === "white" || isABullet;
     const isBWhite = bodyB.label === "white" || isBBullet;
@@ -9435,6 +9457,7 @@ Events.on(engine, "beforeUpdate", () => {
   resumeSweptBullets(); // (see BULLETS NEVER SKIP A BALL)
   keepMagicBulletsAhead(); // (Magic bullet card)
   steerMagicBullets(); // (Magic bullet card)
+  updateOrbitBullets(); // (Orbit bullets card)
   bounceBulletsOffPockets();
   sweepBulletsOntoBalls(); // (last: it goes by each bullet's movement this step)
   leaveBulletFireTrails(); // (Fire trails card)
@@ -10526,6 +10549,9 @@ function handleBulletImpacts(
 
     let isOtherWall = isABullet ? isBWall : isAWall;
 
+    // (an orbit bullet passes over the cushions and through the red it circles: see ORBIT BULLETS)
+    if (bullet.isOrbitBullet && (isOtherWall || other.label === "red")) return true;
+
     // ---- BULLETS BREAK BLUE WALLS: a blue wall ("Blue balls become walls") is still a blue ball, so a bullet destroys
     // it like any other blue ball and flies on, rather than bouncing off it. It's logged as a bullet hitting a blue
     // ball, not as a wall hit: a bullet bouncing off a cushion was never logged, so bullets never make bank shots
@@ -10624,6 +10650,7 @@ function handleBulletImpacts(
       // (one already set off isn't a hit for a magic bullet: on its way to a target it flies on over it)
       if (bullet.isMagicBullet && (wasTriggered ? bullet.magicTarget : onMagicBulletHit(bullet, other))) return true;
       bullet.toDestroy = true;
+      if (bullet.isOrbitBullet) markOrbitLaneUsed(bullet.orbitLane); // (its lane stays empty: see ORBIT BULLETS)
       return true;
     }
 
@@ -11437,6 +11464,7 @@ function collectPocketingEvents(props) {
     // play by stopping at a cushion after its last bounce (see stopBulletAtWall), or by flying over a pocket off the
     // table
     if (b.isWeaponBullet && !isOOB) continue;
+    if (b.isOrbitBullet) continue; // (an outer lane can run off the table: see ORBIT BULLETS)
     if (!isOOB) {
       if (RuleState.ghostRoles.includes(b.label)) continue;
 
@@ -11744,6 +11772,12 @@ function processExplosion(originBody, props, hitBody = null) {
     let dist = Math.hypot(dx, dy);
 
     if (dist < pushRadius) {
+      // (an orbit bullet catches fire, but keeps to its lane: see ORBIT BULLETS)
+      if (b.isOrbitBullet) {
+        b.isOnFire = true;
+        b.ignitionTime = simNow();
+        continue;
+      }
       unstickBall(b);
       let isTarget = RuleState.targetRoles.includes(b.label);
       let isBaseBlue = b.configId && b.configId.startsWith("blue");
@@ -13431,7 +13465,9 @@ function evaluateShotCompletion() {
 
     if (PhysicsState.shotFrames > 600) {
       PhysicsState.balls.forEach((b) => {
-        // Shot time limit: bullets still flying fizzle out instead of freezing (a frozen bullet would stay on the table)
+        // Shot time limit: bullets still flying fizzle out instead of freezing (a frozen bullet would stay on the table).
+        // Not the orbit bullets: they go with the shot when the table comes to rest (see ORBIT BULLETS).
+        if (b.isOrbitBullet) return;
         if (b.isWeaponBullet) {
           b.toDestroy = true;
           return;
@@ -14290,6 +14326,7 @@ function forceSettleTable() {
     }
   });
   PhysicsState.balls.forEach((b) => {
+    if (b.isOrbitBullet) return; // (they go with the shot: see ORBIT BULLETS)
     if (b.isWeaponBullet) {
       b.toDestroy = true;
       return;
@@ -14338,6 +14375,7 @@ function bounceBulletsOffPockets() {
   PhysicsState.balls.forEach((bullet) => {
     if (!bullet.isWeaponBullet || bullet.toDestroy) return;
     if (bullet.magicTarget) return; // (a magic bullet on its way to a target: see MAGIC BULLET)
+    if (bullet.isOrbitBullet) return; // (it passes over the pockets: see ORBIT BULLETS)
     if ((bullet.bounceCount || 0) >= getMaxBulletBounces()) return;
     let r = bullet.customRadius || 0;
     let vx = bullet.velocity.x;
@@ -14624,6 +14662,132 @@ function steerMagicBullets() {
   });
 }
 
+// ---- ORBIT BULLETS (the "X bullet(s) circle the red ball" card): one bullet for every ban used circles the red ball,
+// each in its own lane: the first just clear of the red, each one after ORBIT_LANE_SPACING further out (no limit: with
+// many bans the outer lanes reach right across the table and past it). Each goes round at ORBIT_SPEED along its lane, so
+// the outer ones take longer to come round; next-door lanes turn opposite ways. The lanes go wherever the red goes, over
+// the cushions and the pockets too (walls don't touch them).
+// - While a shot is moving (PhysicsState.shotInFlight: from the shot until the table has come to rest and been judged)
+//   they're real bullets, part of the shot like a turret's (they carry its stroke: see TRICK SHOT EVALUATION RULES).
+//   They destroy blue balls and blue walls, push the 8 ball, and pass through the white and the red. A mine uses one
+//   up: it sets the mine off and its lane stays empty until the table resets (RuleState.orbitLanesUsed).
+// - At rest (and in the shop, on the main menu) they're only drawn, faint, still going round (drawOrbitGhosts): not in
+//   the physics at all, so nothing can happen outside a shot that a shot would have to answer for. Their lanes turn by
+//   the clock then (a new table sits frozen until its first shot, see the table setup), and by the physics steps while a
+//   shot is moving (so a fast-forwarded playout turns them faster, and a frozen table stops them).
+// Being only for shots, they never keep a shot going (isTableResting leaves them out), nor stop it (the shot's time limit
+// leaves them be).
+const ORBIT_FIRST_GAP = 4; // (between the red's edge and the first lane's bullet)
+const ORBIT_LANE_SPACING = 20; // (a bullet's width and a little)
+const ORBIT_SPEED = 7; // (units a step along its lane: a bullet flies at 18)
+// (the red the lanes go round: none in the shop or on the main menu, or without the card)
+function getOrbitCentre() {
+  if (!PhysicsState.isOrbitBullets || RuleState.isShopActive || UIState.isMainMenu) return null;
+  return PhysicsState.balls.find((b) => b.label === "red" && !b.toDestroy) || null;
+}
+function getOrbitLaneRadius(red, lane) {
+  return red.customRadius + BALL_BORDER_PADDING + getBulletRadius() + ORBIT_FIRST_GAP + lane * ORBIT_LANE_SPACING;
+}
+function isOrbitLive() {
+  return !!PhysicsState.shotInFlight && !RuleState.isShopActive && !UIState.isMainMenu;
+}
+function isOrbitLaneUsed(lane) {
+  return (RuleState.orbitLanesUsed || []).includes(lane);
+}
+// (turns lane on by steps physics steps' worth; a new lane starts at its place round the red, spread by the golden angle)
+function turnOrbitLane(red, lane, steps) {
+  let angles = PhysicsState.orbitAngles;
+  if (angles[lane] === undefined) angles[lane] = lane * 2.39996;
+  angles[lane] += ((lane % 2 === 0 ? 1 : -1) * ORBIT_SPEED * steps) / getOrbitLaneRadius(red, lane);
+}
+function markOrbitLaneUsed(lane) {
+  if (!isOrbitLaneUsed(lane)) RuleState.orbitLanesUsed = (RuleState.orbitLanesUsed || []).concat([lane]);
+}
+// Each physics step: the lanes turn; while a shot is moving, each lane's bullet is a real one (made when the shot
+// starts, or when its lane is new) sent to where its lane will be after this step; otherwise there are none.
+function updateOrbitBullets() {
+  const k = engine.timing.timeScale;
+  let red = getOrbitCentre();
+  let lanes = red ? RuleState.bannedCards.length : 0;
+  let live = !!red && isOrbitLive();
+  let bodies = PhysicsState.balls.filter((b) => b.isOrbitBullet && !b.toDestroy);
+  bodies.forEach((b) => {
+    if (!live || b.orbitLane >= lanes || isOrbitLaneUsed(b.orbitLane)) b.toDestroy = true; // (gone: no puff)
+  });
+  if (!red || !(k > 0)) return;
+  let angles = PhysicsState.orbitAngles;
+  // (where the red will be after this step, near enough: the lanes go with it)
+  let cx = red.position.x + red.velocity.x * k;
+  let cy = red.position.y + red.velocity.y * k;
+  if (!live) return; // (at rest they're only drawn, and turn by the clock: see drawOrbitGhosts)
+  for (let lane = 0; lane < lanes; lane++) {
+    if (angles[lane] === undefined) turnOrbitLane(red, lane, 0);
+    let r = getOrbitLaneRadius(red, lane);
+    let before = angles[lane];
+    turnOrbitLane(red, lane, k);
+    if (isOrbitLaneUsed(lane)) continue;
+    let body = bodies.find((b) => b.orbitLane === lane && !b.toDestroy);
+    if (!body) {
+      body = createOrbitBullet(red.position.x + Math.cos(before) * r, red.position.y + Math.sin(before) * r, lane);
+    }
+    body.strokeId = PhysicsState.lastStrokeId;
+    Body.setVelocity(body, {
+      x: (cx + Math.cos(angles[lane]) * r - body.position.x) / k,
+      y: (cy + Math.sin(angles[lane]) * r - body.position.y) / k
+    });
+  }
+}
+// An orbit bullet: a bullet like spawnBullet's, without its sound or its count in the play log (it isn't fired)
+function createOrbitBullet(x, y, lane) {
+  let bulletRadius = getBulletRadius();
+  let bullet = Bodies.circle(x, y, bulletRadius, {
+    isBullet: true,
+    isSensor: true,
+    restitution: 0.8,
+    frictionAir: 0,
+    friction: 0,
+    density: 0.006,
+    collisionFilter: { category: 0x0004, mask: 0xffff }
+  });
+  bullet.label = "bullet";
+  bullet.color = THEME.white;
+  bullet.customRadius = bulletRadius;
+  bullet.isWeaponBullet = true;
+  bullet.isOrbitBullet = true;
+  bullet.orbitLane = lane;
+  bullet.hitBodies = new Set();
+  PhysicsState.balls.push(bullet);
+  Composite.add(engine.world, bullet);
+  return bullet;
+}
+// At rest the lanes are only drawn: each bullet faint where its lane has got to (a lane a mine used up is empty). They
+// turn by the clock here, as fast as they do in a shot.
+let orbitGhostClock = null;
+function drawOrbitGhosts() {
+  let red = getOrbitCentre();
+  let now = performance.now();
+  let steps = orbitGhostClock === null ? 0 : Math.min(100, now - orbitGhostClock) / PHYSICS_STEP_MS;
+  orbitGhostClock = now;
+  if (!red || isOrbitLive()) return;
+  for (let lane = 0; lane < RuleState.bannedCards.length; lane++) turnOrbitLane(red, lane, steps);
+  let r0 = getBulletRadius();
+  ctx.save();
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 1.5;
+  ctx.fillStyle = THEME.white;
+  ctx.strokeStyle = THEME.ink;
+  for (let lane = 0; lane < RuleState.bannedCards.length; lane++) {
+    let a = PhysicsState.orbitAngles[lane];
+    if (a === undefined || isOrbitLaneUsed(lane)) continue;
+    let r = getOrbitLaneRadius(red, lane);
+    ctx.beginPath();
+    ctx.arc(red.position.x + Math.cos(a) * r, red.position.y + Math.sin(a) * r, r0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // ---- BULLETS HIT WHERE THE AIM LINE'S DOT SHOWS: a bullet fired down the aim line (a turret's, or the magic bullet)
 // gets its own mark on the aim line, a small dot where it will touch something first (drawBulletAim), worked out by
 // getBulletLineHit: the bullet's own line, as wide as a bullet, which the cue ball's aim line (as wide as the cue ball)
@@ -14707,7 +14871,7 @@ function sweepBulletsOntoBalls() {
   const k = engine.timing.timeScale;
   if (!(k > 0)) return;
   PhysicsState.balls.forEach((bullet) => {
-    if (!bullet.isWeaponBullet || bullet.toDestroy) return;
+    if (!bullet.isWeaponBullet || bullet.toDestroy || bullet.isOrbitBullet) return; // (orbit bullets keep to their lanes)
     let vx = bullet.velocity.x * k;
     let vy = bullet.velocity.y * k;
     if (vx * vx + vy * vy < 1) return;
@@ -15584,8 +15748,10 @@ function fillBallOverlays(b, isCue, onCooldown, canShoot) {
   }
 }
 
-// A ball's black outline (thinner on bullets)
+// A ball's black outline (thinner on bullets; the magic bullet's is bold, a dark ring round its gold: gold alone
+// is the Tier 1 felt's own colour, so on that table the magic bullet was only a hairline circle)
 function ballOutlineWidth(b) {
+  if (b.isMagicBullet) return 3.5;
   return b.isWeaponBullet ? 1.5 : 2.5;
 }
 
@@ -19822,6 +19988,7 @@ function getSpherecastDistance(
 
   for (let b of PhysicsState.balls) {
     if (ignoreBodies.includes(b)) continue;
+    if (b.isWeaponBullet) continue; // (bullets in flight, or the orbit bullets, block nothing the aim line follows)
     if (RuleState.ghostRoles.includes(b.label)) continue;
 
     if (b.isSquare) {
@@ -20799,6 +20966,7 @@ function drawFrame() {
   drawScorch();
   if (!lightsOut) drawFire();
   if (!lightsOut) drawRedHints();
+  drawOrbitGhosts(); // (the orbit bullets at rest: under the balls, see ORBIT BULLETS)
   UIState.isDrawingDarkTable = lightsOut;
   drawBalls(props);
   UIState.isDrawingDarkTable = false;
@@ -20926,6 +21094,10 @@ function isTableResting() {
 
   let moving = PhysicsState.balls.some((b) => {
     if (b.label === "mine" && b.isTriggered && !b.toDestroy) return true;
+    // (a bullet still in play keeps the shot going, however slow it is for a step: one held back to touch a ball can
+    // move very little that step, see BULLETS NEVER SKIP A BALL)
+    if (b.isOrbitBullet) return false; // (they never keep a shot going: see ORBIT BULLETS)
+    if (b.isWeaponBullet) return !b.toDestroy;
 
     // (only while the physics run: fire's clock stops on a frozen table, see simNow, so waiting on it there would keep
     // the table "moving", and Take and Ban disabled, until the next shot)
@@ -21490,6 +21662,7 @@ function handlePointerEnd() {
       }
 
       UIState.engagedMovingShot = false;
+      PhysicsState.lastStrokeId = currentStrokeId; // (the orbit bullets carry it: see updateOrbitBullets)
 
       let clampedDist = Math.hypot(drag.dx, drag.dy);
       let scaleFactor = clampedDist / BaseConfig.MAX_DRAG_DISTANCE;
