@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 62;
+const GAME_VERSION = 64;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -172,7 +172,9 @@ const GAME_CHANGELOG = [
   "v59: Bullets hit what the aim line shows. The magic bullet flies at the ball the cue ball's aim line shows it touching first, and sends it off along the line Advanced aim draws (it was up to 25 degrees off on cuts, and passed beside the ball on thin cuts). A turret's bullet no longer misses a ball its aim line shows it just clipping, and its aim line is as wide as its bullet whatever the cue ball's size.",
   "v60: The aim line shows where the cue ball goes, as before, and a shot that fires a bullet down it (a turret's, or the magic bullet) adds a small dot where the bullet touches something first. With Advanced aim, dotted lines show the paths that split off at the dot: the ball the bullet pushes, its rebound off a cushion, and the magic bullet's first jump. The magic bullet flies straight along the aim again (v59 steered it at the cue ball's target), and the ball it pushes goes off along the line drawn from its dot. A turret's cue ball shows only the bullet's line and dot.",
   "v61: The magic bullet has a bold dark ring round its gold, so it shows on the Tier 1 felt (the same gold: it was only a hairline circle there). A bullet in play always keeps the shot going, even on a step it barely moves.",
-  "v62: New card, 'X bullet(s) circle the red ball': one bullet for every ban used, each in its own lane (no limit: more bans, wider rings), going wherever the red goes and over the cushions. They only hit while a shot is moving (destroying blue balls and blue walls, pushing the 8 ball); at rest they keep circling, faint, and touch nothing. A mine uses one up until the table resets. Bullets no longer block the aim line."
+  "v62: New card, 'X bullet(s) circle the red ball': one bullet for every ban used, each in its own lane (no limit: more bans, wider rings), going wherever the red goes and over the cushions. They only hit while a shot is moving (destroying blue balls and blue walls, pushing the 8 ball); at rest they keep circling, faint, and touch nothing. A mine uses one up until the table resets. Bullets no longer block the aim line.",
+  "v63: Advanced aim no longer draws where the magic bullet jumps next (only where the ball it hits goes). 'Bullets bounce 10 additional times' is gone: the magic bullet always ends at its last hit. New hazard, 'Bullets are ghosts': every bullet is drawn as a ghost and passes through every ball and mine (it still bounces off the cushions); the orbit bullets stay faint, and a turret cue ball rolls like any cue ball while it's on.",
+  "v64: 'Bullets are ghosts' is out of the game for now (with the turret card it left the cue ball no way to move anything); a saved run that had rolled it drops it."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -238,6 +240,7 @@ const PLAYLOG_LEGENDS = {
 //   that to check for it again.
 // - red_wall_bullets: removed outright (v24): no code and no commented definition.
 // - ban_bullets: removed outright (v56, the magic bullet replaced it): no code and no commented definition.
+// - bullet_bounces: removed outright (v63), with its bonus bounces and the nudge that kept bouncing bullets from looping.
 // Cards that were removed from the game (still named in old logs)
 const RETIRED_CARDS = {
   off_tier_music: ["Play music from a different tier", "meta"],
@@ -252,10 +255,11 @@ const RETIRED_CARDS = {
   chunky_down: ["Balls are smaller", "utility"],
   red_wall_bullets: ["Red ball fires a bullet at the nearest blue every time it hits a wall", "anti_blue"], // (v23 only)
   fire_carries_over: ["Fire lasts between tables", "anti_blue"],
-  ban_bullets: ["X bullet(s) spawn randomly at table start", "anti_blue"] // (v55 and before: the magic bullet replaced it)
+  ban_bullets: ["X bullet(s) spawn randomly at table start", "anti_blue"], // (v55 and before: the magic bullet replaced it)
+  bullet_bounces: ["Bullets bounce 10 additional times", "anti_blue"] // (v62 and before)
 };
 const PLAYLOG_TUNABLES = [
-  "BULLET_BONUS_BOUNCES", "MAX_SPLIT_BULLETS", "WALL_BULLET_COUNT", "POCKET_LIGHTNING_RADIUS",
+  "MAX_SPLIT_BULLETS", "WALL_BULLET_COUNT", "POCKET_LIGHTNING_RADIUS",
   "CHAIN_LIGHTNING_RANGE", "WALL_HIT_CASH", "INTEREST_PERCENT", "CONSOLATION_PRIZE",
   "BLUE_BOUNTY_REWARD", "EXTRA_BAN_SLOTS", "START_DURATION_CAP", "DURATION_CAP_PICK", "WIN_SETTLE_MAX_MS",
   "POST_WIN_FAST_FORWARD", "SHOTGUN_BULLETS", "SHOTGUN_SPREAD_DEGREES", "BULLET_TRAIL_SPACING", "BULLET_TRAIL_MAX",
@@ -1121,14 +1125,9 @@ const BaseConfig = {
   CHAIN_LIGHTNING_RANGE: 150,
   // Chain lightning card: physics frames between each jump of the chain
   CHAIN_LIGHTNING_DELAY_FRAMES: 8,
-  // Bullet bounce card: bounces added on top of the normal 1
-  BULLET_BONUS_BOUNCES: 10,
   // "Walls split balls into babies": a bullet bouncing off a wall splits in two, unless this many bullets (or more)
   // are already on the table (see splitBulletOffWall)
   MAX_SPLIT_BULLETS: 40,
-  // ...and when such a bullet comes back to a spot it bounced off recently (e.g. straight back and forth across the
-  // table), its new direction is turned by a random 50-100% of this many degrees, so it covers more of the table
-  BULLET_LOOP_NUDGE_DEGREES: 8,
   // Wall bullets card: bullets fired each time the cue ball hits a wall
   WALL_BULLET_COUNT: 2,
   // Shotgun card: bullets fired out of the back of the cue ball each shot, fanned over this many degrees in all (a
@@ -3520,7 +3519,6 @@ function physicsEffectDefaults() {
     pocketMissileTick: 0,
     isChainLightning: false,
     chainLightningQueue: [],
-    isBulletBounceBonus: false,
     isWallBullets: false,
     isAnyBallWallTrigger: false,
     isPocketSpray: false,
@@ -4816,13 +4814,6 @@ const CardLibrary = [
     execute: () => (PhysicsState.isChainLightning = true)
   },
   {
-    id: "bullet_bounces",
-    category: "anti_blue",
-    title: `Bullets bounce ${BaseConfig.BULLET_BONUS_BOUNCES} additional times`,
-    description: "Works on every bullet, whatever fired it.",
-    execute: () => (PhysicsState.isBulletBounceBonus = true)
-  },
-  {
     id: "shotgun_cue",
     category: "anti_blue",
     title: `Cue ball fires ${BaseConfig.SHOTGUN_BULLETS} bullets in the opposite direction every shot`,
@@ -5055,6 +5046,18 @@ const HazardLibrary = [
     description: "Cards that create fire will have their fires put out immediately, making it harder to destroy blue balls.",
     execute: () => {}
   },
+  // RETIRED for now (v64; it was in v63 only): "Bullets are ghosts". With the turret card the cue ball's only way to
+  // move anything is its bullet, so the hazard made every table impossible; v63 had the turret cue ball roll like any
+  // other while it was on, which is a turret no longer. Uncomment the lines below to put it back in the game; its
+  // supporting code (GHOST BULLETS) is still in place and simply never fires without the hazard.
+  // {
+  //   id: "ghost_bullets",
+  //   title: "Bullets are ghosts",
+  //   description: "You can still see them, but they pass through every ball and mine without touching it.",
+  //   // (a turret cue ball rolls like any cue ball under it, or no shot could move anything: see GHOST BULLETS. Hazards
+  //   // take effect after the cards, see applyCardEffects.)
+  //   execute: () => (RuleState.isTurretWhite = false)
+  // },
   {
     id: "heavy_balls",
     title: "Non-cue balls are heavy",
@@ -5104,6 +5107,19 @@ const HazardLibrary = [
     execute: () => {}
   }
 ];
+// A saved run can name a hazard the game no longer has ("Bullets are ghosts", rolled in v63): it's dropped when the save
+// loads, from this table's slots (left empty) and from the run's lists of hazards, so it never shows or comes back.
+function dropUnknownSavedHazards() {
+  const isKnown = (id) => !id || HazardLibrary.some((h) => h.id === id);
+  RuleState.tableHazards = padTableHazards(RuleState.tableHazards.map((h) => (isKnown(h) ? h : null)));
+  ["runHazards", "bannedHazards", "rolledHazards", "tierExtraHazards", "previewedNextHazards", "lastActiveHazardIds"].forEach(
+    (key) => {
+      if (Array.isArray(RuleState[key])) RuleState[key] = RuleState[key].filter(isKnown);
+    }
+  );
+  if (!isKnown(RuleState.previewedNextHazard)) RuleState.previewedNextHazard = null;
+}
+dropUnknownSavedHazards();
 
 function resetTransientState() {
   // Missiles, queued shots and pocket zones are all cleared below, so nothing is coming for any ball any more
@@ -6717,9 +6733,9 @@ function spawnBullet(startX, startY, dirX, dirY, strokeId, silent = false) {
 
 // ---- Split walls and bullets: with "Walls split balls into babies", a bullet that bounces off a wall comes off it as
 // two bullets of the same size (bullets never shrink, unlike balls), angled a little apart. Both keep the bounces the
-// bullet had left, so a bullet with no bounces left stops at the wall without splitting (normally every bullet has one bounce:
-// it becomes at most two). With the bullet bounce card a bullet could double eleven times, so splitting stops while
-// BaseConfig.MAX_SPLIT_BULLETS or more bullets are on the table (they still bounce).
+// bullet had left, so a bullet with no bounces left stops at the wall without splitting (every bullet has one bounce:
+// it becomes at most two). Splitting stops while BaseConfig.MAX_SPLIT_BULLETS or more bullets are on the table (they
+// still bounce): a guard from when a card gave bullets 10 more bounces.
 function splitBulletOffWall(bullet) {
   if (!RuleState.isWallsSplit || bullet.toDestroy) return;
   let bulletsOnTable = PhysicsState.balls.filter((b) => b.isWeaponBullet && !b.toDestroy && !b.isOrbitBullet).length;
@@ -9262,6 +9278,9 @@ Events.on(engine, "collisionActive", (event) => {
     const { bodyA, bodyB } = pair;
     // (bullets never affect the white ball: see BULLETS NEVER AFFECT THE WHITE BALL)
     if ((bodyA.isWeaponBullet && bodyB.label === "white") || (bodyB.isWeaponBullet && bodyA.label === "white")) continue;
+    // (nor the red an orbit bullet circles, and a ghost bullet affects nothing: see ORBIT BULLETS, GHOST BULLETS)
+    if ((bodyA.isOrbitBullet && bodyB.label === "red") || (bodyB.isOrbitBullet && bodyA.label === "red")) continue;
+    if ((bodyA.isWeaponBullet || bodyB.isWeaponBullet) && areBulletsGhosts()) continue;
 
     let isACue =
       RuleState.playerRoles.includes(bodyA.label) || bodyA.isWeaponBullet;
@@ -9299,6 +9318,8 @@ Events.on(engine, "collisionStart", (event) => {
     // (nor does an orbit bullet touch the red it circles, if a hard hit on the red catches it up for a step: see ORBIT
     // BULLETS)
     if ((bodyA.isOrbitBullet && bodyB.label === "red") || (bodyB.isOrbitBullet && bodyA.label === "red")) return;
+    // (a ghost bullet touches nothing but the cushions: see GHOST BULLETS)
+    if ((isABullet || isBBullet) && areBulletsGhosts() && !isBulletWallPair(bodyA, bodyB)) return;
 
     const isAWhite = bodyA.label === "white" || isABullet;
     const isBWhite = bodyB.label === "white" || isBBullet;
@@ -10573,10 +10594,8 @@ function handleBulletImpacts(
 
     if (isOtherWall) {
       bullet.aimBody = null; // (off a cushion first: see BULLETS HIT WHERE THE AIM LINE'S DOT SHOWS)
-      // Bullets bounce once, plus extra bounces from the bullet bounce card. A bullet with no bounces left stops where
-      // it hits the cushion, in a little puff: it never flies on through it (see stopBulletAtWall).
-      // (Pockets never catch bullets: see bounceBulletsOffPockets.)
-      let hasBonusBounces = PhysicsState.isBulletBounceBonus;
+      // Bullets bounce once. A bullet with no bounces left stops where it hits the cushion, in a little puff: it never
+      // flies on through it (see stopBulletAtWall). (Pockets never catch bullets: see bounceBulletsOffPockets.)
       // Point the wall's normal toward the bullet (the wall's centre is deep inside the wall). A bullet already
       // moving away from this wall isn't bounced again: two contacts in the same frame (e.g. a rail and the corner
       // piece next to a pocket) would otherwise bounce it twice, undoing the bounce and letting it through the rail.
@@ -10602,12 +10621,6 @@ function handleBulletImpacts(
 
         let newVx = bullet.velocity.x - 2 * dot * nx;
         let newVy = bullet.velocity.y - 2 * dot * ny;
-
-        if (hasBonusBounces) {
-          let nudged = nudgeLoopingBullet(bullet, newVx, newVy, nx, ny);
-          newVx = nudged.x;
-          newVy = nudged.y;
-        }
 
         Body.setVelocity(bullet, {
           x: newVx,
@@ -11772,6 +11785,7 @@ function processExplosion(originBody, props, hitBody = null) {
     let dist = Math.hypot(dx, dy);
 
     if (dist < pushRadius) {
+      if (b.isWeaponBullet && areBulletsGhosts()) continue; // (it passes a ghost bullet by: see GHOST BULLETS)
       // (an orbit bullet catches fire, but keeps to its lane: see ORBIT BULLETS)
       if (b.isOrbitBullet) {
         b.isOnFire = true;
@@ -13292,7 +13306,7 @@ function updateFireMechanics() {
   // leaveBulletFireTrails), and they don't set what they hit alight (see handleFireSpread).
   if (!isNoFireHazard && RuleState.hasTakenFirstShotThisStage && UIState.scorchNodes.length > 0) {
     PhysicsState.balls.forEach((b) => {
-      if (!b.isWeaponBullet || b.isOnFire || b.toDestroy) return;
+      if (!b.isWeaponBullet || b.isOnFire || b.toDestroy || areBulletsGhosts()) return; // (see GHOST BULLETS)
       let touching = UIState.scorchNodes.some((node) => {
         if (node.layingBullet === b.id) return false;
         let radSum = b.customRadius + node.radius;
@@ -14348,8 +14362,9 @@ function forceSettleTable() {
 function isFastForwardActive() {
   return !!(UIState.isFastForwarding && UIState.isPostWinPlayout && !UIState.isTableFrozen);
 }
+// (every bullet bounces once: the card that added more went in v63)
 function getMaxBulletBounces() {
-  return 1 + (PhysicsState.isBulletBounceBonus ? BaseConfig.BULLET_BONUS_BOUNCES : 0);
+  return 1;
 }
 // A bullet out of bounces that hits a cushion ends there: it's put back on the cushion's face, along the
 // wall's normal (nx, ny: pointing out of the wall) by how far it got past it (pastFace), and goes in a small puff.
@@ -14399,12 +14414,6 @@ function bounceBulletsOffPockets() {
     let ny = outTop ? 1 : outBottom ? -1 : 0;
     let newVx = nx !== 0 ? -vx : vx;
     let newVy = ny !== 0 ? -vy : vy;
-    if (PhysicsState.isBulletBounceBonus) {
-      let len = Math.hypot(nx, ny) || 1;
-      let nudged = nudgeLoopingBullet(bullet, newVx, newVy, nx / len, ny / len);
-      newVx = nudged.x;
-      newVy = nudged.y;
-    }
     Body.setVelocity(bullet, { x: newVx, y: newVy });
     let px = bullet.position.x;
     let py = bullet.position.y;
@@ -14470,36 +14479,6 @@ function firePocketLightning(strokeId) {
   });
   AudioSys.playSFX("shoot", 0.35, 1.8);
 }
-// ---- Bullet bounce card: a bullet repeating the same bounces (e.g. straight back and forth across the table)
-// would waste its bounces on one line. When a bounce lands close to one of the bullet's last few bounces
-// (not counting the one just before it, which in a corner is always close), its new direction is turned by a small
-// random angle. The turn never sends it back into the wall it's bouncing off.
-function nudgeLoopingBullet(bullet, vx, vy, nx, ny) {
-  const LOOP_DISTANCE = 30;
-  const TRAIL_LENGTH = 6;
-  let trail = bullet.bounceTrail || (bullet.bounceTrail = []);
-  let here = { x: bullet.position.x, y: bullet.position.y };
-  let isRepeat = trail
-    .slice(0, -1)
-    .some((pt) => Math.hypot(pt.x - here.x, pt.y - here.y) < LOOP_DISTANCE);
-  trail.push(here);
-  if (trail.length > TRAIL_LENGTH) trail.shift();
-  if (!isRepeat) return { x: vx, y: vy };
-
-  let speed = Math.hypot(vx, vy) || 1;
-  let awaySign = Math.sign(vx * nx + vy * ny) || 1;
-  let maxRad = (BaseConfig.BULLET_LOOP_NUDGE_DEGREES * Math.PI) / 180;
-  let angle = (0.5 + Math.random() * 0.5) * maxRad * (Math.random() < 0.5 ? -1 : 1);
-  const turn = (a) => ({
-    x: vx * Math.cos(a) - vy * Math.sin(a),
-    y: vx * Math.sin(a) + vy * Math.cos(a)
-  });
-  let out = turn(angle);
-  // a grazing bounce turned the wrong way could point back into the wall: turn the other way instead
-  if ((out.x * nx + out.y * ny) * awaySign < 0.15 * speed) out = turn(-angle);
-  bullet.loopNudges = (bullet.loopNudges || 0) + 1;
-  return out;
-}
 // ---- Shotgun card: each shot, SHOTGUN_BULLETS bullets fly out of the back of the cue ball, fanned evenly over
 // SHOTGUN_SPREAD_DEGREES around the direction given (the opposite of the aim), from just outside the ball. One pew.
 function fireShotgunBlast(ball, dirX, dirY, strokeId) {
@@ -14527,8 +14506,7 @@ function fireShotgunBlast(ball, dirX, dirY, strokeId) {
 // steerMagicBullets), hitting it, and jumps again. On the way it passes over the cushions (the straight line between
 // two spots on the table only meets one at a corner), and a red or 8 ball in its path is pushed but isn't a hit: only
 // its target, or a blue ball or mine it meets first, is. A hit with no jumps left, or with nothing left to jump to, is
-// its last jump's end (see finishMagicBullet): with the bullet bounce card it flies on from there with that card's
-// extra bounces all still to come; without it, it goes in a puff right there. From then on it's an ordinary bullet.
+// its last: it goes in a puff right there (see finishMagicBullet).
 // It's part of the shot, like the turret's bullets (it carries the shot's stroke), so trick shots judge it like any
 // bullet: a red it knocks in is Force / Indirect Contact (Rule 2), and blue balls it destroys on the winning shot count
 // towards an Alt Win Multi-Kill (Rule 6).
@@ -14614,26 +14592,12 @@ function onMagicBulletHit(bullet, other) {
   finishMagicBullet(bullet); // (its last hit)
   return false;
 }
-// A magic bullet out of jumps or targets: from here it's an ordinary bullet. With the bullet bounce card it flies on
-// with that card's extra bounces all still to come (however many bounces it used before its first hit), so it then
-// stops at a cushion like any bullet out of bounces. Without the card it ends right here, in a small puff (the same as a
-// bullet stopping at a cushion, see stopBulletAtWall). (A mine it ends on still takes it, as a mine takes any bullet.)
+// A magic bullet out of jumps or targets ends right here, in a small puff (the same as a bullet stopping at a cushion,
+// see stopBulletAtWall)
 function finishMagicBullet(bullet) {
   if (bullet.toDestroy || bullet.isMagicSpent) return;
   bullet.isMagicSpent = true;
   bullet.magicTarget = null;
-  if (PhysicsState.isBulletBounceBonus) {
-    bullet.bounceCount = getMaxBulletBounces() - BaseConfig.BULLET_BONUS_BOUNCES;
-    // (at a bullet's speed, if it was still keeping ahead of the cue ball: see keepMagicBulletsAhead)
-    let v = Math.hypot(bullet.velocity.x, bullet.velocity.y);
-    if (v > 0.001) {
-      Body.setVelocity(bullet, {
-        x: (bullet.velocity.x / v) * MAGIC_BULLET_SPEED,
-        y: (bullet.velocity.y / v) * MAGIC_BULLET_SPEED
-      });
-    }
-    return;
-  }
   Body.setVelocity(bullet, { x: 0, y: 0 });
   spawnDyingBall(bullet, bullet.position.x, bullet.position.y, "pocket"); // (a silent puff)
   bullet.toDestroy = true;
@@ -14660,6 +14624,22 @@ function steerMagicBullets() {
     if (bullet.magicTarget) aimBulletAt(bullet, bullet.magicTarget);
     else finishMagicBullet(bullet);
   });
+}
+
+// ---- GHOST BULLETS (the "Bullets are ghosts" hazard, RETIRED for now: see its commented-out entry in HazardLibrary.
+// This never fires without it): every bullet, whatever fired it, is a ghost. It still flies and
+// bounces off the cushions as bullets do, drawn faint like a ghost ball (see getBallLook), but it touches no ball or mine:
+// the contact is dropped before anything reacts to it (the collision handlers), so it pushes nothing, destroys nothing,
+// sets nothing off and counts for nothing. It doesn't catch fire or leave fire, an explosion passes it by, and the aim line
+// shows no bullet dot (drawBulletAim). The orbit bullets stay faint all through a shot (isOrbitLive), and the magic
+// bullet never jumps (it never hits anything). A turret cue ball rolls like any other cue ball while it's in force (see
+// the hazard's execute), since a turret's only way to move anything is its bullet.
+function areBulletsGhosts() {
+  return HazardLibrary.some((h) => h.id === "ghost_bullets") && DerivedState.isHazardActive("ghost_bullets");
+}
+// (a bullet and a cushion, or a closed pocket's gate: what a ghost bullet still bounces off)
+function isBulletWallPair(a, b) {
+  return (a.isWeaponBullet && PhysicsState.walls.includes(b)) || (b.isWeaponBullet && PhysicsState.walls.includes(a));
 }
 
 // ---- ORBIT BULLETS (the "X bullet(s) circle the red ball" card): one bullet for every ban used circles the red ball,
@@ -14689,7 +14669,7 @@ function getOrbitLaneRadius(red, lane) {
   return red.customRadius + BALL_BORDER_PADDING + getBulletRadius() + ORBIT_FIRST_GAP + lane * ORBIT_LANE_SPACING;
 }
 function isOrbitLive() {
-  return !!PhysicsState.shotInFlight && !RuleState.isShopActive && !UIState.isMainMenu;
+  return !!PhysicsState.shotInFlight && !RuleState.isShopActive && !UIState.isMainMenu && !areBulletsGhosts();
 }
 function isOrbitLaneUsed(lane) {
   return (RuleState.orbitLanesUsed || []).includes(lane);
@@ -14869,7 +14849,7 @@ function aimBulletAtItsHit(bullet, shooter, dirX, dirY) {
 // pass through), blue walls and the cushions are left as they were.
 function sweepBulletsOntoBalls() {
   const k = engine.timing.timeScale;
-  if (!(k > 0)) return;
+  if (!(k > 0) || areBulletsGhosts()) return; // (ghost bullets touch no ball: see GHOST BULLETS)
   PhysicsState.balls.forEach((bullet) => {
     if (!bullet.isWeaponBullet || bullet.toDestroy || bullet.isOrbitBullet) return; // (orbit bullets keep to their lanes)
     let vx = bullet.velocity.x * k;
@@ -14945,7 +14925,7 @@ function addScorchNode(node) {
 // up), and trails are kept to BULLET_TRAIL_MAX patches (past that, the oldest trail patch goes), so a table full of
 // bouncing bullets can't crowd out other fire. None under the "No more fire" hazard, or off the table.
 function leaveBulletFireTrails() {
-  if (!PhysicsState.isBulletFireTrails || DerivedState.isHazardActive("no_fire")) return;
+  if (!PhysicsState.isBulletFireTrails || DerivedState.isHazardActive("no_fire") || areBulletsGhosts()) return;
   PhysicsState.balls.forEach((b) => {
     if (!b.isWeaponBullet || b.toDestroy) return;
     let x = b.position.x;
@@ -15836,7 +15816,7 @@ function getBallLook(b, isMaxPower, canShoot) {
   const look = {
     isCue,
     isTarget,
-    isGhost: RuleState.ghostRoles.includes(b.label),
+    isGhost: RuleState.ghostRoles.includes(b.label) || (!!b.isWeaponBullet && areBulletsGhosts()), // (see GHOST BULLETS)
     r: b.customRadius,
     x: b.position.x,
     y: b.position.y,
@@ -20120,12 +20100,13 @@ function isOverOpenPocket(x, y) {
 
 // ---- The aim line's bullet mark (see BULLETS HIT WHERE THE AIM LINE'S DOT SHOWS): when the shot fires a bullet down the
 // aim line (a turret's, or the magic bullet), a small solid dot where the bullet touches something first (with the
-// bullet's colour at its heart: white, or the magic bullet's gold), with a lighter dashed line up to it from lineFrom (where the cue ball's own
-// aim line stops; 0 for a turret, whose cue ball doesn't move). With Advanced aim, dotted lines for the paths that split
-// off there: the ball it pushes (the red or the 8 ball), its rebound off a cushion, and the magic bullet's first jump (to
-// the nearest blue ball or mine, if it has a jump left). (The cue ball's own predictions stay as they are: dashed for the
-// ball it hits, blue dots for its own path after.)
+// bullet's colour at its heart: white, or the magic bullet's gold), with a lighter dashed line up to it from lineFrom
+// (where the cue ball's own aim line stops; 0 for a turret, whose cue ball doesn't move). With Advanced aim, a dotted
+// line for where the ball it hits goes (the red or the 8 ball), or for its rebound off a cushion; never where the magic
+// bullet jumps to next. (The cue ball's own predictions stay as they are: dashed for the ball it hits, blue dots for its
+// own path after.) None while bullets are ghosts (see GHOST BULLETS): they touch nothing.
 function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
+  if (areBulletsGhosts()) return;
   let hit = getBulletLineHit(player, dirX, dirY);
   let b = hit.body;
   ctx.save();
@@ -20154,28 +20135,7 @@ function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
     let isPushed = hit.isBall && !b.isStatic && (b.label === "red" || b.configId === "eight_ball");
     // (the ball it pushes goes off along the line from where it's touched through its centre)
     if (isPushed) dotted(b.position.x, b.position.y, b.position.x + hit.nx * 2000, b.position.y + hit.ny * 2000);
-    // (the magic bullet jumps from any ball or mine it hits, and a blue wall: never to the red)
-    let jumps = RuleState.bannedCards.length;
-    if (isMagic && jumps > 0 && (hit.isBall || isBlueSquare)) {
-      let next = findNearestMagicTarget(
-        hit.x,
-        hit.y,
-        (t) =>
-          t !== b &&
-          PhysicsState.balls.includes(t) &&
-          !t.toDestroy &&
-          !t.destroyByMissile &&
-          !t.destroyByFire &&
-          (t.label === "mine" ? !t.isTriggered : t.label === "blue" && !RuleState.ghostRoles.includes("blue"))
-      );
-      if (next) {
-        let dx = next.position.x - hit.x;
-        let dy = next.position.y - hit.y;
-        let d = Math.hypot(dx, dy);
-        let stop = Math.max(0, d - (next.customRadius || 0));
-        if (d > 0) dotted(hit.x, hit.y, hit.x + (dx / d) * stop, hit.y + (dy / d) * stop);
-      }
-    } else if (
+    if (
       b &&
       !hit.isBall &&
       !isBlueSquare &&
