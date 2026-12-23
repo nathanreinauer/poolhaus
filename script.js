@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 64;
+const GAME_VERSION = 65;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -174,7 +174,8 @@ const GAME_CHANGELOG = [
   "v61: The magic bullet has a bold dark ring round its gold, so it shows on the Tier 1 felt (the same gold: it was only a hairline circle there). A bullet in play always keeps the shot going, even on a step it barely moves.",
   "v62: New card, 'X bullet(s) circle the red ball': one bullet for every ban used, each in its own lane (no limit: more bans, wider rings), going wherever the red goes and over the cushions. They only hit while a shot is moving (destroying blue balls and blue walls, pushing the 8 ball); at rest they keep circling, faint, and touch nothing. A mine uses one up until the table resets. Bullets no longer block the aim line.",
   "v63: Advanced aim no longer draws where the magic bullet jumps next (only where the ball it hits goes). 'Bullets bounce 10 additional times' is gone: the magic bullet always ends at its last hit. New hazard, 'Bullets are ghosts': every bullet is drawn as a ghost and passes through every ball and mine (it still bounces off the cushions); the orbit bullets stay faint, and a turret cue ball rolls like any cue ball while it's on.",
-  "v64: 'Bullets are ghosts' is out of the game for now (with the turret card it left the cue ball no way to move anything); a saved run that had rolled it drops it."
+  "v64: 'Bullets are ghosts' is out of the game for now (with the turret card it left the cue ball no way to move anything); a saved run that had rolled it drops it.",
+  "v65: 'Bullets are ghosts' is back, and the turret card ('White ball becomes a stationary turret') is retired instead (a saved hand loses it)."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -241,6 +242,10 @@ const PLAYLOG_LEGENDS = {
 // - red_wall_bullets: removed outright (v24): no code and no commented definition.
 // - ban_bullets: removed outright (v56, the magic bullet replaced it): no code and no commented definition.
 // - bullet_bounces: removed outright (v63), with its bonus bounces and the nudge that kept bouncing bullets from looping.
+// - turret_white (v65): RuleState.isTurretWhite: the static cue ball (createEntity) and its legs (drawRoundBall,
+//   fillBallOverlays, drawBalls), the turret's bullet instead of a push (handlePointerEnd), its aim line of the bullet
+//   alone (drawDragVector, drawBulletAim), and its checks in getActiveShooters, canTakeShot, isTableResting,
+//   applyWhiteResurrection, evaluateWinLossState and updateFireMechanics.
 // Cards that were removed from the game (still named in old logs)
 const RETIRED_CARDS = {
   off_tier_music: ["Play music from a different tier", "meta"],
@@ -256,7 +261,8 @@ const RETIRED_CARDS = {
   red_wall_bullets: ["Red ball fires a bullet at the nearest blue every time it hits a wall", "anti_blue"], // (v23 only)
   fire_carries_over: ["Fire lasts between tables", "anti_blue"],
   ban_bullets: ["X bullet(s) spawn randomly at table start", "anti_blue"], // (v55 and before: the magic bullet replaced it)
-  bullet_bounces: ["Bullets bounce 10 additional times", "anti_blue"] // (v62 and before)
+  bullet_bounces: ["Bullets bounce 10 additional times", "anti_blue"], // (v62 and before)
+  turret_white: ["White ball becomes a stationary turret", "anti_blue"] // (v64 and before)
 };
 const PLAYLOG_TUNABLES = [
   "MAX_SPLIT_BULLETS", "WALL_BULLET_COUNT", "POCKET_LIGHTNING_RADIUS",
@@ -4726,13 +4732,17 @@ const CardLibrary = [
     description: "For example, if your whole hand is empty, you will get 5 choices of card for the next table. Only triggers if you have more than one empty slot.",
     execute: () => {}
   },
-  {
-    id: "turret_white",
-    category: "anti_blue",
-    title: "White ball becomes a stationary turret",
-    description: "Bullets pierce and destroy blue balls, giving cash.",
-    execute: () => (RuleState.isTurretWhite = true)
-  },
+  // RETIRED for now (v65): "White ball becomes a stationary turret". With "Bullets are ghosts" its bullet, the only
+  // way it had to move anything, did nothing, so no table could be finished. Uncomment the lines below to put it back
+  // in the game (and settle that clash first); its supporting code is still in place and simply never fires without
+  // the card (see DORMANT CODE).
+  // {
+  //   id: "turret_white",
+  //   category: "anti_blue",
+  //   title: "White ball becomes a stationary turret",
+  //   description: "Bullets pierce and destroy blue balls, giving cash.",
+  //   execute: () => (RuleState.isTurretWhite = true)
+  // },
   {
     id: "white_red_tether",
     category: "anti_blue",
@@ -5046,18 +5056,13 @@ const HazardLibrary = [
     description: "Cards that create fire will have their fires put out immediately, making it harder to destroy blue balls.",
     execute: () => {}
   },
-  // RETIRED for now (v64; it was in v63 only): "Bullets are ghosts". With the turret card the cue ball's only way to
-  // move anything is its bullet, so the hazard made every table impossible; v63 had the turret cue ball roll like any
-  // other while it was on, which is a turret no longer. Uncomment the lines below to put it back in the game; its
-  // supporting code (GHOST BULLETS) is still in place and simply never fires without the hazard.
-  // {
-  //   id: "ghost_bullets",
-  //   title: "Bullets are ghosts",
-  //   description: "You can still see them, but they pass through every ball and mine without touching it.",
-  //   // (a turret cue ball rolls like any cue ball under it, or no shot could move anything: see GHOST BULLETS. Hazards
-  //   // take effect after the cards, see applyCardEffects.)
-  //   execute: () => (RuleState.isTurretWhite = false)
-  // },
+  // (out of the game in v64, back in v65 with the turret card retired: see GHOST BULLETS)
+  {
+    id: "ghost_bullets",
+    title: "Bullets are ghosts",
+    description: "You can still see them, but they pass through every ball and mine without touching it.",
+    execute: () => {}
+  },
   {
     id: "heavy_balls",
     title: "Non-cue balls are heavy",
@@ -5107,7 +5112,7 @@ const HazardLibrary = [
     execute: () => {}
   }
 ];
-// A saved run can name a hazard the game no longer has ("Bullets are ghosts", rolled in v63): it's dropped when the save
+// A saved run can name a hazard the game no longer has (as "Bullets are ghosts" was, in v64): it's dropped when the save
 // loads, from this table's slots (left empty) and from the run's lists of hazards, so it never shows or comes back.
 function dropUnknownSavedHazards() {
   const isKnown = (id) => !id || HazardLibrary.some((h) => h.id === id);
@@ -14626,16 +14631,15 @@ function steerMagicBullets() {
   });
 }
 
-// ---- GHOST BULLETS (the "Bullets are ghosts" hazard, RETIRED for now: see its commented-out entry in HazardLibrary.
-// This never fires without it): every bullet, whatever fired it, is a ghost. It still flies and
+// ---- GHOST BULLETS (the "Bullets are ghosts" hazard): every bullet, whatever fired it, is a ghost. It still flies and
 // bounces off the cushions as bullets do, drawn faint like a ghost ball (see getBallLook), but it touches no ball or mine:
 // the contact is dropped before anything reacts to it (the collision handlers), so it pushes nothing, destroys nothing,
 // sets nothing off and counts for nothing. It doesn't catch fire or leave fire, an explosion passes it by, and the aim line
 // shows no bullet dot (drawBulletAim). The orbit bullets stay faint all through a shot (isOrbitLive), and the magic
-// bullet never jumps (it never hits anything). A turret cue ball rolls like any other cue ball while it's in force (see
-// the hazard's execute), since a turret's only way to move anything is its bullet.
+// bullet never jumps (it never hits anything). (The turret card, whose cue ball could move things only with its bullet,
+// is retired: under this hazard no table could have been finished. See DORMANT CODE.)
 function areBulletsGhosts() {
-  return HazardLibrary.some((h) => h.id === "ghost_bullets") && DerivedState.isHazardActive("ghost_bullets");
+  return DerivedState.isHazardActive("ghost_bullets");
 }
 // (a bullet and a cushion, or a closed pocket's gate: what a ghost bullet still bounces off)
 function isBulletWallPair(a, b) {
