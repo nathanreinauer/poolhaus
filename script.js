@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 66;
+const GAME_VERSION = 67;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -176,7 +176,8 @@ const GAME_CHANGELOG = [
   "v63: Advanced aim no longer draws where the magic bullet jumps next (only where the ball it hits goes). 'Bullets bounce 10 additional times' is gone: the magic bullet always ends at its last hit. New hazard, 'Bullets are ghosts': every bullet is drawn as a ghost and passes through every ball and mine (it still bounces off the cushions); the orbit bullets stay faint, and a turret cue ball rolls like any cue ball while it's on.",
   "v64: 'Bullets are ghosts' is out of the game for now (with the turret card it left the cue ball no way to move anything); a saved run that had rolled it drops it.",
   "v65: 'Bullets are ghosts' is back, and the turret card ('White ball becomes a stationary turret') is retired instead (a saved hand loses it).",
-  "v66: 'White ball is on fire' is now 'White balls, red balls, and bullets are on fire': every white and red ball starts each table burning, and every bullet is fired burning and leaves a trail of fire. 'Bullets leave fire trails' is gone (that card covers it; a saved hand loses it)."
+  "v66: 'White ball is on fire' is now 'White balls, red balls, and bullets are on fire': every white and red ball starts each table burning, and every bullet is fired burning and leaves a trail of fire. 'Bullets leave fire trails' is gone (that card covers it; a saved hand loses it).",
+  "v67: The Magnet bonus slot ability is gone (a saved run with it gets The Extra Seat instead)."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -2380,7 +2381,8 @@ function isEffectivelyPaused(mod) {
 // and The Scale. The code, its ids and these notes still use the original names, stash, vault, charger, slot machine,
 // insurance and pawn shop, the way "scrap" is still the code's word for selling. The Extra Seat was The Cupboard,
 // which held its card, doing nothing and not counting down. The abilities added after the renaming
-// have ids that match their names: shredder, magnet, sponge, hourglass, and faucet for The Watering Can.)
+// have ids that match their names: shredder, sponge, hourglass, and faucet for The Watering Can. The Magnet, every new
+// card the color of the slot's card, went in v67: see tidyLoadedStashAbility.)
 const BOILER_CHARGE = 2; // (duration The Boiler's card gains each table, see tickActiveCards)
 const STASH_ABILITY_DEFS = {
   stash: {
@@ -2411,10 +2413,6 @@ const STASH_ABILITY_DEFS = {
     name: "The Shredder",
     rule: "The card in here is not active, and is destroyed at the end of the table: it won't show up again."
   },
-  magnet: {
-    name: "The Magnet",
-    rule: "The card in here is not active, and every new card is the same color as this."
-  },
   sponge: {
     name: "The Sponge",
     rule: "The card in here is not active, but soaks up one hazard a table (a random one when there are more), losing 1 duration a table. It's used up when the tier ends: one card per tier."
@@ -2431,7 +2429,7 @@ const STASH_ABILITY_DEFS = {
 // Each ability's icon on the slot's sleeve, above its name (see renderBonusSlot): a few plain shapes in ink on a 24 x 24
 // grid, with paper cut-outs (class "cut"), in the Bauhaus spirit of the rest of the game. A chair for The Extra Seat, a
 // safe for The Vault, a steaming pot for The Boiler, a turning arrow for The Recycle Bin, a bolt for The Breaker, a
-// balance for The Scale, a shredder, a horseshoe magnet, a sponge, an hourglass and a watering can.
+// balance for The Scale, a shredder, a sponge, an hourglass and a watering can.
 const STASH_ABILITY_ICONS = {
   stash:
     '<path d="M3.5 1h3.2l2.3 11H5.8Z"></path><rect x="5" y="11" width="15" height="3.5"></rect>' +
@@ -2451,9 +2449,6 @@ const STASH_ABILITY_ICONS = {
   shredder:
     '<path d="M6 8V2h12v6" fill="none" stroke="currentColor" stroke-width="2"></path><rect x="2" y="8" width="20" height="5"></rect>' +
     '<rect x="4" y="14" width="2.5" height="9"></rect><rect x="8.5" y="14" width="2.5" height="7"></rect><rect x="13" y="14" width="2.5" height="9"></rect><rect x="17.5" y="14" width="2.5" height="7"></rect>',
-  magnet:
-    '<path d="M5 2v10a7 7 0 0 0 14 0V2" fill="none" stroke="currentColor" stroke-width="5"></path>' +
-    '<rect class="cut" x="2.5" y="4" width="5" height="2.5"></rect><rect class="cut" x="16.5" y="4" width="5" height="2.5"></rect>',
   sponge:
     '<rect x="2" y="5" width="20" height="14"></rect><circle class="cut" cx="7" cy="10" r="2.2"></circle><circle class="cut" cx="15" cy="9" r="1.6"></circle>' +
     '<circle class="cut" cx="11" cy="15" r="2.2"></circle><circle class="cut" cx="18" cy="15" r="1.5"></circle>',
@@ -2610,22 +2605,6 @@ function shredCard(logIt = true) {
   addNotification(`${STASH_ABILITY_DEFS.shredder.name}: "${title}" destroyed`);
   if (logIt) PlayLog.event("shredder", card.id);
   renderUI();
-}
-
-// The Magnet: every new card is the color of the card in here, from the table after it goes in until it comes out (the
-// New Card draw in advanceStageCards, and the "choose the next card" menus). It's applied after "The next card will be a
-// new color", which wins: when the Magnet's color is already in your hand, the new-color pool has none of it, so the Magnet
-// leaves that pool as it is. It also does nothing when no card of its color is left to offer.
-function getMagnetCategory() {
-  if (getStashAbility() !== "magnet" || !CardState.heldCard) return null;
-  let def = CardLibrary.find((d) => d.id === CardState.heldCard.id);
-  return def ? def.category : null;
-}
-function filterCardsByMagnet(pool) {
-  let category = getMagnetCategory();
-  if (!category) return pool;
-  let pulled = pool.filter((m) => m.category === category);
-  return pulled.length > 0 ? pulled : pool;
 }
 
 // The Sponge: while it holds a card, the table's hazard is switched off, one hazard at a time: where a table has more
@@ -7017,7 +6996,6 @@ function advanceStageCards(onComplete) {
   if (isNewColorFilterActive) {
     availableCards = filterCardsByNewColor(availableCards);
   }
-  availableCards = filterCardsByMagnet(availableCards); // (after the new color, which wins: see filterCardsByMagnet)
 
   const isMaxNewModsActive =
     DerivedState.isMaxNewModsActive() ||
@@ -21879,7 +21857,6 @@ function openCardMenu(
   if (context === "choose_next_mod" && applyNewColorFilter) {
     availableCards = filterCardsByNewColor(availableCards);
   }
-  if (context === "choose_next_mod") availableCards = filterCardsByMagnet(availableCards); // (see filterCardsByMagnet)
 
   if (isHandPick) {
     availableCards = availableCards.filter(
@@ -24330,6 +24307,15 @@ function tidyLoadedCards() {
   }
 }
 tidyLoadedCards();
+// A run saved with The Magnet (gone in v67) as its bonus slot's ability: the slot becomes The Extra Seat, whose card
+// works like a hand card (the nearest thing to having the card back in hand), and the player is told.
+function tidyLoadedStashAbility() {
+  if (RuleState.stashAbility !== "magnet") return;
+  RuleState.stashAbility = "stash";
+  addNotification(`The Magnet is no longer in the game: your bonus slot is now ${STASH_ABILITY_DEFS.stash.name}`);
+  PlayLog.event("retired_removed", "ability:magnet");
+}
+tidyLoadedStashAbility();
 
 // Opening the game: straight back into the run in progress, if there is one; otherwise the main menu (see THE MAIN MENU)
 if (hasRunInProgress()) generateStage();
