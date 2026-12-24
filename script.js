@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 65;
+const GAME_VERSION = 66;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -175,7 +175,8 @@ const GAME_CHANGELOG = [
   "v62: New card, 'X bullet(s) circle the red ball': one bullet for every ban used, each in its own lane (no limit: more bans, wider rings), going wherever the red goes and over the cushions. They only hit while a shot is moving (destroying blue balls and blue walls, pushing the 8 ball); at rest they keep circling, faint, and touch nothing. A mine uses one up until the table resets. Bullets no longer block the aim line.",
   "v63: Advanced aim no longer draws where the magic bullet jumps next (only where the ball it hits goes). 'Bullets bounce 10 additional times' is gone: the magic bullet always ends at its last hit. New hazard, 'Bullets are ghosts': every bullet is drawn as a ghost and passes through every ball and mine (it still bounces off the cushions); the orbit bullets stay faint, and a turret cue ball rolls like any cue ball while it's on.",
   "v64: 'Bullets are ghosts' is out of the game for now (with the turret card it left the cue ball no way to move anything); a saved run that had rolled it drops it.",
-  "v65: 'Bullets are ghosts' is back, and the turret card ('White ball becomes a stationary turret') is retired instead (a saved hand loses it)."
+  "v65: 'Bullets are ghosts' is back, and the turret card ('White ball becomes a stationary turret') is retired instead (a saved hand loses it).",
+  "v66: 'White ball is on fire' is now 'White balls, red balls, and bullets are on fire': every white and red ball starts each table burning, and every bullet is fired burning and leaves a trail of fire. 'Bullets leave fire trails' is gone (that card covers it; a saved hand loses it)."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -242,6 +243,8 @@ const PLAYLOG_LEGENDS = {
 // - red_wall_bullets: removed outright (v24): no code and no commented definition.
 // - ban_bullets: removed outright (v56, the magic bullet replaced it): no code and no commented definition.
 // - bullet_bounces: removed outright (v63), with its bonus bounces and the nudge that kept bouncing bullets from looping.
+// - bullet_fire_trails: removed (v66). Its trail code (leaveBulletFireTrails, PhysicsState.isBulletFireTrails) is in use:
+//   "White balls, red balls, and bullets are on fire" (fire_white) lays those trails now.
 // - turret_white (v65): RuleState.isTurretWhite: the static cue ball (createEntity) and its legs (drawRoundBall,
 //   fillBallOverlays, drawBalls), the turret's bullet instead of a push (handlePointerEnd), its aim line of the bullet
 //   alone (drawDragVector, drawBulletAim), and its checks in getActiveShooters, canTakeShot, isTableResting,
@@ -262,7 +265,8 @@ const RETIRED_CARDS = {
   fire_carries_over: ["Fire lasts between tables", "anti_blue"],
   ban_bullets: ["X bullet(s) spawn randomly at table start", "anti_blue"], // (v55 and before: the magic bullet replaced it)
   bullet_bounces: ["Bullets bounce 10 additional times", "anti_blue"], // (v62 and before)
-  turret_white: ["White ball becomes a stationary turret", "anti_blue"] // (v64 and before)
+  turret_white: ["White ball becomes a stationary turret", "anti_blue"], // (v64 and before)
+  bullet_fire_trails: ["Bullets leave fire trails", "anti_blue"] // (v65 and before: "...and bullets are on fire" has it)
 };
 const PLAYLOG_TUNABLES = [
   "MAX_SPLIT_BULLETS", "WALL_BULLET_COUNT", "POCKET_LIGHTNING_RADIUS",
@@ -1140,8 +1144,9 @@ const BaseConfig = {
   // tight blast: see fireShotgunBlast)
   SHOTGUN_BULLETS: 3,
   SHOTGUN_SPREAD_DEGREES: 12,
-  // Fire trails card: a bullet leaves a small patch of fire every BULLET_TRAIL_SPACING units it flies, burning until the
-  // table ends (at most BULLET_TRAIL_MAX trail patches at once: see leaveBulletFireTrails)
+  // Burning bullets ("White balls, red balls, and bullets are on fire"): a bullet leaves a small patch of fire every
+  // BULLET_TRAIL_SPACING units it flies, burning until the table ends (at most BULLET_TRAIL_MAX trail patches at once:
+  // see leaveBulletFireTrails)
   BULLET_TRAIL_SPACING: 30,
   BULLET_TRAIL_MAX: 300,
   // Fire zones card: a destroyed blue ball leaves fire this many times its own size, burning until the table ends
@@ -4754,9 +4759,13 @@ const CardLibrary = [
   {
     id: "fire_white",
     category: "anti_blue",
-    title: "White ball is on fire",
-    description: "Fire destroys blue balls.",
-    execute: () => (PhysicsState.isFireWhite = true)
+    title: "White balls, red balls, and bullets are on fire",
+    description: "Fire destroys blue balls. Bullets leave a trail of fire.",
+    // (see ON FIRE: the white and red balls start every table burning, every bullet is fired burning)
+    execute: () => {
+      PhysicsState.isFireWhite = true;
+      PhysicsState.isBulletFireTrails = true;
+    }
   },
   {
     id: "walls_fire",
@@ -4829,13 +4838,6 @@ const CardLibrary = [
     title: `Cue ball fires ${BaseConfig.SHOTGUN_BULLETS} bullets in the opposite direction every shot`,
     description: "A tight shotgun blast out the back of the cue ball, away from where you aim. Every shot, including shots taken while it's moving.",
     execute: () => (PhysicsState.isShotgunCue = true)
-  },
-  {
-    id: "bullet_fire_trails",
-    category: "anti_blue",
-    title: "Bullets leave fire trails",
-    description: "Every bullet leaves a trail of fire behind it, and any ball that rolls over it catches fire. Needs another card that fires bullets.",
-    execute: () => (PhysicsState.isBulletFireTrails = true)
   },
   {
     id: "blue_fire_zones",
@@ -6723,6 +6725,7 @@ function spawnBullet(startX, startY, dirX, dirY, strokeId, silent = false) {
   bullet.isWeaponBullet = true;
   bullet.strokeId = strokeId;
   bullet.hitBodies = new Set();
+  lightNewBullet(bullet); // (see ON FIRE)
 
   let bulletSpeed = BULLET_SPEED;
   Body.setVelocity(bullet, {
@@ -9082,7 +9085,7 @@ function instantiateTable(config, isExactRestore = false, opts = {}) {
     }
 
     if (
-      (PhysicsState.isFireWhite && b.label === "white") ||
+      startsOnFire(b) ||
       (PhysicsState.isWallsFire && b.isSquare) ||
       (c.isOnFire && config !== PhysicsState.initialTableSnapshot)
     ) {
@@ -9486,7 +9489,7 @@ Events.on(engine, "beforeUpdate", () => {
   updateOrbitBullets(); // (Orbit bullets card)
   bounceBulletsOffPockets();
   sweepBulletsOntoBalls(); // (last: it goes by each bullet's movement this step)
-  leaveBulletFireTrails(); // (Fire trails card)
+  leaveBulletFireTrails(); // (see ON FIRE)
 
   if (UIState.hasStarted) {
     if (PhysicsState.isSticky) updateStickyBalls();
@@ -12178,6 +12181,10 @@ function processBallDestructionAndSplits() {
         let childY = b.position.y + (Math.random() - 0.5) * 5;
 
         let child = createEntity(childX, childY, b.label, b.color, newClass);
+        if (startsOnFire(child)) {
+          child.isOnFire = true; // (a white or red split off still burns: see ON FIRE)
+          child.ignitionTime = simNow();
+        }
         child.collisionFilter.group = splitGroupId;
         child.splitGroupId = splitGroupId;
         child.compositionCount = 1;
@@ -13307,7 +13314,7 @@ function updateFireMechanics() {
     }
   }
   // BULLETS CATCH FIRE: a bullet that passes over fire on the table catches fire like a ball does, and leaves a trail of
-  // fire behind it like a burning ball (below). Not from the trail it lays itself under "Bullets leave fire trails" (see
+  // fire behind it like a burning ball (below). Not from the trail it lays itself when bullets are on fire (see
   // leaveBulletFireTrails), and they don't set what they hit alight (see handleFireSpread).
   if (!isNoFireHazard && RuleState.hasTakenFirstShotThisStage && UIState.scorchNodes.length > 0) {
     PhysicsState.balls.forEach((b) => {
@@ -13394,7 +13401,7 @@ function updateFireMechanics() {
     let dy = ball.position.y - ball.lastScorchPos.y;
     let distSq = dx * dx + dy * dy;
 
-    // (a burning bullet under "Bullets leave fire trails" already lays its own trail: no second one)
+    // (a burning bullet under "...and bullets are on fire" already lays its own trail: no second one)
     if (speed > 0.5 && distSq > 400 && !(ball.isWeaponBullet && PhysicsState.isBulletFireTrails)) {
       addScorchNode({
         x: ball.position.x + (Math.random() - 0.5) * 2,
@@ -14738,6 +14745,7 @@ function createOrbitBullet(x, y, lane) {
   bullet.customRadius = bulletRadius;
   bullet.isWeaponBullet = true;
   bullet.isOrbitBullet = true;
+  lightNewBullet(bullet); // (see ON FIRE)
   bullet.orbitLane = lane;
   bullet.hitBodies = new Set();
   PhysicsState.balls.push(bullet);
@@ -14924,7 +14932,8 @@ function addScorchNode(node) {
   }
 }
 
-// ---- Fire trails card: each bullet in flight leaves a small patch of fire every BULLET_TRAIL_SPACING units, burning
+// ---- Bullets' fire trails ("White balls, red balls, and bullets are on fire", see ON FIRE): each bullet in flight
+// leaves a small patch of fire every BULLET_TRAIL_SPACING units, burning
 // until the table ends. No new patch where a trail already burns (bullets crossing the same lane don't pile patches
 // up), and trails are kept to BULLET_TRAIL_MAX patches (past that, the oldest trail patch goes), so a table full of
 // bouncing bullets can't crowd out other fire. None under the "No more fire" hazard, or off the table.
@@ -21038,6 +21047,20 @@ function areMissilesPending() {
 // the next shot), paying for each like any blue ball destroyed (banked like the rest, so a reset takes it back).
 // (Until that shot they're just burning walls: they don't keep the table from being at rest, so Take and Ban work
 // before it. For a while blue walls under that card never burned up at all.)
+// ---- ON FIRE (the "White balls, red balls, and bullets are on fire" card, fire_white): every white and red ball starts
+// each table burning (and starts again when the table resets, or splits off burning), and every bullet is fired burning,
+// whatever fired it (spawnBullet, the orbit bullets): it leaves a trail of fire (leaveBulletFireTrails). Burning white
+// and red balls leave fire and set alight the balls they touch, like any burning ball, but only blue balls and mines burn
+// up (willBurnUp). Not under the "No more fire" hazard, nor for ghost bullets.
+function startsOnFire(b) {
+  return PhysicsState.isFireWhite && (b.label === "white" || b.label === "red");
+}
+// (a bullet just fired, set burning under the card)
+function lightNewBullet(bullet) {
+  if (!PhysicsState.isFireWhite || DerivedState.isHazardActive("no_fire") || areBulletsGhosts()) return;
+  bullet.isOnFire = true;
+  bullet.ignitionTime = simNow();
+}
 function willBurnUp(b) {
   return (
     !!b.isOnFire &&
