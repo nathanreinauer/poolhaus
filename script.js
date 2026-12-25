@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 67;
+const GAME_VERSION = 68;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -177,7 +177,8 @@ const GAME_CHANGELOG = [
   "v64: 'Bullets are ghosts' is out of the game for now (with the turret card it left the cue ball no way to move anything); a saved run that had rolled it drops it.",
   "v65: 'Bullets are ghosts' is back, and the turret card ('White ball becomes a stationary turret') is retired instead (a saved hand loses it).",
   "v66: 'White ball is on fire' is now 'White balls, red balls, and bullets are on fire': every white and red ball starts each table burning, and every bullet is fired burning and leaves a trail of fire. 'Bullets leave fire trails' is gone (that card covers it; a saved hand loses it).",
-  "v67: The Magnet bonus slot ability is gone (a saved run with it gets The Extra Seat instead)."
+  "v67: The Magnet bonus slot ability is gone (a saved run with it gets The Extra Seat instead).",
+  "v68: Vault Mode starts with 8 spare shots (was 12, as in Classic); How to play says so."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -1320,8 +1321,8 @@ const TABLE_HAZARD_SLOTS = 2;
 // - hazardOffers, hazardPicks: the tier's hazards are the player's pick, on the tier screen, out of new ones (never
 //   one the run has had): none in Tier 1, 1 of 2 in Tier 2, 2 of 3 in Tier 3 (both on every table of it). See
 //   getVaultHazardOffers.
-// Spare shots: 12 to start, as in Classic (STARTING_SHOTS), then +2 at each tier start as in Classic
-// (TIER_SPARE_REWARDS). In the shop between two tiers,
+// Spare shots: VAULT_MODE_STARTING_SHOTS to start (fewer than Classic's STARTING_SHOTS), then +2 at each tier start as
+// in Classic (TIER_SPARE_REWARDS). In the shop between two tiers,
 // the hand slots and duration cap are still the tier just finished's: the next tier's start when it does. See GAME
 // MODES.
 // ---- TIER SONG POOLS: each of Classic's tiers' songs (AudioSys.playlist ids). Each half of a tier (tables 1-5, 6-10)
@@ -1338,7 +1339,8 @@ function getSongTierName(id) {
   return null;
 }
 
-// The spare shots a run starts with (the same in every mode: STARTING_SHOTS. mode: the run's, or a saved run's at load)
+// The spare shots a run starts with (Classic's STARTING_SHOTS; Vault Mode's VAULT_MODE_STARTING_SHOTS; Endless from the
+// menu, ENDLESS_START's. mode: the run's, or a saved run's at load)
 function getStartingShots(mode = RuleState.runMode) {
   return getRunRules(mode).startingShots();
 }
@@ -1352,6 +1354,7 @@ const VAULT_MODE_TIERS = {
   hazardPicks: [0, 1, 2]
 };
 const VAULT_MODE_FINAL_STAGE = VAULT_MODE_TIERS.handSlots.length * TABLES_PER_TIER;
+const VAULT_MODE_STARTING_SHOTS = 8; // (Classic starts with BaseConfig.STARTING_SHOTS)
 
 // ---- RUN RULES: the numbers a game mode sets for its run, one sheet per mode, read through getRunRules (and the
 // getters below, which the rest of the game uses). Every value is read when it's asked for (BaseConfig's tunables can
@@ -1398,7 +1401,7 @@ const RUN_RULES = {
   },
   vault: {
     finalStage: () => VAULT_MODE_FINAL_STAGE,
-    startingShots: () => BaseConfig.STARTING_SHOTS, // (the same as Classic's)
+    startingShots: () => VAULT_MODE_STARTING_SHOTS,
     startingHandSize: null,
     startingDurationCap: null,
     handSize: () => vaultTierValue(VAULT_MODE_TIERS.handSlots, getVaultSetTier()),
@@ -17344,6 +17347,7 @@ function getHowToPlay() {
       { lead: "Same rules as Classic, except the following:" },
       `${vaultTiers} Tiers (${VAULT_MODE_FINAL_STAGE} tables) instead of ${classicTiers} Tiers (${BaseConfig.FINAL_STAGE} tables)`,
       `Bonus slot will be ${STASH_ABILITY_DEFS.vault.name}; you choose the card to put there`,
+      `Start with ${plural(VAULT_MODE_STARTING_SHOTS, "spare shot")} instead of ${BaseConfig.STARTING_SHOTS}`,
       "No more Tier rewards",
       slotsLine,
       capLine,
