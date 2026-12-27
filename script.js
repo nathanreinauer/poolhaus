@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 68;
+const GAME_VERSION = 69;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -178,7 +178,8 @@ const GAME_CHANGELOG = [
   "v65: 'Bullets are ghosts' is back, and the turret card ('White ball becomes a stationary turret') is retired instead (a saved hand loses it).",
   "v66: 'White ball is on fire' is now 'White balls, red balls, and bullets are on fire': every white and red ball starts each table burning, and every bullet is fired burning and leaves a trail of fire. 'Bullets leave fire trails' is gone (that card covers it; a saved hand loses it).",
   "v67: The Magnet bonus slot ability is gone (a saved run with it gets The Extra Seat instead).",
-  "v68: Vault Mode starts with 8 spare shots (was 12, as in Classic); How to play says so."
+  "v68: Vault Mode starts with 8 spare shots (was 12, as in Classic); How to play says so.",
+  "v69: 'ANY ball can trigger wall hit effects' is retired for now (a saved hand loses it)."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -247,6 +248,7 @@ const PLAYLOG_LEGENDS = {
 // - bullet_bounces: removed outright (v63), with its bonus bounces and the nudge that kept bouncing bullets from looping.
 // - bullet_fire_trails: removed (v66). Its trail code (leaveBulletFireTrails, PhysicsState.isBulletFireTrails) is in use:
 //   "White balls, red balls, and bullets are on fire" (fire_white) lays those trails now.
+// - any_ball_wall_triggers (v69): PhysicsState.isAnyBallWallTrigger, read by isWallEffectTrigger.
 // - turret_white (v65): RuleState.isTurretWhite: the static cue ball (createEntity) and its legs (drawRoundBall,
 //   fillBallOverlays, drawBalls), the turret's bullet instead of a push (handlePointerEnd), its aim line of the bullet
 //   alone (drawDragVector, drawBulletAim), and its checks in getActiveShooters, canTakeShot, isTableResting,
@@ -268,7 +270,8 @@ const RETIRED_CARDS = {
   ban_bullets: ["X bullet(s) spawn randomly at table start", "anti_blue"], // (v55 and before: the magic bullet replaced it)
   bullet_bounces: ["Bullets bounce 10 additional times", "anti_blue"], // (v62 and before)
   turret_white: ["White ball becomes a stationary turret", "anti_blue"], // (v64 and before)
-  bullet_fire_trails: ["Bullets leave fire trails", "anti_blue"] // (v65 and before: "...and bullets are on fire" has it)
+  bullet_fire_trails: ["Bullets leave fire trails", "anti_blue"], // (v65 and before: "...and bullets are on fire" has it)
+  any_ball_wall_triggers: ["ANY ball can trigger wall hit effects", "meta"] // (v68 and before)
 };
 const PLAYLOG_TUNABLES = [
   "MAX_SPLIT_BULLETS", "WALL_BULLET_COUNT", "POCKET_LIGHTNING_RADIUS",
@@ -4849,14 +4852,17 @@ const CardLibrary = [
     description: "Fires on every bounce. Bullets destroy blue balls and push the red ball. Blue walls count as walls too.",
     execute: () => (PhysicsState.isWallBullets = true)
   },
-  {
-    id: "any_ball_wall_triggers",
-    category: "meta",
-    title: "ANY ball can trigger wall hit effects",
-    description:
-      "Cards which trigger an effect when the cue ball hits a wall can now be triggered by any ball, on every bounce.",
-    execute: () => (PhysicsState.isAnyBallWallTrigger = true)
-  },
+  // RETIRED for now (v69): "ANY ball can trigger wall hit effects". Not strong enough to be worth a pick. Uncomment the
+  // lines below to put it back in the game; its supporting code is still in place and simply never fires without the
+  // card (see DORMANT CODE).
+  // {
+  //   id: "any_ball_wall_triggers",
+  //   category: "meta",
+  //   title: "ANY ball can trigger wall hit effects",
+  //   description:
+  //     "Cards which trigger an effect when the cue ball hits a wall can now be triggered by any ball, on every bounce.",
+  //   execute: () => (PhysicsState.isAnyBallWallTrigger = true)
+  // },
   {
     id: "wall_cash",
     category: "money",
