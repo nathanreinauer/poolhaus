@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 69;
+const GAME_VERSION = 70;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -179,7 +179,8 @@ const GAME_CHANGELOG = [
   "v66: 'White ball is on fire' is now 'White balls, red balls, and bullets are on fire': every white and red ball starts each table burning, and every bullet is fired burning and leaves a trail of fire. 'Bullets leave fire trails' is gone (that card covers it; a saved hand loses it).",
   "v67: The Magnet bonus slot ability is gone (a saved run with it gets The Extra Seat instead).",
   "v68: Vault Mode starts with 8 spare shots (was 12, as in Classic); How to play says so.",
-  "v69: 'ANY ball can trigger wall hit effects' is retired for now (a saved hand loses it)."
+  "v69: 'ANY ball can trigger wall hit effects' is retired for now (a saved hand loses it).",
+  "v70: The Shredder bonus slot ability is retired for now (a saved run with it gets The Extra Seat). Lifetime stats: no Wins or Losses rows (Win rate says it), 'Average winning run (Classic)' (Classic's wins only), 'Furthest table in Endless' in Bests instead of the Endless section, 'Most spare shots after a win', no 'Largest crystal grown', 'Misc stats' (was 'Games of chance') with 'Monty Hall won after switching' and '...after staying' instead of 'Monty Hall won', and percentages without the counts."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -208,7 +209,7 @@ const PLAYLOG_LEGENDS = {
     "T<table>[.a<attempt>] = one attempt at a table (an attempt ends with a win, a reset after a penalty/scratch, or the end of the run). An attempt still going when the game closes carries on after the reload, in the same entry. L<n> (Endless, v38+) = the lap (50 tables each; tier counts within the lap). tier, hz = hazard(s) in effect (- for none; in the final tier two are joined by +), blues = blue balls at the start, 8ball = an 8-ball table, new = this table's New Card id:duration, h = the cards in hand when it changed since the last table (omitted = unchanged).",
     "  s<n> = one shot. Result: keep (the shot kept its spare shot), lost (cost a spare shot), win (won the table), pen (sank a penalty ball: table resets), scr (scratched the cue ball). d=<total>(<cause>:<n>,...) = blue balls destroyed by cause (bullet, missile, explosion, fire, absorb, line = clothesline/tether, pocket = hungry pocket, other). $ = change in cash (including cash banked during the shot). bul = bullets fired, mbj = magic bullet jumps (v56+), wh = cue-ball wall hits, awh = wall hits by other balls through the ANY ball card. Flags: mv = re-shot while moving, hs = used hold-to-stop, tr = trick shot rewarded, tr- = a trick shot with no reward because of the 'Trick shots don't give rewards' hazard (in format 1, tr marked every trick shot, rewarded or not), free = the free shot was used, interrupted = the game closed during the shot (charged as a miss on reload). t = seconds of active play (all times in the log stop while the game is hidden or closed and while it sits idle; time choosing the 8 ball's reward isn't counted in a shot or a playout).",
     "  +<n> more shots = shots beyond the per-table limit, folded into one line (with their blue kills).",
-    "  e = events at that table: ban=<card>@$<cost>, pick=<menu>:<card> (a card chosen from a menu; menus: choose_next_mod, shop, eight_ball_reward, dev...), 8ball=<reward chosen>, trivia=ok/no, monty=ok/no (+ '(switched)' when the player tried the other pocket), shop=<pocket>@$<cash before>, hzban=<hazard> (a hazard banned), pawn_shop=<card>@$<price> (a card the bonus slot sold as the table ended, with the ability players see as The Scale; v9+), shredder=<card> (destroyed by The Shredder as the table ended, v11+), sponge=<card> (that table's hazards were soaked up by The Sponge, v11+), hourglass=<prize> (The Hourglass's prize, picked as this table started, v11+). Endless (v38+), at a lap's first table: lap=<n> (a new lap: the hand and bonus slot emptied), lap_offers=lap:<perk>+<hazard>&<hazard>...+lap:<perk>+<hazard>&... (v50+: the lap screen's 2 options, each a perk with Tier 1's hazards, one per lap after the first; tier_pick= the one picked; a Keep going run's Lap 2: start:<its ability>+<perk>+<hazard>, the same ability in both. v46-v49: lap:<perk>+<drawback>, v47-v49's Keep going Lap 2 start:<its ability>+<perk>+<drawback>; v38-v45: perk:<id>+perk:<id>+drawback:<id>+drawback:<id>, 1 of each picked), lap_late=<hazard>+... (v50+, from lap 5 on: Tier 1's hazards drawn at random, with +$50; v38-v49: the drawback drawn at random), lap_resurrect_offers (the Resurrect perk's own pick: revive:<card>; v38-v45 also lap_ability_offers, ability:<id>, for a perk that's gone), lap_cards=<card>+... (v46+: the 5 cards offered for the emptied hand, after the lap screen) and pick=lap_card:<card>. Endless from the menu (v39+), at T51: start_offers=start:<ability>+<perk>+<hazard>+start:<ability>+<perk>+<hazard> (v50+: the start screen's 2 options, each a bonus slot ability, a perk and Tier 1's hazard; v46-v49: start:<ability>+<perk>+<drawback>; v39-v45: start:<ability>+<perk>+start:<ability>+<perk>+drawback:<id>+drawback:<id>, an ability with a perk, and a drawback). v50+: every tier of a lap after the first has one extra hazard per lap after the first (drawn at random at the tier's start; Tier 1's from the lap screen), on every table of the tier after its own, all in hz=; each tier's blue cap is one higher per lap after the first; shop prices are x(1 + 0.5 per lap after the first). The extra_hazard drawback (v39-v49: 'An extra hazard each tier', picked by the player; v38's drew one at random every table): extra_offers=extra:<hazard>+... (1 of 2, or 2 of 3 with the drawback taken twice; v39-v40: one more offer) (picked right after the lap screen), or extra:<hazard> offers in tier_offers (a tier's start), and tier_pick=extra:<hazard>; the hazards picked are on every table of that tier, in hz=.",
+    "  e = events at that table: ban=<card>@$<cost>, pick=<menu>:<card> (a card chosen from a menu; menus: choose_next_mod, shop, eight_ball_reward, dev...), 8ball=<reward chosen>, trivia=ok/no, monty=ok/no (+ '(switched)' when the player tried the other pocket), shop=<pocket>@$<cash before>, hzban=<hazard> (a hazard banned), pawn_shop=<card>@$<price> (a card the bonus slot sold as the table ended, with the ability players see as The Scale; v9+), shredder=<card> (destroyed by The Shredder as the table ended, v11-v69; retired for now in v70), retired_removed=<card>+<card> or ability:<id> (a reloaded run's cards that have left the game, dropped from it, or its bonus slot ability that has, swapped for The Extra Seat, v67+), sponge=<card> (that table's hazards were soaked up by The Sponge, v11+), hourglass=<prize> (The Hourglass's prize, picked as this table started, v11+). Endless (v38+), at a lap's first table: lap=<n> (a new lap: the hand and bonus slot emptied), lap_offers=lap:<perk>+<hazard>&<hazard>...+lap:<perk>+<hazard>&... (v50+: the lap screen's 2 options, each a perk with Tier 1's hazards, one per lap after the first; tier_pick= the one picked; a Keep going run's Lap 2: start:<its ability>+<perk>+<hazard>, the same ability in both. v46-v49: lap:<perk>+<drawback>, v47-v49's Keep going Lap 2 start:<its ability>+<perk>+<drawback>; v38-v45: perk:<id>+perk:<id>+drawback:<id>+drawback:<id>, 1 of each picked), lap_late=<hazard>+... (v50+, from lap 5 on: Tier 1's hazards drawn at random, with +$50; v38-v49: the drawback drawn at random), lap_resurrect_offers (the Resurrect perk's own pick: revive:<card>; v38-v45 also lap_ability_offers, ability:<id>, for a perk that's gone), lap_cards=<card>+... (v46+: the 5 cards offered for the emptied hand, after the lap screen) and pick=lap_card:<card>. Endless from the menu (v39+), at T51: start_offers=start:<ability>+<perk>+<hazard>+start:<ability>+<perk>+<hazard> (v50+: the start screen's 2 options, each a bonus slot ability, a perk and Tier 1's hazard; v46-v49: start:<ability>+<perk>+<drawback>; v39-v45: start:<ability>+<perk>+start:<ability>+<perk>+drawback:<id>+drawback:<id>, an ability with a perk, and a drawback). v50+: every tier of a lap after the first has one extra hazard per lap after the first (drawn at random at the tier's start; Tier 1's from the lap screen), on every table of the tier after its own, all in hz=; each tier's blue cap is one higher per lap after the first; shop prices are x(1 + 0.5 per lap after the first). The extra_hazard drawback (v39-v49: 'An extra hazard each tier', picked by the player; v38's drew one at random every table): extra_offers=extra:<hazard>+... (1 of 2, or 2 of 3 with the drawback taken twice; v39-v40: one more offer) (picked right after the lap screen), or extra:<hazard> offers in tier_offers (a tier's start), and tier_pick=extra:<hazard>; the hazards picked are on every table of that tier, in hz=.",
     "  = <result> = how the attempt ended: win / win(alt) (destroyed all blues) / reset(pen) / reset(scr) / reset(ban) (a ban put the table back to its start) / lost / abandoned / closed (left open, and the game had moved on by the next load). shots, spares = spare shots left, $ = cash at the end, t = seconds, new>take/skip/ban/full = what happened to the New Card (full = the hand had no room), ff = fast-forward used, po=<s> = seconds of physics after the win (! = hit the time cap).",
     "S<table> = a shop visit: cash in -> cash out, seconds, and its events. shop=<pocket> = a pocket used: top_up (recharge a card), scrap (sell a card), mod_1..mod_4 (the cards for sale, one per color: Meta, Utility, Money, Destructive; from game v7, before that mod_1/mod_2 were two cards of any color), spare (+1 spare shot, v7+), ban (+1 ban slot, v7+). pick=shop:<card> = the card bought (v7+).",
     "END = how the run ended: won, lost@T<table>, or abandoned@T<table> (the run was reset), final cash, run time in minutes. ERR = game errors seen during the run (first line only, xN = times).",
@@ -249,6 +250,8 @@ const PLAYLOG_LEGENDS = {
 // - bullet_fire_trails: removed (v66). Its trail code (leaveBulletFireTrails, PhysicsState.isBulletFireTrails) is in use:
 //   "White balls, red balls, and bullets are on fire" (fire_white) lays those trails now.
 // - any_ball_wall_triggers (v69): PhysicsState.isAnyBallWallTrigger, read by isWallEffectTrigger.
+// - The Shredder bonus slot ability (v70, not a card): shredCard (from processStageAdvancement) and its rip in
+//   advanceStageAfterRips, both checking getStashAbility() === "shredder".
 // - turret_white (v65): RuleState.isTurretWhite: the static cue ball (createEntity) and its legs (drawRoundBall,
 //   fillBallOverlays, drawBalls), the turret's bullet instead of a push (handlePointerEnd), its aim line of the bullet
 //   alone (drawDragVector, drawBulletAim), and its checks in getActiveShooters, canTakeShot, isTableResting,
@@ -2387,8 +2390,8 @@ function isEffectivelyPaused(mod) {
 // and The Scale. The code, its ids and these notes still use the original names, stash, vault, charger, slot machine,
 // insurance and pawn shop, the way "scrap" is still the code's word for selling. The Extra Seat was The Cupboard,
 // which held its card, doing nothing and not counting down. The abilities added after the renaming
-// have ids that match their names: shredder, sponge, hourglass, and faucet for The Watering Can. The Magnet, every new
-// card the color of the slot's card, went in v67: see tidyLoadedStashAbility.)
+// have ids that match their names: shredder (retired for now, v70), sponge, hourglass, and faucet for The Watering Can.
+// The Magnet, every new card the color of the slot's card, went in v67: see tidyLoadedStashAbility.)
 const BOILER_CHARGE = 2; // (duration The Boiler's card gains each table, see tickActiveCards)
 const STASH_ABILITY_DEFS = {
   stash: {
@@ -2415,10 +2418,12 @@ const STASH_ABILITY_DEFS = {
     name: "The Scale",
     rule: "The card in here is not active, and is sold at the end of the table for $1 per duration left."
   },
-  shredder: {
-    name: "The Shredder",
-    rule: "The card in here is not active, and is destroyed at the end of the table: it won't show up again."
-  },
+  // RETIRED for now (v70): The Shredder. Uncomment it (and its icon in STASH_ABILITY_ICONS) to put it back; its code
+  // (shredCard, and its rip in advanceStageAfterRips) is still in place and never fires without it (see DORMANT CODE).
+  // shredder: {
+  //   name: "The Shredder",
+  //   rule: "The card in here is not active, and is destroyed at the end of the table: it won't show up again."
+  // },
   sponge: {
     name: "The Sponge",
     rule: "The card in here is not active, but soaks up one hazard a table (a random one when there are more), losing 1 duration a table. It's used up when the tier ends: one card per tier."
@@ -2435,7 +2440,7 @@ const STASH_ABILITY_DEFS = {
 // Each ability's icon on the slot's sleeve, above its name (see renderBonusSlot): a few plain shapes in ink on a 24 x 24
 // grid, with paper cut-outs (class "cut"), in the Bauhaus spirit of the rest of the game. A chair for The Extra Seat, a
 // safe for The Vault, a steaming pot for The Boiler, a turning arrow for The Recycle Bin, a bolt for The Breaker, a
-// balance for The Scale, a shredder, a sponge, an hourglass and a watering can.
+// balance for The Scale, a sponge, an hourglass and a watering can (and a shredder, retired for now).
 const STASH_ABILITY_ICONS = {
   stash:
     '<path d="M3.5 1h3.2l2.3 11H5.8Z"></path><rect x="5" y="11" width="15" height="3.5"></rect>' +
@@ -2452,9 +2457,10 @@ const STASH_ABILITY_ICONS = {
     '<rect x="2" y="5" width="20" height="2.5"></rect><rect x="10.75" y="3" width="2.5" height="17"></rect><rect x="6" y="20" width="12" height="3"></rect>' +
     '<path d="M1 13.5h8a4 4 0 0 1-8 0ZM15 13.5h8a4 4 0 0 1-8 0Z"></path>' +
     '<path d="M5 7.5 2.5 13.5M5 7.5 7.5 13.5M19 7.5 16.5 13.5M19 7.5 21.5 13.5" fill="none" stroke="currentColor" stroke-width="1.3"></path>',
-  shredder:
-    '<path d="M6 8V2h12v6" fill="none" stroke="currentColor" stroke-width="2"></path><rect x="2" y="8" width="20" height="5"></rect>' +
-    '<rect x="4" y="14" width="2.5" height="9"></rect><rect x="8.5" y="14" width="2.5" height="7"></rect><rect x="13" y="14" width="2.5" height="9"></rect><rect x="17.5" y="14" width="2.5" height="7"></rect>',
+  // (The Shredder, retired for now: see STASH_ABILITY_DEFS)
+  // shredder:
+  //   '<path d="M6 8V2h12v6" fill="none" stroke="currentColor" stroke-width="2"></path><rect x="2" y="8" width="20" height="5"></rect>' +
+  //   '<rect x="4" y="14" width="2.5" height="9"></rect><rect x="8.5" y="14" width="2.5" height="7"></rect><rect x="13" y="14" width="2.5" height="9"></rect><rect x="17.5" y="14" width="2.5" height="7"></rect>',
   sponge:
     '<rect x="2" y="5" width="20" height="14"></rect><circle class="cut" cx="7" cy="10" r="2.2"></circle><circle class="cut" cx="15" cy="9" r="1.6"></circle>' +
     '<circle class="cut" cx="11" cy="15" r="2.2"></circle><circle class="cut" cx="18" cy="15" r="1.5"></circle>',
@@ -3317,6 +3323,21 @@ const GlobalStats = {
   runsLost: parsedStats.runsLost || 0,
   totalRunTimeMs: parsedStats.totalRunTimeMs || 0,
   winningRunTimeMs: parsedStats.winningRunTimeMs || 0,
+  // Classic's own wins and their play time (v70: the lifetime stats' "Average winning run (Classic)"). Older stats only
+  // kept every mode's together: they start as those when no Vault Mode win is on record (all the wins were Classic's),
+  // otherwise from nothing.
+  classicWins:
+    parsedStats.classicWins !== undefined
+      ? parsedStats.classicWins
+      : Object.keys(parsedStats.vaultBest || {}).length
+        ? 0
+        : parsedStats.runsWon || 0,
+  classicWinningRunTimeMs:
+    parsedStats.classicWinningRunTimeMs !== undefined
+      ? parsedStats.classicWinningRunTimeMs
+      : Object.keys(parsedStats.vaultBest || {}).length
+        ? 0
+        : parsedStats.winningRunTimeMs || 0,
   globalModPicks: parsedStats.globalModPicks || {},
   winningModTicks: parsedStats.winningModTicks || {},
   maxSpareShots: parsedStats.maxSpareShots || 0,
@@ -3393,6 +3414,10 @@ function recordRunEnd(isWin) {
   if (isWin) {
     GlobalStats.runsWon++;
     GlobalStats.winningRunTimeMs += getRunPlayMs();
+    if (!isVaultModeRun()) {
+      GlobalStats.classicWins = (GlobalStats.classicWins || 0) + 1;
+      GlobalStats.classicWinningRunTimeMs = (GlobalStats.classicWinningRunTimeMs || 0) + getRunPlayMs();
+    }
     GlobalStats.maxSpareShots = Math.max(
       GlobalStats.maxSpareShots,
       RuleState.shotsRemaining
@@ -18629,7 +18654,7 @@ function howToPlayShapeSvg(shape) {
 function getLifetimeStatSections() {
   const G = GlobalStats;
   const dash = "—";
-  const pct = (a, b) => (b > 0 ? `${Math.round((a / b) * 100)}% (${a} of ${b})` : dash);
+  const pct = (a, b) => (b > 0 ? `${Math.round((a / b) * 100)}%` : dash);
   const cardName = (id) => {
     const def = CardLibrary.find((d) => d.id === id);
     return def ? vaultCardName(def) : id;
@@ -18651,11 +18676,12 @@ function getLifetimeStatSections() {
       heading: "Runs",
       rows: [
         ["Runs played", G.runsCompleted],
-        ["Wins", G.runsWon],
-        ["Losses", G.runsLost],
         ["Win rate", G.runsCompleted > 0 ? `${Math.round((G.runsWon / G.runsCompleted) * 100)}%` : dash],
         ["Time played", G.totalRunTimeMs > 0 ? formatRunTime(G.totalRunTimeMs) : dash],
-        ["Average winning run", G.runsWon > 0 ? formatRunTime(G.winningRunTimeMs / G.runsWon) : dash]
+        [
+          "Average winning run (Classic)",
+          G.classicWins > 0 ? formatRunTime(G.classicWinningRunTimeMs / G.classicWins) : dash
+        ]
       ]
     },
     {
@@ -18664,28 +18690,26 @@ function getLifetimeStatSections() {
         ["Best Classic score", G.classicBest > 0 ? G.classicBest : dash],
         ["Best Vault Mode score", vaultScores.length ? Math.max(...vaultScores) : dash],
         ["Vault Mode cards beaten", `${countVaultCardsBeaten(vaultCards)} of ${vaultCards.length}`],
-        ["Furthest table reached", G.bestStageReached > 0 ? G.bestStageReached : dash],
-        ["Most spare shots in a win", G.runsWon > 0 ? G.maxSpareShots : dash],
+        [
+          "Furthest table in Endless",
+          G.endlessBest > 0 ? `${G.endlessBest} (Lap ${G.endlessBestLap || getLapOfTable(G.endlessBest)})` : dash
+        ],
+        ["Most spare shots after a win", G.runsWon > 0 ? G.maxSpareShots : dash],
         ["Most blues destroyed (1 table)", G.maxBluesDestroyedOneTable],
         ["Most cash earned (1 run)", `$${G.maxCurrencyEarnedOneRun}`],
-        ["Largest crystal grown", `$${G.maxCrystalSeen}`],
         ["Largest crystal sold", `$${G.maxCrystalSold}`]
       ]
     },
     {
-      // (Endless runs aren't in the runs, wins and losses above: they can't be won, see recordEndlessRunEnd)
-      heading: "Endless",
-      rows: [
-        ["Endless runs", G.endlessRuns || 0],
-        ["Furthest table", G.endlessBest > 0 ? `${G.endlessBest} (Lap ${G.endlessBestLap || getLapOfTable(G.endlessBest)})` : dash]
-      ]
-    },
-    {
-      heading: "Games of chance",
+      // (every Monty Hall game is a switch or a stay: the stays are what's left of the games and the wins)
+      heading: "Misc stats",
       rows: [
         ["Trivia answered right", pct(G.triviaCorrect, G.triviaAttempts)],
-        ["Monty Hall won", pct(G.montyCorrect, G.montyAttempts)],
-        ["Monty Hall switches won", pct(G.montySwitchWins, G.montySwitches)]
+        ["Monty Hall won after switching", pct(G.montySwitchWins, G.montySwitches)],
+        [
+          "Monty Hall won after staying",
+          pct(G.montyCorrect - G.montySwitchWins, G.montyAttempts - G.montySwitches)
+        ]
       ]
     },
     {
@@ -24317,13 +24341,16 @@ function tidyLoadedCards() {
   }
 }
 tidyLoadedCards();
-// A run saved with The Magnet (gone in v67) as its bonus slot's ability: the slot becomes The Extra Seat, whose card
-// works like a hand card (the nearest thing to having the card back in hand), and the player is told.
+// A run saved with a bonus slot ability that's left the game (The Magnet in v67, The Shredder in v70): the slot becomes
+// The Extra Seat, whose card works like a hand card (the nearest thing to having the card back in hand), and the player
+// is told.
+const RETIRED_ABILITY_NAMES = { magnet: "The Magnet", shredder: "The Shredder" };
 function tidyLoadedStashAbility() {
-  if (RuleState.stashAbility !== "magnet") return;
+  let id = RuleState.stashAbility;
+  if (!RETIRED_ABILITY_NAMES[id] || STASH_ABILITY_DEFS[id]) return;
   RuleState.stashAbility = "stash";
-  addNotification(`The Magnet is no longer in the game: your bonus slot is now ${STASH_ABILITY_DEFS.stash.name}`);
-  PlayLog.event("retired_removed", "ability:magnet");
+  addNotification(`${RETIRED_ABILITY_NAMES[id]} is no longer in the game: your bonus slot is now ${STASH_ABILITY_DEFS.stash.name}`);
+  PlayLog.event("retired_removed", "ability:" + id);
 }
 tidyLoadedStashAbility();
 
