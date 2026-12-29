@@ -20203,7 +20203,7 @@ function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
 // (AIM_DASH_FINE) as it gets fully fine, and growing back as it returns to normal. They shrink in step with the aim
 // slowing down (both evenly on a ratio scale, and both eased by FINE_AIM_EASE). The line runs from the cue ball's edge to the ball outline where it will
 // touch, starting with a dash at the cue ball. (In v73 the line had exactly 3 dashes at normal aim, stretched to fit.)
-const AIM_DASH_NORMAL = [20, 10]; // (a dash and a gap, at normal aim)
+const AIM_DASH_NORMAL = [16, 8]; // (a dash and a gap, at normal aim)
 const AIM_DASH_FINE = [8, 6]; // (a dash and a gap, fully fine)
 function getAimLineDash(fineness) {
   return [0, 1].map((k) => AIM_DASH_NORMAL[k] * Math.pow(AIM_DASH_FINE[k] / AIM_DASH_NORMAL[k], fineness));
