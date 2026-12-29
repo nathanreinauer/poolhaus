@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 70;
+const GAME_VERSION = 72;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -180,7 +180,9 @@ const GAME_CHANGELOG = [
   "v67: The Magnet bonus slot ability is gone (a saved run with it gets The Extra Seat instead).",
   "v68: Vault Mode starts with 8 spare shots (was 12, as in Classic); How to play says so.",
   "v69: 'ANY ball can trigger wall hit effects' is retired for now (a saved hand loses it).",
-  "v70: The Shredder bonus slot ability is retired for now (a saved run with it gets The Extra Seat). Lifetime stats: no Wins or Losses rows (Win rate says it), 'Average winning run (Classic)' (Classic's wins only), 'Furthest table in Endless' in Bests instead of the Endless section, 'Most spare shots after a win', no 'Largest crystal grown', 'Misc stats' (was 'Games of chance') with 'Monty Hall won after switching' and '...after staying' instead of 'Monty Hall won', and percentages without the counts."
+  "v70: The Shredder bonus slot ability is retired for now (a saved run with it gets The Extra Seat). Lifetime stats: no Wins or Losses rows (Win rate says it), 'Average winning run (Classic)' (Classic's wins only), 'Furthest table in Endless' in Bests instead of the Endless section, 'Most spare shots after a win', no 'Largest crystal grown', 'Misc stats' (was 'Games of chance') with 'Monty Hall won after switching' and '...after staying' instead of 'Monty Hall won', and percentages without the counts.",
+  "v71: Aiming. Fine aim: hold your aim still for a moment and it switches to fine aim (FINE shows by the cue ball), where moving the finger sideways turns the aim slowly, by the same small amount however far you've pulled back; a quick sideways move goes back to normal aim. The aim line is smoothed by a filter that steadies a slow finger without lagging a fast one (it was a fixed blend that always lagged), every touch sample is used, a second finger no longer moves the aim, and the shot goes where the line showed just before lifting.",
+  "v72: When a shot goes, its aim lines (and the Advanced aim and bullet lines) stay on the table for about half a second and then fade out, so you can watch the balls run along them."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -207,7 +209,7 @@ const PLAYLOG_LEGENDS = {
   2: [
     "R = a run: id, game version (v), log format (f; f1>2 = a run that was being logged when format 2 arrived, see '(log format 2 from here)'), start date/time, DEV if the developer menu was used, from=T# if logging started mid-run, mode = the game mode (v29+: classic, or vault:<card> for a Vault Mode run, that card in The Vault all run, 30 tables from v30; endless from v38, see L below, which from v39 starts at T51 (Lap 2) with set spares (v46-v49: 3, v50+: 5), cash (v48+: $25), 5 hand slots and duration cap 9; classic>endless (v39+) = a won Classic run that kept going into Endless, see KEEP GOING; runs without one are Classic), cfg = tunable settings in effect.",
     "T<table>[.a<attempt>] = one attempt at a table (an attempt ends with a win, a reset after a penalty/scratch, or the end of the run). An attempt still going when the game closes carries on after the reload, in the same entry. L<n> (Endless, v38+) = the lap (50 tables each; tier counts within the lap). tier, hz = hazard(s) in effect (- for none; in the final tier two are joined by +), blues = blue balls at the start, 8ball = an 8-ball table, new = this table's New Card id:duration, h = the cards in hand when it changed since the last table (omitted = unchanged).",
-    "  s<n> = one shot. Result: keep (the shot kept its spare shot), lost (cost a spare shot), win (won the table), pen (sank a penalty ball: table resets), scr (scratched the cue ball). d=<total>(<cause>:<n>,...) = blue balls destroyed by cause (bullet, missile, explosion, fire, absorb, line = clothesline/tether, pocket = hungry pocket, other). $ = change in cash (including cash banked during the shot). bul = bullets fired, mbj = magic bullet jumps (v56+), wh = cue-ball wall hits, awh = wall hits by other balls through the ANY ball card. Flags: mv = re-shot while moving, hs = used hold-to-stop, tr = trick shot rewarded, tr- = a trick shot with no reward because of the 'Trick shots don't give rewards' hazard (in format 1, tr marked every trick shot, rewarded or not), free = the free shot was used, interrupted = the game closed during the shot (charged as a miss on reload). t = seconds of active play (all times in the log stop while the game is hidden or closed and while it sits idle; time choosing the 8 ball's reward isn't counted in a shot or a playout).",
+    "  s<n> = one shot. Result: keep (the shot kept its spare shot), lost (cost a spare shot), win (won the table), pen (sank a penalty ball: table resets), scr (scratched the cue ball). d=<total>(<cause>:<n>,...) = blue balls destroyed by cause (bullet, missile, explosion, fire, absorb, line = clothesline/tether, pocket = hungry pocket, other). $ = change in cash (including cash banked during the shot). bul = bullets fired, mbj = magic bullet jumps (v56+), wh = cue-ball wall hits, awh = wall hits by other balls through the ANY ball card. Flags: mv = re-shot while moving, hs = used hold-to-stop, tr = trick shot rewarded, tr- = a trick shot with no reward because of the 'Trick shots don't give rewards' hazard (in format 1, tr marked every trick shot, rewarded or not), free = the free shot was used, interrupted = the game closed during the shot (charged as a miss on reload), fa = the shot was taken in fine aim (v71+). t = seconds of active play (all times in the log stop while the game is hidden or closed and while it sits idle; time choosing the 8 ball's reward isn't counted in a shot or a playout).",
     "  +<n> more shots = shots beyond the per-table limit, folded into one line (with their blue kills).",
     "  e = events at that table: ban=<card>@$<cost>, pick=<menu>:<card> (a card chosen from a menu; menus: choose_next_mod, shop, eight_ball_reward, dev...), 8ball=<reward chosen>, trivia=ok/no, monty=ok/no (+ '(switched)' when the player tried the other pocket), shop=<pocket>@$<cash before>, hzban=<hazard> (a hazard banned), pawn_shop=<card>@$<price> (a card the bonus slot sold as the table ended, with the ability players see as The Scale; v9+), shredder=<card> (destroyed by The Shredder as the table ended, v11-v69; retired for now in v70), retired_removed=<card>+<card> or ability:<id> (a reloaded run's cards that have left the game, dropped from it, or its bonus slot ability that has, swapped for The Extra Seat, v67+), sponge=<card> (that table's hazards were soaked up by The Sponge, v11+), hourglass=<prize> (The Hourglass's prize, picked as this table started, v11+). Endless (v38+), at a lap's first table: lap=<n> (a new lap: the hand and bonus slot emptied), lap_offers=lap:<perk>+<hazard>&<hazard>...+lap:<perk>+<hazard>&... (v50+: the lap screen's 2 options, each a perk with Tier 1's hazards, one per lap after the first; tier_pick= the one picked; a Keep going run's Lap 2: start:<its ability>+<perk>+<hazard>, the same ability in both. v46-v49: lap:<perk>+<drawback>, v47-v49's Keep going Lap 2 start:<its ability>+<perk>+<drawback>; v38-v45: perk:<id>+perk:<id>+drawback:<id>+drawback:<id>, 1 of each picked), lap_late=<hazard>+... (v50+, from lap 5 on: Tier 1's hazards drawn at random, with +$50; v38-v49: the drawback drawn at random), lap_resurrect_offers (the Resurrect perk's own pick: revive:<card>; v38-v45 also lap_ability_offers, ability:<id>, for a perk that's gone), lap_cards=<card>+... (v46+: the 5 cards offered for the emptied hand, after the lap screen) and pick=lap_card:<card>. Endless from the menu (v39+), at T51: start_offers=start:<ability>+<perk>+<hazard>+start:<ability>+<perk>+<hazard> (v50+: the start screen's 2 options, each a bonus slot ability, a perk and Tier 1's hazard; v46-v49: start:<ability>+<perk>+<drawback>; v39-v45: start:<ability>+<perk>+start:<ability>+<perk>+drawback:<id>+drawback:<id>, an ability with a perk, and a drawback). v50+: every tier of a lap after the first has one extra hazard per lap after the first (drawn at random at the tier's start; Tier 1's from the lap screen), on every table of the tier after its own, all in hz=; each tier's blue cap is one higher per lap after the first; shop prices are x(1 + 0.5 per lap after the first). The extra_hazard drawback (v39-v49: 'An extra hazard each tier', picked by the player; v38's drew one at random every table): extra_offers=extra:<hazard>+... (1 of 2, or 2 of 3 with the drawback taken twice; v39-v40: one more offer) (picked right after the lap screen), or extra:<hazard> offers in tier_offers (a tier's start), and tier_pick=extra:<hazard>; the hazards picked are on every table of that tier, in hz=.",
     "  = <result> = how the attempt ended: win / win(alt) (destroyed all blues) / reset(pen) / reset(scr) / reset(ban) (a ban put the table back to its start) / lost / abandoned / closed (left open, and the game had moved on by the next load). shots, spares = spare shots left, $ = cash at the end, t = seconds, new>take/skip/ban/full = what happened to the New Card (full = the hand had no room), ff = fast-forward used, po=<s> = seconds of physics after the win (! = hit the time cap).",
@@ -1089,9 +1091,9 @@ const BaseConfig = {
   // The Hourglass's cash prize (see STASH ABILITIES). Kept modest: a short card can run out quickly, and often.
   HOURGLASS_PRIZE_CASH: 10,
   POP_INTERVAL: 250,
-  AIM_SMOOTHING: 0.13,
+  // (AIM_SMOOTHING, a fixed blend towards the finger each frame, went in v71: the aim filter replaced it, see AIM INPUT)
   // The shot's direction is the aim from this long before the finger lifts, not the lift itself, which nudges it (see
-  // RELEASE AIM)
+  // AIM INPUT: RELEASE AIM)
   RELEASE_AIM_LOOKBACK_MS: 80,
   // Spare shots: STARTING_SHOTS at the start of a run, then TIER_SPARE_REWARDS[tier] more at the start of each tier.
   // Every mode starts with the same number: Classic, Vault Mode, and Endless from the menu (see ENDLESS_START).
@@ -8620,6 +8622,7 @@ function setupStagePhase1(isRestoring = false) {
 function resetStage(opts = {}) {
   // fromBan: a ban on a table still in play puts it back to its starting point (see redealAfterBan)
   const fromBan = !!opts.fromBan;
+  AimAfterglow.clear(); // (see AIM LINE AFTERGLOW)
   clearPendingWin();
   // Cash banked on the table is lost with it, including any banked during a penalty's pause (the balls keep moving),
   // so it goes before the play log writes the attempt's last line: that line's cash is what's actually left (it used to
@@ -17368,6 +17371,7 @@ function getHowToPlay() {
   return {
     classic: [
       "Drag anywhere to shoot the white cue ball. Pocket the red target ball to win, and avoid pocketing the blue penalty balls.",
+      "Hold your aim still for a moment to switch to fine aim: small moves then turn it slowly. A quick sideways move goes back to normal aim.",
       "Each table comes with a new card that changes the rules of the game. Press the Take button to use it with more tables.",
       "Each card has a random duration, which is the number of tables it will stay in your hand before it leaves.",
       "Lots of cards can destroy blue balls, which will earn cash to be spent in the shop.",
@@ -20189,6 +20193,265 @@ function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
   ctx.restore();
 }
 
+// The aim lines from each cue ball along the aim (dirX, dirY), and the Advanced aim card's predictions and the bullet
+// marks: drawn while aiming (drawDragVector), and recorded once more as the shot goes for the afterglow (AIM LINE
+// AFTERGLOW). (They were inside drawDragVector before v72.)
+function drawAimLines(shooters, dirX, dirY, aimInk) {
+  let extendedDist = 2000;
+
+  shooters.forEach((player) => {
+    let startX = player.position.x;
+    let startY = player.position.y;
+
+    // (a turret's cue ball doesn't move: its aim line is only its bullet's, see drawBulletAim)
+    if (RuleState.isTurretWhite && player.label === "white") {
+      drawBulletAim(player, dirX, dirY, aimInk, 0, willFireMagicBullet(player));
+      return;
+    }
+    let rayThickness = player.customRadius + 1.5;
+
+    let ignoredBodies = [player];
+    if (player.stuckTo) {
+      player.stuckTo.forEach((b) => ignoredBodies.push(b));
+    }
+
+    let castResult = getSpherecastDistance(
+      startX,
+      startY,
+      dirX,
+      dirY,
+      extendedDist,
+      rayThickness,
+      ignoredBodies
+    );
+
+    let hitDist = castResult.distance;
+    let hitBody = castResult.body;
+    let hitNormal = castResult.normal;
+
+    let endX = startX + dirX * hitDist;
+    let endY = startY + dirY * hitDist;
+
+    // (the standard aim line: a thin dashed line, like the Advanced aim card's, to where the ball will touch, and a
+    // dashed outline of the ball there; the card adds the predictions after the hit)
+    ctx.save();
+    ctx.lineWidth = 3.5; // (the aim lines: thick enough to notice)
+    ctx.strokeStyle = withAlpha(aimInk, 0.7);
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.arc(endX, endY, player.customRadius + BALL_BORDER_PADDING, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    let centerEndX = startX + dirX * hitDist;
+    let centerEndY = startY + dirY * hitDist;
+
+    // (Advanced aim: where the ball it hits goes, and the cue ball after; or its rebound off a wall. A turret's bullet
+    // has its own, see drawBulletAim.)
+    if (
+      RuleState.isThickAim &&
+      hitBody &&
+      PhysicsState.balls.includes(hitBody) &&
+      !hitBody.isSquare &&
+      !hitBody.isStatic
+    ) {
+      let tx = hitBody.position.x - centerEndX;
+      let ty = hitBody.position.y - centerEndY;
+      let tDist = Math.hypot(tx, ty);
+
+      if (tDist > 0) {
+        let tDirX = tx / tDist;
+        let tDirY = ty / tDist;
+        let trajLength = 2000;
+
+        ctx.save();
+        ctx.lineWidth = 3.5; // (the aim lines: thick enough to notice)
+        ctx.strokeStyle = withAlpha(aimInk, 0.5);
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(hitBody.position.x, hitBody.position.y);
+        ctx.lineTo(
+          hitBody.position.x + tDirX * trajLength,
+          hitBody.position.y + tDirY * trajLength
+        );
+        ctx.stroke();
+        ctx.restore();
+
+        // Short dotted hint of where the cue ball heads after the hit
+        let cuePath = getCuePathAfterImpact(
+          player,
+          hitBody,
+          dirX,
+          dirY,
+          tDirX,
+          tDirY
+        );
+        if (cuePath) {
+          ctx.save();
+          ctx.lineWidth = 5;
+          ctx.lineCap = "round";
+          ctx.strokeStyle = withAlpha(THEME.blue, 0.9);
+          ctx.setLineDash([0.1, 10]);
+          ctx.beginPath();
+          ctx.moveTo(centerEndX, centerEndY);
+          ctx.lineTo(
+            centerEndX + cuePath.dirX * cuePath.length,
+            centerEndY + cuePath.dirY * cuePath.length
+          );
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    } else if (
+      RuleState.isThickAim &&
+      hitBody &&
+      (PhysicsState.walls.includes(hitBody) || hitBody.isSquare) &&
+      hitNormal &&
+      !isOverOpenPocket(centerEndX, centerEndY)
+    ) {
+      let dot = dirX * hitNormal.x + dirY * hitNormal.y;
+      let rx = dirX - 2 * dot * hitNormal.x;
+      let ry = dirY - 2 * dot * hitNormal.y;
+      let trajLength = 2000;
+
+      ctx.save();
+      ctx.lineWidth = 3.5; // (the aim lines: thick enough to notice)
+      ctx.strokeStyle = withAlpha(aimInk, 0.5);
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(centerEndX, centerEndY);
+      ctx.lineTo(
+        centerEndX + rx * trajLength,
+        centerEndY + ry * trajLength
+      );
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // (the magic bullet fired on this shot gets its own mark, from where the cue ball's line stops)
+    if (willFireMagicBullet(player)) drawBulletAim(player, dirX, dirY, aimInk, hitDist, true);
+  });
+}
+
+// ---- AIM LINE AFTERGLOW (v72): when a shot goes, its aim lines stay on the table for AIM_AFTERGLOW_HOLD_MS and then fade
+// out over AIM_AFTERGLOW_FADE_MS, so the player can watch the balls run along them. They're the lines of the shot as it
+// was taken (see AIM INPUT: RELEASE AIM), recorded as drawing steps at that moment (drawAimLines drawing into a
+// recorder instead of the table) and played back each frame, fainter as they go, under the balls as the live lines are.
+// Only the aim lines: the power ring, the pull line and the FINE tag go when the finger lifts. A new aim clears them,
+// and so does a reset or a change of table.
+const AIM_AFTERGLOW_HOLD_MS = 450;
+const AIM_AFTERGLOW_FADE_MS = 350;
+
+// (which table the lines belong to: they're dropped if it changes under them)
+function getAfterglowPlace() {
+  return `${UIState.isMainMenu ? "menu" : RuleState.currentStage}|${RuleState.isShopActive ? "shop" : "table"}`;
+}
+
+const AimAfterglow = {
+  steps: null, // (the recorded drawing steps: [method, args] or ["=", property, value])
+  time: 0,
+  place: null,
+  scratch: null, // (an offscreen drawing context the recorder also draws on, so anything read back is as it would be)
+
+  capture(shooters, dirX, dirY) {
+    this.steps = null;
+    try {
+      if (!this.scratch) this.scratch = document.createElement("canvas").getContext("2d");
+      const scratch = this.scratch;
+      if (!scratch) return;
+      const steps = [];
+      const recorder = new Proxy(scratch, {
+        get(target, prop) {
+          const value = target[prop];
+          if (typeof value !== "function") return value;
+          return (...args) => {
+            steps.push([prop, args.map((arg) => (Array.isArray(arg) ? arg.slice() : arg))]);
+            return value.apply(target, args);
+          };
+        },
+        set(target, prop, value) {
+          steps.push(["=", prop, value]);
+          target[prop] = value;
+          return true;
+        }
+      });
+      const aimInk = isLightsOutActive() ? THEME.paper : THEME.ink;
+      const tableCtx = ctx;
+      scratch.save();
+      ctx = recorder;
+      try {
+        drawAimLines(shooters, dirX, dirY, aimInk);
+      } finally {
+        ctx = tableCtx;
+        scratch.restore();
+      }
+      this.steps = steps;
+      this.time = performance.now();
+      this.place = getAfterglowPlace();
+    } catch (e) {
+      this.steps = null; // (no afterglow is better than a broken frame)
+    }
+  },
+
+  clear() {
+    this.steps = null;
+  },
+
+  draw() {
+    if (!this.steps) return;
+    let age = performance.now() - this.time;
+    if (age >= AIM_AFTERGLOW_HOLD_MS + AIM_AFTERGLOW_FADE_MS || UIState.isTransitioning || getAfterglowPlace() !== this.place) {
+      this.steps = null;
+      return;
+    }
+    let t = Math.max(0, age - AIM_AFTERGLOW_HOLD_MS) / AIM_AFTERGLOW_FADE_MS;
+    let alpha = 1 - t * t * (3 - 2 * t); // (eased: it starts and ends its fade gently)
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    for (const step of this.steps) {
+      if (step[0] === "=") ctx[step[1]] = step[1] === "globalAlpha" ? step[2] * alpha : step[2];
+      else ctx[step[0]](...step[1]);
+    }
+    ctx.restore();
+  }
+};
+
+// (fine aim is on: a FINE tag behind each cue ball, in the aim lines' ink, and a ring spreading out from the ball as fine
+// aim starts. See AIM INPUT.)
+function drawFineAimMark(shooters, dirX, dirY, ink) {
+  let age = performance.now() - AimInput.fineSince;
+  let textInk = ink === THEME.paper ? THEME.ink : THEME.paper;
+  ctx.save();
+  ctx.font = "900 11px 'Archivo', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  let w = ctx.measureText("FINE").width + 10;
+  shooters.forEach((player) => {
+    let r = player.customRadius;
+    let x = player.position.x - dirX * (r + 24);
+    let y = player.position.y - dirY * (r + 24);
+    ctx.fillStyle = ink;
+    ctx.fillRect(x - w / 2, y - 8, w, 16);
+    ctx.fillStyle = textInk;
+    ctx.fillText("FINE", x, y + 0.5);
+    if (age < 300) {
+      let k = age / 300;
+      ctx.strokeStyle = withAlpha(ink, 0.6 * (1 - k));
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(player.position.x, player.position.y, r + 4 + k * 22, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  });
+  ctx.restore();
+}
+
 function drawDragVector() {
   // (on the dark table the aim lines are drawn light, like the table text there, so they show over the darkness)
   const aimInk = isLightsOutActive() ? THEME.paper : THEME.ink;
@@ -20212,146 +20475,7 @@ function drawDragVector() {
       let hue = 120 * (1 - powerRatio);
       let fillColor = `hsla(${hue}, 100%, 50%, 0.5)`;
 
-      let extendedDist = 2000;
-
-      shooters.forEach((player) => {
-        let startX = player.position.x;
-        let startY = player.position.y;
-
-        // (a turret's cue ball doesn't move: its aim line is only its bullet's, see drawBulletAim)
-        if (RuleState.isTurretWhite && player.label === "white") {
-          drawBulletAim(player, dirX, dirY, aimInk, 0, willFireMagicBullet(player));
-          return;
-        }
-        let rayThickness = player.customRadius + 1.5;
-
-        let ignoredBodies = [player];
-        if (player.stuckTo) {
-          player.stuckTo.forEach((b) => ignoredBodies.push(b));
-        }
-
-        let castResult = getSpherecastDistance(
-          startX,
-          startY,
-          dirX,
-          dirY,
-          extendedDist,
-          rayThickness,
-          ignoredBodies
-        );
-
-        let hitDist = castResult.distance;
-        let hitBody = castResult.body;
-        let hitNormal = castResult.normal;
-
-        let endX = startX + dirX * hitDist;
-        let endY = startY + dirY * hitDist;
-
-        // (the standard aim line: a thin dashed line, like the Advanced aim card's, to where the ball will touch, and a
-        // dashed outline of the ball there; the card adds the predictions after the hit)
-        ctx.save();
-        ctx.lineWidth = 3.5; // (the aim lines: thick enough to notice)
-        ctx.strokeStyle = withAlpha(aimInk, 0.7);
-        ctx.setLineDash([8, 6]);
-        ctx.beginPath();
-        ctx.moveTo(startX, startY);
-        ctx.lineTo(endX, endY);
-        ctx.stroke();
-        ctx.lineWidth = 2.5;
-        ctx.setLineDash([5, 4]);
-        ctx.beginPath();
-        ctx.arc(endX, endY, player.customRadius + BALL_BORDER_PADDING, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-
-        let centerEndX = startX + dirX * hitDist;
-        let centerEndY = startY + dirY * hitDist;
-
-        // (Advanced aim: where the ball it hits goes, and the cue ball after; or its rebound off a wall. A turret's bullet
-        // has its own, see drawBulletAim.)
-        if (
-          RuleState.isThickAim &&
-          hitBody &&
-          PhysicsState.balls.includes(hitBody) &&
-          !hitBody.isSquare &&
-          !hitBody.isStatic
-        ) {
-          let tx = hitBody.position.x - centerEndX;
-          let ty = hitBody.position.y - centerEndY;
-          let tDist = Math.hypot(tx, ty);
-
-          if (tDist > 0) {
-            let tDirX = tx / tDist;
-            let tDirY = ty / tDist;
-            let trajLength = 2000;
-
-            ctx.save();
-            ctx.lineWidth = 3.5; // (the aim lines: thick enough to notice)
-            ctx.strokeStyle = withAlpha(aimInk, 0.5);
-            ctx.setLineDash([8, 6]);
-            ctx.beginPath();
-            ctx.moveTo(hitBody.position.x, hitBody.position.y);
-            ctx.lineTo(
-              hitBody.position.x + tDirX * trajLength,
-              hitBody.position.y + tDirY * trajLength
-            );
-            ctx.stroke();
-            ctx.restore();
-
-            // Short dotted hint of where the cue ball heads after the hit
-            let cuePath = getCuePathAfterImpact(
-              player,
-              hitBody,
-              dirX,
-              dirY,
-              tDirX,
-              tDirY
-            );
-            if (cuePath) {
-              ctx.save();
-              ctx.lineWidth = 5;
-              ctx.lineCap = "round";
-              ctx.strokeStyle = withAlpha(THEME.blue, 0.9);
-              ctx.setLineDash([0.1, 10]);
-              ctx.beginPath();
-              ctx.moveTo(centerEndX, centerEndY);
-              ctx.lineTo(
-                centerEndX + cuePath.dirX * cuePath.length,
-                centerEndY + cuePath.dirY * cuePath.length
-              );
-              ctx.stroke();
-              ctx.restore();
-            }
-          }
-        } else if (
-          RuleState.isThickAim &&
-          hitBody &&
-          (PhysicsState.walls.includes(hitBody) || hitBody.isSquare) &&
-          hitNormal &&
-          !isOverOpenPocket(centerEndX, centerEndY)
-        ) {
-          let dot = dirX * hitNormal.x + dirY * hitNormal.y;
-          let rx = dirX - 2 * dot * hitNormal.x;
-          let ry = dirY - 2 * dot * hitNormal.y;
-          let trajLength = 2000;
-
-          ctx.save();
-          ctx.lineWidth = 3.5; // (the aim lines: thick enough to notice)
-          ctx.strokeStyle = withAlpha(aimInk, 0.5);
-          ctx.setLineDash([8, 6]);
-          ctx.beginPath();
-          ctx.moveTo(centerEndX, centerEndY);
-          ctx.lineTo(
-            centerEndX + rx * trajLength,
-            centerEndY + ry * trajLength
-          );
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // (the magic bullet fired on this shot gets its own mark, from where the cue ball's line stops)
-        if (willFireMagicBullet(player)) drawBulletAim(player, dirX, dirY, aimInk, hitDist, true);
-      });
+      drawAimLines(shooters, dirX, dirY, aimInk);
 
       let uiScale = WIDTH / BaseConfig.BASE_WIDTH;
       let baseRadius = standardDist * 0.5;
@@ -20397,6 +20521,9 @@ function drawDragVector() {
       ctx.lineTo(UIState.smoothedDragPos.x, UIState.smoothedDragPos.y);
       ctx.stroke();
       ctx.restore();
+
+      // (last, so the power ring doesn't cover it)
+      if (AimInput.isFine) drawFineAimMark(shooters, dirX, dirY, aimInk);
     }
   }
 }
@@ -20890,19 +21017,8 @@ function drawFrame() {
   ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
-  if (UIState.isDragging) {
-    let smoothFactor = frameLerp(BaseConfig.AIM_SMOOTHING);
-    UIState.smoothedDragPos.x = lerp(
-      UIState.smoothedDragPos.x,
-      UIState.dragCurrent.x,
-      smoothFactor
-    );
-    UIState.smoothedDragPos.y = lerp(
-      UIState.smoothedDragPos.y,
-      UIState.dragCurrent.y,
-      smoothFactor
-    );
-  }
+  // (the aim catches up with a finger that's stopped, and fine aim's hold timer runs: see AIM INPUT)
+  if (UIState.isDragging) AimInput.onFrame(performance.now());
 
   ctx.save();
   if (UIState.shakeEndTime) {
@@ -20946,6 +21062,7 @@ function drawFrame() {
   drawStormClouds();
   const props = getDynamicProperties();
   drawMissiles();
+  if (!lightsOut) AimAfterglow.draw(); // (see AIM LINE AFTERGLOW)
   if (!lightsOut) drawDragVector();
   drawDyingBalls();
   drawScorch();
@@ -20970,6 +21087,7 @@ function drawFrame() {
     drawLightning();
     drawFire();
     drawShockwaves();
+    AimAfterglow.draw();
     drawDragVector();
     drawRedHints();
   }
@@ -21234,10 +21352,6 @@ function captureCarriedFire() {
       tableW: n.tableW || WIDTH,
       tableH: n.tableH || HEIGHT
     }));
-}
-
-function lerp(start, end, factor) {
-  return start + (end - start) * factor;
 }
 
 function getDragVector() {
@@ -21540,42 +21654,218 @@ canvas.addEventListener("pointerdown", (e) => {
     UIState.dragCurrent = { x: pos.x, y: pos.y };
     UIState.smoothedDragPos = { x: pos.x, y: pos.y };
 
+    let now = performance.now();
     UIState.dragHistory = [
       {
         x: UIState.dragStart.x,
         y: UIState.dragStart.y,
-        time: performance.now()
+        time: now
       }
     ];
+    AimInput.begin(pos, now, e.pointerId);
+    AimAfterglow.clear(); // (the last shot's lines give way to the new aim)
   }
 });
 
-// ---- RELEASE AIM: lifting a thumb off the screen nudges it, so a shot's DIRECTION is the aim from
-// RELEASE_AIM_LOOKBACK_MS before the finger lifted: the last place the pointer reported up to then (see the drag's
-// path, recorded in the pointermove handler). Its STRENGTH still comes from where the finger lifted, so the pull's
-// length is unchanged. A drag with nothing from that long ago (one quick flick), or whose earlier aim was still inside
-// the deadzone, uses the lift point for both, as before.
-function getReleaseAimPoint() {
-  let history = UIState.dragHistory || [];
-  let cutoff = performance.now() - BaseConfig.RELEASE_AIM_LOOKBACK_MS;
-  let earlier = null;
-  for (let i = history.length - 1; i >= 1; i--) {
-    // (index 0 is the drag's start: it has no direction)
-    if (history[i].time <= cutoff) {
-      earlier = history[i];
-      break;
-    }
-  }
-  let lift = UIState.dragCurrent;
-  if (!earlier) return lift;
-  let start = UIState.dragStart;
-  let ex = start.x - earlier.x;
-  let ey = start.y - earlier.y;
-  let earlierDist = Math.hypot(ex, ey);
-  if (earlierDist <= BaseConfig.DRAG_DEADZONE * (WIDTH / BaseConfig.BASE_WIDTH)) return lift;
-  let liftDist = Math.hypot(start.x - lift.x, start.y - lift.y);
-  return { x: start.x - (ex / earlierDist) * liftDist, y: start.y - (ey / earlierDist) * liftDist };
+// ---- AIM INPUT (v71): how the finger becomes the aim line and the shot.
+// - SMOOTHING: the finger's position goes through a "1 euro filter" (Casiez, Roussel and Vogel, 2012). It smooths a lot
+//   while the finger is slow or still, which takes out the jitter, and less and less as the finger speeds up, so a
+//   quick swing of the aim doesn't trail behind it. (It replaced a fixed blend, AIM_SMOOTHING, that always lagged about
+//   a tenth of a second, which made small corrections overshoot.) Every touch sample is used, including the extra ones
+//   a 120Hz screen reports between frames (getCoalescedEvents), and only the finger that started the aim moves it.
+// - FINE AIM: holding the aim still for FINE_AIM_HOLD_MS switches to fine aim, shown by FINE beside the cue ball (and a
+//   ring and a soft tick as it starts). In fine aim, moving the finger sideways turns the aim by a small fixed amount
+//   (see FINE_AIM_LEVER), the same however far the finger has pulled back, so soft shots can be aimed as finely as hard
+//   ones. Pulling in or out still sets the power as usual. A quick sideways move (faster than FINE_AIM_EXIT_SPEED) goes
+//   back to normal aim; the aim then catches up with the finger as the finger turns (FINE_AIM_REJOIN), so it never jumps.
+// - RELEASE AIM: lifting a thumb off the screen nudges it, so a shot's DIRECTION is the aim line as it was shown
+//   RELEASE_AIM_LOOKBACK_MS before the finger lifted. Its STRENGTH still comes from where the finger lifted, so the
+//   pull's length is unchanged. A drag with nothing shown from that long ago (one quick flick), or whose aim then was
+//   still inside the deadzone, uses the aim at the lift.
+// The aim line, the power ring and the shot all read the shown aim point, UIState.smoothedDragPos: the drag's start, back
+// along the aim's direction by the pull. UIState.dragCurrent is the finger's latest position, as reported.
+// (Speeds below are in table units a second. On a 6.1-inch iPhone one point of finger movement is about 2 table units.)
+const AIM_FILTER_MIN_CUTOFF = 1.5; // (the smoothing while the finger is still, in Hz: higher = less smooth but less lag)
+const AIM_FILTER_BETA = 0.015; // (how quickly the smoothing eases off as the finger speeds up)
+const AIM_FILTER_SPEED_CUTOFF = 1.0; // (Hz: the smoothing of the finger speed the filter goes by)
+const AIM_SPEED_WINDOW_MS = 120; // (fine aim measures the finger's speed over this long)
+const FINE_AIM_HOLD_MS = 400; // (how long the aim must be held still for fine aim)
+const FINE_AIM_STILL_SPEED = 40; // (slower than this counts as holding still)
+const FINE_AIM_EXIT_SPEED = 250; // (moving sideways faster than this leaves fine aim)
+// In fine aim the aim turns as if the finger were this far from the drag's start: one table unit sideways (half a point
+// of finger movement) turns it about 0.06 degrees. Normal aim turns 0.2 degrees for that at a full pull, over a degree
+// at a soft one.
+const FINE_AIM_LEVER = 1000;
+const FINE_AIM_REJOIN = 0.6; // (after fine aim, the gap between the aim and the finger closes by this share of each turn of the finger)
+
+// (an angle brought into -pi..pi, so the difference of two angles goes the short way round)
+function wrapAngle(a) {
+  return a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 }
+
+// (when a touch sample happened: the event's own time if it's on the same clock as performance.now(), as modern
+// browsers have it; the time it arrived otherwise)
+function getAimSampleTime(e, now) {
+  let t = e && e.timeStamp;
+  return typeof t === "number" && t > now - 1000 && t <= now + 1 ? Math.min(t, now) : now;
+}
+
+const AimInput = {
+  filter: { x: 0, y: 0, vx: 0, vy: 0, t: 0 }, // (the filtered finger position, and its speed)
+  angle: 0, // (the shown aim's direction, while isValid: pulled past the deadzone)
+  isValid: false,
+  isFine: false,
+  fineAngle: 0, // (fine aim measures from the aim and the finger as they were when it started)
+  fineFinger: null,
+  fineSince: 0,
+  offset: 0, // (after fine aim, how far the aim is from the finger's own direction, until it catches up)
+  lastFingerAngle: null,
+  stillSince: null,
+  shown: [], // (the shown aim over the last moment, for RELEASE AIM: { angle, or null inside the deadzone, time })
+  pointerId: null,
+
+  begin(pos, time, pointerId) {
+    this.filter = { x: pos.x, y: pos.y, vx: 0, vy: 0, t: time };
+    this.isValid = false;
+    this.isFine = false;
+    this.offset = 0;
+    this.lastFingerAngle = null;
+    this.stillSince = null;
+    this.shown = [];
+    this.pointerId = pointerId === undefined ? null : pointerId;
+  },
+
+  addSample(pos, time) {
+    this.feed(pos, time);
+    this.update(time);
+  },
+
+  // Each frame: a finger that has stopped reports nothing more, so the filter is given its last position again to
+  // settle on it, and the hold timer for fine aim gets its turn.
+  onFrame(now) {
+    if (now - this.filter.t > 20) this.feed(UIState.dragCurrent, now);
+    this.update(now);
+  },
+
+  // (the 1 euro filter: each step moves the smoothed position towards the finger by a share that grows with its speed)
+  feed(pos, time) {
+    let f = this.filter;
+    let dt = (time - f.t) / 1000;
+    if (!(dt > 0)) return;
+    const share = (cutoff) => 1 / (1 + 1 / (2 * Math.PI * cutoff * dt));
+    let ds = share(AIM_FILTER_SPEED_CUTOFF);
+    f.vx += ds * ((pos.x - f.x) / dt - f.vx);
+    f.vy += ds * ((pos.y - f.y) / dt - f.vy);
+    let k = share(AIM_FILTER_MIN_CUTOFF + AIM_FILTER_BETA * Math.hypot(f.vx, f.vy));
+    f.x += k * (pos.x - f.x);
+    f.y += k * (pos.y - f.y);
+    f.t = time;
+  },
+
+  // (the finger's speed over the last AIM_SPEED_WINDOW_MS, from the positions it reported: see the drag's path)
+  getFingerVelocity(now) {
+    let h = UIState.dragHistory || [];
+    if (h.length < 2) return { x: 0, y: 0 };
+    let last = h[h.length - 1];
+    let older = h[0];
+    for (let i = h.length - 1; i >= 0; i--) {
+      if (h[i].time <= now - AIM_SPEED_WINDOW_MS) {
+        older = h[i];
+        break;
+      }
+    }
+    // (a finger that sat still before this reported nothing then, so its last report from before the window is where it
+    // was at the window's start: the movement is over the window, not over the whole pause too)
+    let secs = Math.min(AIM_SPEED_WINDOW_MS, Math.max(16, now - older.time)) / 1000;
+    return { x: (last.x - older.x) / secs, y: (last.y - older.y) / secs };
+  },
+
+  startFine(now) {
+    this.isFine = true;
+    this.fineAngle = this.angle;
+    this.fineFinger = { x: this.filter.x, y: this.filter.y };
+    this.fineSince = now;
+    this.offset = 0;
+    AudioSys.playTone(1320, "sine", 0.05, 0.08);
+  },
+
+  update(now) {
+    let start = UIState.dragStart;
+    let f = this.filter;
+    let uiScale = WIDTH / BaseConfig.BASE_WIDTH;
+    let pull = Math.hypot(start.x - f.x, start.y - f.y);
+    if (pull <= BaseConfig.DRAG_DEADZONE * uiScale) {
+      this.isValid = false;
+      this.isFine = false;
+      this.offset = 0;
+      this.lastFingerAngle = null;
+      this.stillSince = null;
+      UIState.smoothedDragPos = { x: f.x, y: f.y };
+      this.remember(null, now);
+      return;
+    }
+    let fingerAngle = Math.atan2(start.y - f.y, start.x - f.x);
+
+    if (this.isValid) {
+      let v = this.getFingerVelocity(now);
+      if (this.isFine) {
+        // (only moving across the aim leaves fine aim: pulling in or out for power doesn't)
+        let sideways = Math.abs(v.x * Math.sin(this.angle) - v.y * Math.cos(this.angle));
+        if (sideways > FINE_AIM_EXIT_SPEED * uiScale) {
+          this.isFine = false;
+          this.offset = wrapAngle(this.angle - fingerAngle);
+          this.stillSince = null;
+        }
+      } else if (Math.hypot(v.x, v.y) < FINE_AIM_STILL_SPEED * uiScale) {
+        if (this.stillSince === null) this.stillSince = now;
+        else if (now - this.stillSince >= FINE_AIM_HOLD_MS) this.startFine(now);
+      } else {
+        this.stillSince = null;
+      }
+    }
+
+    let angle;
+    if (this.isFine) {
+      // (how far the finger has moved across the aim since fine aim started, turning the aim the same way normal aim
+      // would, only much less)
+      let sideways =
+        (f.x - this.fineFinger.x) * Math.sin(this.fineAngle) - (f.y - this.fineFinger.y) * Math.cos(this.fineAngle);
+      angle = this.fineAngle + sideways / (FINE_AIM_LEVER * uiScale);
+    } else {
+      if (this.offset && this.lastFingerAngle !== null) {
+        let step = Math.abs(wrapAngle(fingerAngle - this.lastFingerAngle)) * FINE_AIM_REJOIN;
+        this.offset = Math.abs(this.offset) <= step ? 0 : this.offset - Math.sign(this.offset) * step;
+      }
+      angle = fingerAngle + this.offset;
+    }
+    this.lastFingerAngle = fingerAngle;
+    this.angle = angle;
+    this.isValid = true;
+    UIState.smoothedDragPos = { x: start.x - Math.cos(angle) * pull, y: start.y - Math.sin(angle) * pull };
+    this.remember(angle, now);
+  },
+
+  remember(angle, now) {
+    this.shown.push({ angle, time: now });
+    if (this.shown.length > 150) this.shown.shift();
+  },
+
+  // RELEASE AIM: the point the shot is taken from (see above)
+  getReleasePoint(now) {
+    let start = UIState.dragStart;
+    let lift = UIState.dragCurrent;
+    let liftDist = Math.hypot(start.x - lift.x, start.y - lift.y);
+    let angle = this.isValid ? this.angle : null;
+    for (let i = this.shown.length - 1; i >= 0; i--) {
+      if (this.shown[i].time <= now - BaseConfig.RELEASE_AIM_LOOKBACK_MS) {
+        if (this.shown[i].angle !== null) angle = this.shown[i].angle;
+        break;
+      }
+    }
+    if (angle === null) return { x: lift.x, y: lift.y };
+    return { x: start.x - Math.cos(angle) * liftDist, y: start.y - Math.sin(angle) * liftDist };
+  }
+};
 
 function handlePointerEnd() {
   AudioSys.stopDrag();
@@ -21584,8 +21874,10 @@ function handlePointerEnd() {
 
   if (!UIState.isDragging) return;
 
-  // (the shot aims where the player was aiming just before lifting: see RELEASE AIM)
-  UIState.dragCurrent = getReleaseAimPoint();
+  // (the shot goes where the aim line pointed just before lifting, as hard as the pull at the lift: see AIM INPUT)
+  let wasFineAim = AimInput.isFine;
+  UIState.dragCurrent = AimInput.getReleasePoint(performance.now());
+  AimInput.isFine = false;
   UIState.smoothedDragPos = {
     x: UIState.dragCurrent.x,
     y: UIState.dragCurrent.y
@@ -21599,6 +21891,13 @@ function handlePointerEnd() {
     let drag = getDragVector();
 
     if (drag.isValid) {
+      // (the aim lines stay a moment as the shot goes, before anything changes: see AIM LINE AFTERGLOW)
+      let lineDist = Math.hypot(UIState.dragStart.x - UIState.dragCurrent.x, UIState.dragStart.y - UIState.dragCurrent.y) || 1;
+      AimAfterglow.capture(
+        shooters,
+        (UIState.dragStart.x - UIState.dragCurrent.x) / lineDist,
+        (UIState.dragStart.y - UIState.dragCurrent.y) / lineDist
+      );
       RuleState.hasTakenFirstShotThisStage = true;
       renderUI();
 
@@ -21620,6 +21919,7 @@ function handlePointerEnd() {
       PhysicsState.movingReshotsUsed = wasInFlight ? (PhysicsState.movingReshotsUsed || 0) + 1 : 0;
       PhysicsState.shotInFlight = true;
       if (!isMenuShot) PlayLog.startShot(wasInFlight);
+      if (!isMenuShot && wasFineAim) PlayLog.flag("fa");
       PhysicsState.shotFrames = 0;
       PhysicsState.earthquakeTriggeredThisShot = false;
       PhysicsState.balls.forEach((b) => (b.isBlackHoleSettled = false)); // (see BLACK HOLES: attraction jitter)
@@ -24073,11 +24373,22 @@ function getCanvasPos(e) {
 
 window.addEventListener("pointermove", (e) => {
   if (!UIState.isDragging) return;
-  UIState.dragCurrent = getCanvasPos(e);
-  // (the drag's path, for the release to look back on: see RELEASE AIM. The first entry is the drag's start and stays,
-  // the red hints time their fade-in from it; the rest is capped well beyond what the look-back needs)
-  UIState.dragHistory.push({ x: UIState.dragCurrent.x, y: UIState.dragCurrent.y, time: performance.now() });
-  if (UIState.dragHistory.length > 240) UIState.dragHistory.splice(1, 1);
+  // (only the finger that started the aim moves it: see AIM INPUT)
+  if (e.pointerId !== undefined && AimInput.pointerId !== null && e.pointerId !== AimInput.pointerId) return;
+  let now = performance.now();
+  // (every touch position since the last event: a 120Hz screen reports more of them than events)
+  let samples = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : null;
+  if (!samples || !samples.length) samples = [e];
+  samples.forEach((sample) => {
+    let pos = getCanvasPos(sample);
+    let time = getAimSampleTime(sample, now);
+    UIState.dragCurrent = pos;
+    // (the drag's path, for fine aim's speeds: see AIM INPUT. The first entry is the drag's start and stays, the red
+    // hints time their fade-in from it; the rest is capped well beyond what fine aim needs)
+    UIState.dragHistory.push({ x: pos.x, y: pos.y, time });
+    if (UIState.dragHistory.length > 240) UIState.dragHistory.splice(1, 1);
+    AimInput.addSample(pos, time);
+  });
 
   let dx = UIState.dragStart.x - UIState.dragCurrent.x;
   let dy = UIState.dragStart.y - UIState.dragCurrent.y;
