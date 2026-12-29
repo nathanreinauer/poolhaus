@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 72;
+const GAME_VERSION = 73;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -182,7 +182,8 @@ const GAME_CHANGELOG = [
   "v69: 'ANY ball can trigger wall hit effects' is retired for now (a saved hand loses it).",
   "v70: The Shredder bonus slot ability is retired for now (a saved run with it gets The Extra Seat). Lifetime stats: no Wins or Losses rows (Win rate says it), 'Average winning run (Classic)' (Classic's wins only), 'Furthest table in Endless' in Bests instead of the Endless section, 'Most spare shots after a win', no 'Largest crystal grown', 'Misc stats' (was 'Games of chance') with 'Monty Hall won after switching' and '...after staying' instead of 'Monty Hall won', and percentages without the counts.",
   "v71: Aiming. Fine aim: hold your aim still for a moment and it switches to fine aim (FINE shows by the cue ball), where moving the finger sideways turns the aim slowly, by the same small amount however far you've pulled back; a quick sideways move goes back to normal aim. The aim line is smoothed by a filter that steadies a slow finger without lagging a fast one (it was a fixed blend that always lagged), every touch sample is used, a second finger no longer moves the aim, and the shot goes where the line showed just before lifting.",
-  "v72: When a shot goes, its aim lines (and the Advanced aim and bullet lines) stay on the table for about half a second and then fade out, so you can watch the balls run along them."
+  "v72: When a shot goes, its aim lines (and the Advanced aim and bullet lines) stay on the table for about half a second and then fade out, so you can watch the balls run along them.",
+  "v73: Fine aim comes in gradually and shows in the aim line instead of a FINE tag: the cue ball's aim line starts as three long dashes (normal aim), and while you hold your aim still they split into more and more short dashes as the aim gets finer, in step with it. A quick sideways move merges them back as the aim returns to normal. The aim line now runs from the cue ball's edge to the outline where it will touch."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -209,7 +210,7 @@ const PLAYLOG_LEGENDS = {
   2: [
     "R = a run: id, game version (v), log format (f; f1>2 = a run that was being logged when format 2 arrived, see '(log format 2 from here)'), start date/time, DEV if the developer menu was used, from=T# if logging started mid-run, mode = the game mode (v29+: classic, or vault:<card> for a Vault Mode run, that card in The Vault all run, 30 tables from v30; endless from v38, see L below, which from v39 starts at T51 (Lap 2) with set spares (v46-v49: 3, v50+: 5), cash (v48+: $25), 5 hand slots and duration cap 9; classic>endless (v39+) = a won Classic run that kept going into Endless, see KEEP GOING; runs without one are Classic), cfg = tunable settings in effect.",
     "T<table>[.a<attempt>] = one attempt at a table (an attempt ends with a win, a reset after a penalty/scratch, or the end of the run). An attempt still going when the game closes carries on after the reload, in the same entry. L<n> (Endless, v38+) = the lap (50 tables each; tier counts within the lap). tier, hz = hazard(s) in effect (- for none; in the final tier two are joined by +), blues = blue balls at the start, 8ball = an 8-ball table, new = this table's New Card id:duration, h = the cards in hand when it changed since the last table (omitted = unchanged).",
-    "  s<n> = one shot. Result: keep (the shot kept its spare shot), lost (cost a spare shot), win (won the table), pen (sank a penalty ball: table resets), scr (scratched the cue ball). d=<total>(<cause>:<n>,...) = blue balls destroyed by cause (bullet, missile, explosion, fire, absorb, line = clothesline/tether, pocket = hungry pocket, other). $ = change in cash (including cash banked during the shot). bul = bullets fired, mbj = magic bullet jumps (v56+), wh = cue-ball wall hits, awh = wall hits by other balls through the ANY ball card. Flags: mv = re-shot while moving, hs = used hold-to-stop, tr = trick shot rewarded, tr- = a trick shot with no reward because of the 'Trick shots don't give rewards' hazard (in format 1, tr marked every trick shot, rewarded or not), free = the free shot was used, interrupted = the game closed during the shot (charged as a miss on reload), fa = the shot was taken in fine aim (v71+). t = seconds of active play (all times in the log stop while the game is hidden or closed and while it sits idle; time choosing the 8 ball's reward isn't counted in a shot or a playout).",
+    "  s<n> = one shot. Result: keep (the shot kept its spare shot), lost (cost a spare shot), win (won the table), pen (sank a penalty ball: table resets), scr (scratched the cue ball). d=<total>(<cause>:<n>,...) = blue balls destroyed by cause (bullet, missile, explosion, fire, absorb, line = clothesline/tether, pocket = hungry pocket, other). $ = change in cash (including cash banked during the shot). bul = bullets fired, mbj = magic bullet jumps (v56+), wh = cue-ball wall hits, awh = wall hits by other balls through the ANY ball card. Flags: mv = re-shot while moving, hs = used hold-to-stop, tr = trick shot rewarded, tr- = a trick shot with no reward because of the 'Trick shots don't give rewards' hazard (in format 1, tr marked every trick shot, rewarded or not), free = the free shot was used, interrupted = the game closed during the shot (charged as a miss on reload), fa = the shot was taken in fine aim (v71+; from v73, at least halfway to fully fine). t = seconds of active play (all times in the log stop while the game is hidden or closed and while it sits idle; time choosing the 8 ball's reward isn't counted in a shot or a playout).",
     "  +<n> more shots = shots beyond the per-table limit, folded into one line (with their blue kills).",
     "  e = events at that table: ban=<card>@$<cost>, pick=<menu>:<card> (a card chosen from a menu; menus: choose_next_mod, shop, eight_ball_reward, dev...), 8ball=<reward chosen>, trivia=ok/no, monty=ok/no (+ '(switched)' when the player tried the other pocket), shop=<pocket>@$<cash before>, hzban=<hazard> (a hazard banned), pawn_shop=<card>@$<price> (a card the bonus slot sold as the table ended, with the ability players see as The Scale; v9+), shredder=<card> (destroyed by The Shredder as the table ended, v11-v69; retired for now in v70), retired_removed=<card>+<card> or ability:<id> (a reloaded run's cards that have left the game, dropped from it, or its bonus slot ability that has, swapped for The Extra Seat, v67+), sponge=<card> (that table's hazards were soaked up by The Sponge, v11+), hourglass=<prize> (The Hourglass's prize, picked as this table started, v11+). Endless (v38+), at a lap's first table: lap=<n> (a new lap: the hand and bonus slot emptied), lap_offers=lap:<perk>+<hazard>&<hazard>...+lap:<perk>+<hazard>&... (v50+: the lap screen's 2 options, each a perk with Tier 1's hazards, one per lap after the first; tier_pick= the one picked; a Keep going run's Lap 2: start:<its ability>+<perk>+<hazard>, the same ability in both. v46-v49: lap:<perk>+<drawback>, v47-v49's Keep going Lap 2 start:<its ability>+<perk>+<drawback>; v38-v45: perk:<id>+perk:<id>+drawback:<id>+drawback:<id>, 1 of each picked), lap_late=<hazard>+... (v50+, from lap 5 on: Tier 1's hazards drawn at random, with +$50; v38-v49: the drawback drawn at random), lap_resurrect_offers (the Resurrect perk's own pick: revive:<card>; v38-v45 also lap_ability_offers, ability:<id>, for a perk that's gone), lap_cards=<card>+... (v46+: the 5 cards offered for the emptied hand, after the lap screen) and pick=lap_card:<card>. Endless from the menu (v39+), at T51: start_offers=start:<ability>+<perk>+<hazard>+start:<ability>+<perk>+<hazard> (v50+: the start screen's 2 options, each a bonus slot ability, a perk and Tier 1's hazard; v46-v49: start:<ability>+<perk>+<drawback>; v39-v45: start:<ability>+<perk>+start:<ability>+<perk>+drawback:<id>+drawback:<id>, an ability with a perk, and a drawback). v50+: every tier of a lap after the first has one extra hazard per lap after the first (drawn at random at the tier's start; Tier 1's from the lap screen), on every table of the tier after its own, all in hz=; each tier's blue cap is one higher per lap after the first; shop prices are x(1 + 0.5 per lap after the first). The extra_hazard drawback (v39-v49: 'An extra hazard each tier', picked by the player; v38's drew one at random every table): extra_offers=extra:<hazard>+... (1 of 2, or 2 of 3 with the drawback taken twice; v39-v40: one more offer) (picked right after the lap screen), or extra:<hazard> offers in tier_offers (a tier's start), and tier_pick=extra:<hazard>; the hazards picked are on every table of that tier, in hz=.",
     "  = <result> = how the attempt ended: win / win(alt) (destroyed all blues) / reset(pen) / reset(scr) / reset(ban) (a ban put the table back to its start) / lost / abandoned / closed (left open, and the game had moved on by the next load). shots, spares = spare shots left, $ = cash at the end, t = seconds, new>take/skip/ban/full = what happened to the New Card (full = the hand had no room), ff = fast-forward used, po=<s> = seconds of physics after the win (! = hit the time cap).",
@@ -17371,7 +17372,7 @@ function getHowToPlay() {
   return {
     classic: [
       "Drag anywhere to shoot the white cue ball. Pocket the red target ball to win, and avoid pocketing the blue penalty balls.",
-      "Hold your aim still for a moment to switch to fine aim: small moves then turn it slowly. A quick sideways move goes back to normal aim.",
+      "Hold your aim still and it gets finer: the aim line's three long dashes split into many as small moves turn it more and more slowly. A quick sideways move takes it back to normal.",
       "Each table comes with a new card that changes the rules of the game. Press the Take button to use it with more tables.",
       "Each card has a random duration, which is the number of tables it will stay in your hand before it leaves.",
       "Lots of cards can destroy blue balls, which will earn cash to be spent in the shop.",
@@ -20193,6 +20194,24 @@ function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
   ctx.restore();
 }
 
+// ---- AIM LINE DASHES (v73): the cue ball's aim line shows how fine the aim is (see AIM INPUT: FINE AIM). At normal aim
+// it's AIM_DASH_NORMAL_COUNT long dashes; fully fine, it's the short dashes the other aim lines have (AIM_DASH_FINE). In
+// between, the dashes multiply in step with the aim slowing down (both go evenly on a ratio scale), so holding the aim
+// still shows them multiplying as it gets finer, and a quick move shows them merging back. The dashes fill the line from
+// the cue ball's edge to the ball outline where it will touch, ending on a dash (exactly, at either end of the scale).
+const AIM_DASH_NORMAL_COUNT = 3;
+const AIM_DASH_NORMAL_GAP_SHARE = 0.2; // (each gap, as a share of a dash and its gap, at normal aim)
+const AIM_DASH_FINE = [8, 6]; // (a dash and a gap, fully fine)
+function getAimLineDash(length, fineness) {
+  let finePeriod = AIM_DASH_FINE[0] + AIM_DASH_FINE[1];
+  let fineCount = Math.max(AIM_DASH_NORMAL_COUNT * 2, Math.round(length / finePeriod));
+  let count = AIM_DASH_NORMAL_COUNT * Math.pow(fineCount / AIM_DASH_NORMAL_COUNT, fineness);
+  let gapShare = AIM_DASH_NORMAL_GAP_SHARE + (AIM_DASH_FINE[1] / finePeriod - AIM_DASH_NORMAL_GAP_SHARE) * fineness;
+  // (count dashes and one gap fewer fill the length)
+  let period = length / (count - gapShare);
+  return [period * (1 - gapShare), period * gapShare];
+}
+
 // The aim lines from each cue ball along the aim (dirX, dirY), and the Advanced aim card's predictions and the bullet
 // marks: drawn while aiming (drawDragVector), and recorded once more as the shot goes for the afterglow (AIM LINE
 // AFTERGLOW). (They were inside drawDragVector before v72.)
@@ -20232,16 +20251,20 @@ function drawAimLines(shooters, dirX, dirY, aimInk) {
     let endX = startX + dirX * hitDist;
     let endY = startY + dirY * hitDist;
 
-    // (the standard aim line: a thin dashed line, like the Advanced aim card's, to where the ball will touch, and a
-    // dashed outline of the ball there; the card adds the predictions after the hit)
+    // (the standard aim line: a dashed line from the cue ball's edge to a dashed outline of the ball where it will touch,
+    // its dashes showing how fine the aim is, see AIM LINE DASHES; the card adds the predictions after the hit)
+    let rim = player.customRadius + BALL_BORDER_PADDING;
+    let lineLength = hitDist - rim * 2;
     ctx.save();
     ctx.lineWidth = 3.5; // (the aim lines: thick enough to notice)
     ctx.strokeStyle = withAlpha(aimInk, 0.7);
-    ctx.setLineDash([8, 6]);
-    ctx.beginPath();
-    ctx.moveTo(startX, startY);
-    ctx.lineTo(endX, endY);
-    ctx.stroke();
+    if (lineLength > 1) {
+      ctx.setLineDash(getAimLineDash(lineLength, AimInput.fineness));
+      ctx.beginPath();
+      ctx.moveTo(startX + dirX * rim, startY + dirY * rim);
+      ctx.lineTo(endX - dirX * rim, endY - dirY * rim);
+      ctx.stroke();
+    }
     ctx.lineWidth = 2.5;
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
@@ -20422,36 +20445,6 @@ const AimAfterglow = {
   }
 };
 
-// (fine aim is on: a FINE tag behind each cue ball, in the aim lines' ink, and a ring spreading out from the ball as fine
-// aim starts. See AIM INPUT.)
-function drawFineAimMark(shooters, dirX, dirY, ink) {
-  let age = performance.now() - AimInput.fineSince;
-  let textInk = ink === THEME.paper ? THEME.ink : THEME.paper;
-  ctx.save();
-  ctx.font = "900 11px 'Archivo', sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  let w = ctx.measureText("FINE").width + 10;
-  shooters.forEach((player) => {
-    let r = player.customRadius;
-    let x = player.position.x - dirX * (r + 24);
-    let y = player.position.y - dirY * (r + 24);
-    ctx.fillStyle = ink;
-    ctx.fillRect(x - w / 2, y - 8, w, 16);
-    ctx.fillStyle = textInk;
-    ctx.fillText("FINE", x, y + 0.5);
-    if (age < 300) {
-      let k = age / 300;
-      ctx.strokeStyle = withAlpha(ink, 0.6 * (1 - k));
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(player.position.x, player.position.y, r + 4 + k * 22, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  });
-  ctx.restore();
-}
-
 function drawDragVector() {
   // (on the dark table the aim lines are drawn light, like the table text there, so they show over the darkness)
   const aimInk = isLightsOutActive() ? THEME.paper : THEME.ink;
@@ -20521,9 +20514,6 @@ function drawDragVector() {
       ctx.lineTo(UIState.smoothedDragPos.x, UIState.smoothedDragPos.y);
       ctx.stroke();
       ctx.restore();
-
-      // (last, so the power ring doesn't cover it)
-      if (AimInput.isFine) drawFineAimMark(shooters, dirX, dirY, aimInk);
     }
   }
 }
@@ -21673,11 +21663,14 @@ canvas.addEventListener("pointerdown", (e) => {
 //   quick swing of the aim doesn't trail behind it. (It replaced a fixed blend, AIM_SMOOTHING, that always lagged about
 //   a tenth of a second, which made small corrections overshoot.) Every touch sample is used, including the extra ones
 //   a 120Hz screen reports between frames (getCoalescedEvents), and only the finger that started the aim moves it.
-// - FINE AIM: holding the aim still for FINE_AIM_HOLD_MS switches to fine aim, shown by FINE beside the cue ball (and a
-//   ring and a soft tick as it starts). In fine aim, moving the finger sideways turns the aim by a small fixed amount
-//   (see FINE_AIM_LEVER), the same however far the finger has pulled back, so soft shots can be aimed as finely as hard
-//   ones. Pulling in or out still sets the power as usual. A quick sideways move (faster than FINE_AIM_EXIT_SPEED) goes
-//   back to normal aim; the aim then catches up with the finger as the finger turns (FINE_AIM_REJOIN), so it never jumps.
+// - FINE AIM: holding the aim still makes it finer, smoothly: after FINE_AIM_DELAY_MS it slows over FINE_AIM_RAMP_MS from
+//   normal (the aim follows the finger's direction) to full fine aim, where moving the finger sideways turns the aim by a
+//   small fixed amount (see FINE_AIM_LEVER), the same however far the finger has pulled back, so soft shots can be aimed
+//   as finely as hard ones. Moving slowly keeps it as fine as it is; pulling in or out still sets the power as usual. A
+//   quick sideways move (faster than FINE_AIM_DROP_SPEED) takes it back to normal over FINE_AIM_DROP_MS, and the aim then
+//   catches up with the finger as the finger turns (FINE_AIM_REJOIN), so it never jumps. How fine the aim is shows in the
+//   cue ball's aim line, whose dashes multiply as it gets finer (see AIM LINE DASHES). (In v71-v72 fine aim switched on
+//   all at once after a 0.4s hold, with a FINE tag by the cue ball.)
 // - RELEASE AIM: lifting a thumb off the screen nudges it, so a shot's DIRECTION is the aim line as it was shown
 //   RELEASE_AIM_LOOKBACK_MS before the finger lifted. Its STRENGTH still comes from where the finger lifted, so the
 //   pull's length is unchanged. A drag with nothing shown from that long ago (one quick flick), or whose aim then was
@@ -21689,14 +21682,16 @@ const AIM_FILTER_MIN_CUTOFF = 1.5; // (the smoothing while the finger is still, 
 const AIM_FILTER_BETA = 0.015; // (how quickly the smoothing eases off as the finger speeds up)
 const AIM_FILTER_SPEED_CUTOFF = 1.0; // (Hz: the smoothing of the finger speed the filter goes by)
 const AIM_SPEED_WINDOW_MS = 120; // (fine aim measures the finger's speed over this long)
-const FINE_AIM_HOLD_MS = 400; // (how long the aim must be held still for fine aim)
+const FINE_AIM_DELAY_MS = 100; // (held still this long, the aim starts getting finer...)
+const FINE_AIM_RAMP_MS = 500; // (...and is fully fine this much later)
+const FINE_AIM_DROP_MS = 150; // (moving quickly across the aim takes it from fully fine back to normal in this long)
 const FINE_AIM_STILL_SPEED = 40; // (slower than this counts as holding still)
-const FINE_AIM_EXIT_SPEED = 250; // (moving sideways faster than this leaves fine aim)
-// In fine aim the aim turns as if the finger were this far from the drag's start: one table unit sideways (half a point
+const FINE_AIM_DROP_SPEED = 250; // (moving sideways faster than this makes the aim less fine)
+// In full fine aim the aim turns as if the finger were this far from the drag's start: one table unit sideways (half a point
 // of finger movement) turns it about 0.06 degrees. Normal aim turns 0.2 degrees for that at a full pull, over a degree
 // at a soft one.
 const FINE_AIM_LEVER = 1000;
-const FINE_AIM_REJOIN = 0.6; // (after fine aim, the gap between the aim and the finger closes by this share of each turn of the finger)
+const FINE_AIM_REJOIN = 0.6; // (back at normal aim, the gap between the aim and the finger closes by this share of each turn of the finger)
 
 // (an angle brought into -pi..pi, so the difference of two angles goes the short way round)
 function wrapAngle(a) {
@@ -21714,11 +21709,8 @@ const AimInput = {
   filter: { x: 0, y: 0, vx: 0, vy: 0, t: 0 }, // (the filtered finger position, and its speed)
   angle: 0, // (the shown aim's direction, while isValid: pulled past the deadzone)
   isValid: false,
-  isFine: false,
-  fineAngle: 0, // (fine aim measures from the aim and the finger as they were when it started)
-  fineFinger: null,
-  fineSince: 0,
-  offset: 0, // (after fine aim, how far the aim is from the finger's own direction, until it catches up)
+  fineness: 0, // (how fine the aim is: 0 normal, 1 fully fine)
+  lastUpdate: 0,
   lastFingerAngle: null,
   stillSince: null,
   shown: [], // (the shown aim over the last moment, for RELEASE AIM: { angle, or null inside the deadzone, time })
@@ -21727,8 +21719,8 @@ const AimInput = {
   begin(pos, time, pointerId) {
     this.filter = { x: pos.x, y: pos.y, vx: 0, vy: 0, t: time };
     this.isValid = false;
-    this.isFine = false;
-    this.offset = 0;
+    this.fineness = 0;
+    this.lastUpdate = time;
     this.lastFingerAngle = null;
     this.stillSince = null;
     this.shown = [];
@@ -21741,7 +21733,7 @@ const AimInput = {
   },
 
   // Each frame: a finger that has stopped reports nothing more, so the filter is given its last position again to
-  // settle on it, and the hold timer for fine aim gets its turn.
+  // settle on it, and fine aim's hold gets its turn.
   onFrame(now) {
     if (now - this.filter.t > 20) this.feed(UIState.dragCurrent, now);
     this.update(now);
@@ -21780,24 +21772,17 @@ const AimInput = {
     return { x: (last.x - older.x) / secs, y: (last.y - older.y) / secs };
   },
 
-  startFine(now) {
-    this.isFine = true;
-    this.fineAngle = this.angle;
-    this.fineFinger = { x: this.filter.x, y: this.filter.y };
-    this.fineSince = now;
-    this.offset = 0;
-    AudioSys.playTone(1320, "sine", 0.05, 0.08);
-  },
-
   update(now) {
     let start = UIState.dragStart;
     let f = this.filter;
     let uiScale = WIDTH / BaseConfig.BASE_WIDTH;
     let pull = Math.hypot(start.x - f.x, start.y - f.y);
+    // (a sample can be from a moment before the last frame's update: time only goes forward here)
+    let dt = Math.max(0, now - this.lastUpdate);
+    this.lastUpdate = Math.max(this.lastUpdate, now);
     if (pull <= BaseConfig.DRAG_DEADZONE * uiScale) {
       this.isValid = false;
-      this.isFine = false;
-      this.offset = 0;
+      this.fineness = 0;
       this.lastFingerAngle = null;
       this.stillSince = null;
       UIState.smoothedDragPos = { x: f.x, y: f.y };
@@ -21806,37 +21791,32 @@ const AimInput = {
     }
     let fingerAngle = Math.atan2(start.y - f.y, start.x - f.x);
 
-    if (this.isValid) {
+    let angle = fingerAngle; // (just out of the deadzone, the aim starts where the finger points)
+    if (this.isValid && this.lastFingerAngle !== null) {
+      // How fine the aim is: finer while the finger is held still, as it was while it moves slowly, less fine while it
+      // moves quickly across the aim (pulling in or out for power doesn't count)
       let v = this.getFingerVelocity(now);
-      if (this.isFine) {
-        // (only moving across the aim leaves fine aim: pulling in or out for power doesn't)
-        let sideways = Math.abs(v.x * Math.sin(this.angle) - v.y * Math.cos(this.angle));
-        if (sideways > FINE_AIM_EXIT_SPEED * uiScale) {
-          this.isFine = false;
-          this.offset = wrapAngle(this.angle - fingerAngle);
-          this.stillSince = null;
-        }
-      } else if (Math.hypot(v.x, v.y) < FINE_AIM_STILL_SPEED * uiScale) {
+      if (Math.hypot(v.x, v.y) < FINE_AIM_STILL_SPEED * uiScale) {
         if (this.stillSince === null) this.stillSince = now;
-        else if (now - this.stillSince >= FINE_AIM_HOLD_MS) this.startFine(now);
+        if (now - this.stillSince >= FINE_AIM_DELAY_MS) this.fineness = Math.min(1, this.fineness + dt / FINE_AIM_RAMP_MS);
       } else {
         this.stillSince = null;
+        let sideways = Math.abs(v.x * Math.sin(this.angle) - v.y * Math.cos(this.angle));
+        if (sideways > FINE_AIM_DROP_SPEED * uiScale) this.fineness = Math.max(0, this.fineness - dt / FINE_AIM_DROP_MS);
       }
-    }
-
-    let angle;
-    if (this.isFine) {
-      // (how far the finger has moved across the aim since fine aim started, turning the aim the same way normal aim
-      // would, only much less)
-      let sideways =
-        (f.x - this.fineFinger.x) * Math.sin(this.fineAngle) - (f.y - this.fineFinger.y) * Math.cos(this.fineAngle);
-      angle = this.fineAngle + sideways / (FINE_AIM_LEVER * uiScale);
-    } else {
-      if (this.offset && this.lastFingerAngle !== null) {
-        let step = Math.abs(wrapAngle(fingerAngle - this.lastFingerAngle)) * FINE_AIM_REJOIN;
-        this.offset = Math.abs(this.offset) <= step ? 0 : this.offset - Math.sign(this.offset) * step;
+      // The aim turns as the finger turns, slowed by how fine it is: not at all at normal aim, and at full fine aim as if
+      // the finger were FINE_AIM_LEVER from the drag's start. In between it slows evenly on a ratio scale (a quarter of the
+      // way in is the same step down as the next quarter), as the aim line's dashes multiply (see AIM LINE DASHES).
+      let turn = wrapAngle(fingerAngle - this.lastFingerAngle);
+      let slowest = Math.min(1, pull / (FINE_AIM_LEVER * uiScale));
+      angle = this.angle + turn * Math.pow(slowest, this.fineness);
+      // Back at normal aim, the aim catches up with the finger's own direction as the finger turns (never by itself)
+      if (this.fineness === 0) {
+        let offset = wrapAngle(angle - fingerAngle);
+        let step = Math.abs(turn) * FINE_AIM_REJOIN;
+        offset = Math.abs(offset) <= step ? 0 : offset - Math.sign(offset) * step;
+        angle = fingerAngle + offset;
       }
-      angle = fingerAngle + this.offset;
     }
     this.lastFingerAngle = fingerAngle;
     this.angle = angle;
@@ -21875,9 +21855,8 @@ function handlePointerEnd() {
   if (!UIState.isDragging) return;
 
   // (the shot goes where the aim line pointed just before lifting, as hard as the pull at the lift: see AIM INPUT)
-  let wasFineAim = AimInput.isFine;
+  let wasFineAim = AimInput.fineness >= 0.5; // (for the play log)
   UIState.dragCurrent = AimInput.getReleasePoint(performance.now());
-  AimInput.isFine = false;
   UIState.smoothedDragPos = {
     x: UIState.dragCurrent.x,
     y: UIState.dragCurrent.y
