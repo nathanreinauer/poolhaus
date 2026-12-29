@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 78;
+const GAME_VERSION = 79;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -188,7 +188,8 @@ const GAME_CHANGELOG = [
   "v75: Fine aim eases in and out on a curve (fast at first, settling gently) instead of at a steady rate, and the aim line's dashes shrink and grow with it. Fine aim now waits half a second of holding still before it starts, and the normal-aim dashes are longer (40 with gaps of 20).",
   "v76: After a shot, the cue ball wipes its aim line out behind it as it travels, as if rubbing it off. Fine aim starts a little snappier and settles a little longer.",
   "v77: Fire is halftone: one colour (red, or yellow on the shop's blue table), drawn as dots on a print-like grid, big where it's fresh and tiny where it's dying, with patches of fire as dot screens. New: when a shot will surely sink a target ball, a chime plays the moment you lift your finger, a quicker, whole-step-lower echo of the win (or trick shot) sound it's about to make. Aim line dashes: 16/8 at normal aim, 8/6 fully fine.",
-  "v78: The sure-shot chime is now a simple aim chirp: a little two-note chirp as your finger lifts whenever the enhanced aim line (worked out for every shot, shown or not) runs the target ball into a pocket, whether or not the ball actually goes in."
+  "v78: The sure-shot chime is now a simple aim chirp: a little two-note chirp as your finger lifts whenever the enhanced aim line (worked out for every shot, shown or not) runs the target ball into a pocket, whether or not the ball actually goes in.",
+  "v79: The aim chirp is louder (the game's usual loudness) and fuller. Fire's halftone dots are twice as big: fresh flames and the middles of fire patches now run together, breaking into dots at their edges."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -2215,11 +2216,12 @@ const AudioSys = {
   win: function () {
     this.playSFX("win");
   },
-  // (a shot aimed true, as the finger lifts: see AIM CHIRP) A quick rising blip, then a higher one
+  // (a shot aimed true, as the finger lifts: see AIM CHIRP) A quick rising blip, then a higher one, at the game's
+  // usual loudness (v79: it was quieter, and a thinner sine)
   aimChirp: function () {
     if (this.ctx.state === "suspended") return;
-    this.playTone(1760, "sine", 0.06, 0.12, 2350);
-    setTimeout(() => this.playTone(2350, "sine", 0.08, 0.09, 3140), 55);
+    this.playTone(1320, "triangle", 0.09, 0.4, 1760);
+    setTimeout(() => this.playTone(1760, "triangle", 0.12, 0.35, 2350), 70);
   },
   lose: function () {
     const now = Date.now();
@@ -16454,12 +16456,14 @@ function drawLightning() {
 // ---- HALFTONE FIRE (v77): fire is one colour, drawn as dots on a fixed grid like a print. A flame is one dot where it
 // is, sized by how fresh it is (FIRE_DOT_SIZE of the grid when new, shrinking as it burns out; where flames share a dot,
 // the biggest shows), so a fire is big dots at its heart and tiny ones at its edges. A patch of fire on the felt is a
-// screen of dots fading out to its edge (SCORCH_DOT_SIZE at its middle), see drawScorch. The colour is red, or yellow
+// screen of dots fading out to its edge (SCORCH_DOT_SIZE at its middle, big enough there that they run together),
+// see drawScorch. The colour is red, or yellow
 // where red would vanish into the table (the shop's blue felt, the main menu's green): see getFireColour. (Until v77 flames were round,
 // yellow while new and red as they aged, over a faint ink scorch.)
 const FIRE_DOT_GRID = 6.5; // (table units between dots; every other row is shifted half a dot, as in a print)
-const FIRE_DOT_SIZE = 0.6; // (a fresh flame's dot, as a share of FIRE_DOT_GRID)
-const SCORCH_DOT_SIZE = 1.85; // (the biggest dot of a patch of fire, at its middle, in table units)
+const FIRE_DOT_SIZE = 1.2; // (a fresh flame's dot, as a share of FIRE_DOT_GRID: v77's 0.6 doubled in v79)
+const SCORCH_DOT_SIZE = 3.7; // (the biggest dot of a patch of fire, at its middle, in table units: v77's 1.85 doubled in v79)
+const SCORCH_DOT_MIN = 0.7; // (the smallest, at its edge: v77's 0.35 doubled in v79)
 const SCORCH_DOT_OPACITY = 0.5; // (a patch's dots; a fire zone's are FIRE_ZONE_DOT_OPACITY, so it reads as dangerous)
 const FIRE_ZONE_DOT_OPACITY = 0.7;
 // (red fire turns yellow on a table this close to red in brightness: the shop's blue and the main menu's green; every
@@ -16560,7 +16564,7 @@ function drawScorchPatch(layerCtx, node, colour) {
       let y = row * rowHeight;
       let d = Math.hypot(x - node.x, y - node.y);
       if (d >= r) continue;
-      let dotR = SCORCH_DOT_SIZE * (1 - d / r) + 0.35;
+      let dotR = SCORCH_DOT_SIZE * (1 - d / r) + SCORCH_DOT_MIN;
       layerCtx.moveTo(x + dotR, y);
       layerCtx.arc(x, y, dotR, 0, Math.PI * 2);
     }
