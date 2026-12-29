@@ -20201,7 +20201,7 @@ function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
 // (AIM_DASH_FINE) as it gets fully fine, and growing back as it returns to normal. They shrink in step with the aim
 // slowing down (both evenly on a ratio scale). The line runs from the cue ball's edge to the ball outline where it will
 // touch, starting with a dash at the cue ball. (In v73 the line had exactly 3 dashes at normal aim, stretched to fit.)
-const AIM_DASH_NORMAL = [32, 10]; // (a dash and a gap, at normal aim)
+const AIM_DASH_NORMAL = [40, 20]; // (a dash and a gap, at normal aim)
 const AIM_DASH_FINE = [8, 6]; // (a dash and a gap, fully fine)
 function getAimLineDash(fineness) {
   return [0, 1].map((k) => AIM_DASH_NORMAL[k] * Math.pow(AIM_DASH_FINE[k] / AIM_DASH_NORMAL[k], fineness));
@@ -21680,7 +21680,7 @@ const AIM_FILTER_MIN_CUTOFF = 1.5; // (the smoothing while the finger is still, 
 const AIM_FILTER_BETA = 0.015; // (how quickly the smoothing eases off as the finger speeds up)
 const AIM_FILTER_SPEED_CUTOFF = 1.0; // (Hz: the smoothing of the finger speed the filter goes by)
 const AIM_SPEED_WINDOW_MS = 120; // (fine aim measures the finger's speed over this long)
-const FINE_AIM_DELAY_MS = 100; // (held still this long, the aim starts getting finer...)
+const FINE_AIM_DELAY_MS = 500; // (held still this long, the aim starts getting finer...)
 const FINE_AIM_RAMP_MS = 500; // (...and is fully fine this much later)
 const FINE_AIM_DROP_MS = 150; // (a quick move across the aim takes it from fully fine back to normal in this long)
 const FINE_AIM_STILL_SPEED = 40; // (slower than this counts as holding still)
