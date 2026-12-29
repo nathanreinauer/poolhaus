@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 79;
+const GAME_VERSION = 80;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -189,7 +189,8 @@ const GAME_CHANGELOG = [
   "v76: After a shot, the cue ball wipes its aim line out behind it as it travels, as if rubbing it off. Fine aim starts a little snappier and settles a little longer.",
   "v77: Fire is halftone: one colour (red, or yellow on the shop's blue table), drawn as dots on a print-like grid, big where it's fresh and tiny where it's dying, with patches of fire as dot screens. New: when a shot will surely sink a target ball, a chime plays the moment you lift your finger, a quicker, whole-step-lower echo of the win (or trick shot) sound it's about to make. Aim line dashes: 16/8 at normal aim, 8/6 fully fine.",
   "v78: The sure-shot chime is now a simple aim chirp: a little two-note chirp as your finger lifts whenever the enhanced aim line (worked out for every shot, shown or not) runs the target ball into a pocket, whether or not the ball actually goes in.",
-  "v79: The aim chirp is louder (the game's usual loudness) and fuller. Fire's halftone dots are twice as big: fresh flames and the middles of fire patches now run together, breaking into dots at their edges."
+  "v79: The aim chirp is louder (the game's usual loudness) and fuller. Fire's halftone dots are twice as big: fresh flames and the middles of fire patches now run together, breaking into dots at their edges.",
+  "v80: The aim chirp is gone. Fire on the table is now a grid of hidden 'sequins' over the whole felt (12 units apart, every other row shifted half a dot): a burning ball, a burned or blown-up ball, a fire zone or a bullet's fire trail turns on the sequins under it, and each one flips on as it lights. A lit sequin is one solid dot, evenly spaced with a gap round it so the dots really show (a fire zone's are bigger; until now patches were see-through screens of dots fading to their edges); flames are bigger dots again on the same grid, 12 apart (was 6.5). Gameplay: a ball or bullet catches fire when it touches a lit sequin (about the same reach as before); a burning ball lights a band as wide as itself all along its path, with no gaps; a bullet's trail is a solid thin line (BULLET_TRAIL_SPACING 12, BULLET_TRAIL_MAX 500 sequins); there's no 500-patch limit any more. Fire carried to the next table is kept or lost in blocks of 3 by 3 sequins, each with the same 25% chance (each round patch rolled for itself before). Fire moved to a table of another size now stretches with it. Old saves' fire is turned into sequins."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -216,7 +217,7 @@ const PLAYLOG_LEGENDS = {
   2: [
     "R = a run: id, game version (v), log format (f; f1>2 = a run that was being logged when format 2 arrived, see '(log format 2 from here)'), start date/time, DEV if the developer menu was used, from=T# if logging started mid-run, mode = the game mode (v29+: classic, or vault:<card> for a Vault Mode run, that card in The Vault all run, 30 tables from v30; endless from v38, see L below, which from v39 starts at T51 (Lap 2) with set spares (v46-v49: 3, v50+: 5), cash (v48+: $25), 5 hand slots and duration cap 9; classic>endless (v39+) = a won Classic run that kept going into Endless, see KEEP GOING; runs without one are Classic), cfg = tunable settings in effect.",
     "T<table>[.a<attempt>] = one attempt at a table (an attempt ends with a win, a reset after a penalty/scratch, or the end of the run). An attempt still going when the game closes carries on after the reload, in the same entry. L<n> (Endless, v38+) = the lap (50 tables each; tier counts within the lap). tier, hz = hazard(s) in effect (- for none; in the final tier two are joined by +), blues = blue balls at the start, 8ball = an 8-ball table, new = this table's New Card id:duration, h = the cards in hand when it changed since the last table (omitted = unchanged).",
-    "  s<n> = one shot. Result: keep (the shot kept its spare shot), lost (cost a spare shot), win (won the table), pen (sank a penalty ball: table resets), scr (scratched the cue ball). d=<total>(<cause>:<n>,...) = blue balls destroyed by cause (bullet, missile, explosion, fire, absorb, line = clothesline/tether, pocket = hungry pocket, other). $ = change in cash (including cash banked during the shot). bul = bullets fired, mbj = magic bullet jumps (v56+), wh = cue-ball wall hits, awh = wall hits by other balls through the ANY ball card. Flags: mv = re-shot while moving, hs = used hold-to-stop, tr = trick shot rewarded, tr- = a trick shot with no reward because of the 'Trick shots don't give rewards' hazard (in format 1, tr marked every trick shot, rewarded or not), free = the free shot was used, interrupted = the game closed during the shot (charged as a miss on reload), fa = the shot was taken in fine aim (v71+; from v73, at least halfway to fully fine), ch = the aim chirp played: the shot's enhanced aim line ran the target ball into a pocket (v78+; in v77, ch and cht were a chime for a shot the game was sure would sink). t = seconds of active play (all times in the log stop while the game is hidden or closed and while it sits idle; time choosing the 8 ball's reward isn't counted in a shot or a playout).",
+    "  s<n> = one shot. Result: keep (the shot kept its spare shot), lost (cost a spare shot), win (won the table), pen (sank a penalty ball: table resets), scr (scratched the cue ball). d=<total>(<cause>:<n>,...) = blue balls destroyed by cause (bullet, missile, explosion, fire, absorb, line = clothesline/tether, pocket = hungry pocket, other). $ = change in cash (including cash banked during the shot). bul = bullets fired, mbj = magic bullet jumps (v56+), wh = cue-ball wall hits, awh = wall hits by other balls through the ANY ball card. Flags: mv = re-shot while moving, hs = used hold-to-stop, tr = trick shot rewarded, tr- = a trick shot with no reward because of the 'Trick shots don't give rewards' hazard (in format 1, tr marked every trick shot, rewarded or not), free = the free shot was used, interrupted = the game closed during the shot (charged as a miss on reload), fa = the shot was taken in fine aim (v71+; from v73, at least halfway to fully fine), ch = the aim chirp played: the shot's enhanced aim line ran the target ball into a pocket (v78 and v79 only: the chirp was removed in v80; in v77, ch and cht were a chime for a shot the game was sure would sink). t = seconds of active play (all times in the log stop while the game is hidden or closed and while it sits idle; time choosing the 8 ball's reward isn't counted in a shot or a playout).",
     "  +<n> more shots = shots beyond the per-table limit, folded into one line (with their blue kills).",
     "  e = events at that table: ban=<card>@$<cost>, pick=<menu>:<card> (a card chosen from a menu; menus: choose_next_mod, shop, eight_ball_reward, dev...), 8ball=<reward chosen>, trivia=ok/no, monty=ok/no (+ '(switched)' when the player tried the other pocket), shop=<pocket>@$<cash before>, hzban=<hazard> (a hazard banned), pawn_shop=<card>@$<price> (a card the bonus slot sold as the table ended, with the ability players see as The Scale; v9+), shredder=<card> (destroyed by The Shredder as the table ended, v11-v69; retired for now in v70), retired_removed=<card>+<card> or ability:<id> (a reloaded run's cards that have left the game, dropped from it, or its bonus slot ability that has, swapped for The Extra Seat, v67+), sponge=<card> (that table's hazards were soaked up by The Sponge, v11+), hourglass=<prize> (The Hourglass's prize, picked as this table started, v11+). Endless (v38+), at a lap's first table: lap=<n> (a new lap: the hand and bonus slot emptied), lap_offers=lap:<perk>+<hazard>&<hazard>...+lap:<perk>+<hazard>&... (v50+: the lap screen's 2 options, each a perk with Tier 1's hazards, one per lap after the first; tier_pick= the one picked; a Keep going run's Lap 2: start:<its ability>+<perk>+<hazard>, the same ability in both. v46-v49: lap:<perk>+<drawback>, v47-v49's Keep going Lap 2 start:<its ability>+<perk>+<drawback>; v38-v45: perk:<id>+perk:<id>+drawback:<id>+drawback:<id>, 1 of each picked), lap_late=<hazard>+... (v50+, from lap 5 on: Tier 1's hazards drawn at random, with +$50; v38-v49: the drawback drawn at random), lap_resurrect_offers (the Resurrect perk's own pick: revive:<card>; v38-v45 also lap_ability_offers, ability:<id>, for a perk that's gone), lap_cards=<card>+... (v46+: the 5 cards offered for the emptied hand, after the lap screen) and pick=lap_card:<card>. Endless from the menu (v39+), at T51: start_offers=start:<ability>+<perk>+<hazard>+start:<ability>+<perk>+<hazard> (v50+: the start screen's 2 options, each a bonus slot ability, a perk and Tier 1's hazard; v46-v49: start:<ability>+<perk>+<drawback>; v39-v45: start:<ability>+<perk>+start:<ability>+<perk>+drawback:<id>+drawback:<id>, an ability with a perk, and a drawback). v50+: every tier of a lap after the first has one extra hazard per lap after the first (drawn at random at the tier's start; Tier 1's from the lap screen), on every table of the tier after its own, all in hz=; each tier's blue cap is one higher per lap after the first; shop prices are x(1 + 0.5 per lap after the first). The extra_hazard drawback (v39-v49: 'An extra hazard each tier', picked by the player; v38's drew one at random every table): extra_offers=extra:<hazard>+... (1 of 2, or 2 of 3 with the drawback taken twice; v39-v40: one more offer) (picked right after the lap screen), or extra:<hazard> offers in tier_offers (a tier's start), and tier_pick=extra:<hazard>; the hazards picked are on every table of that tier, in hz=.",
     "  = <result> = how the attempt ended: win / win(alt) (destroyed all blues) / reset(pen) / reset(scr) / reset(ban) (a ban put the table back to its start) / lost / abandoned / closed (left open, and the game had moved on by the next load). shots, spares = spare shots left, $ = cash at the end, t = seconds, new>take/skip/ban/full = what happened to the New Card (full = the hand had no room), ff = fast-forward used, po=<s> = seconds of physics after the win (! = hit the time cap).",
@@ -1161,14 +1162,14 @@ const BaseConfig = {
   // tight blast: see fireShotgunBlast)
   SHOTGUN_BULLETS: 3,
   SHOTGUN_SPREAD_DEGREES: 12,
-  // Burning bullets ("White balls, red balls, and bullets are on fire"): a bullet leaves a small patch of fire every
-  // BULLET_TRAIL_SPACING units it flies, burning until the table ends (at most BULLET_TRAIL_MAX trail patches at once:
-  // see leaveBulletFireTrails)
-  BULLET_TRAIL_SPACING: 30,
-  BULLET_TRAIL_MAX: 300,
+  // Burning bullets ("White balls, red balls, and bullets are on fire"): a bullet lights a thin line of fire sequins
+  // behind it, every BULLET_TRAIL_SPACING units it flies, burning until the table ends (at most BULLET_TRAIL_MAX trail
+  // sequins at once: see leaveBulletFireTrails. Until v80, a round patch every 30 units, at most 300 patches)
+  BULLET_TRAIL_SPACING: 12,
+  BULLET_TRAIL_MAX: 500,
   // Fire zones card: a destroyed blue ball leaves fire this many times its own size, burning until the table ends
   FIRE_ZONE_SIZE: 3,
-  // The chance each patch of fire born on a table has of burning again on the next table (see FIRE CARRIES OVER)
+  // The chance each block of fire on a table has of burning again on the next table (see FIRE CARRIES OVER)
   FIRE_CARRY_CHANCE: 0.25,
   // Interest card: percent of your money paid at the end of each table
   INTEREST_PERCENT: 5,
@@ -1215,7 +1216,7 @@ const BaseConfig = {
   // How see-through fire is drawn (1 = fully solid): flames, and the burnt marks fire leaves on the table. Lower it
   // to see the balls under heavy fire better.
   FIRE_OPACITY: 1.0, // (the flat fire is solid; lower it to make fire see-through)
-  SCORCH_OPACITY: 0.7,
+  SCORCH_OPACITY: 1.0, // (fire left on the table: its lit sequins are solid; lower it to make them see-through)
   // Enhanced aim line: max length of the cue-ball-after-impact hint
   AIM_CUE_PATH_LENGTH: 70
 };
@@ -2215,13 +2216,6 @@ const AudioSys = {
   },
   win: function () {
     this.playSFX("win");
-  },
-  // (a shot aimed true, as the finger lifts: see AIM CHIRP) A quick rising blip, then a higher one, at the game's
-  // usual loudness (v79: it was quieter, and a thinner sine)
-  aimChirp: function () {
-    if (this.ctx.state === "suspended") return;
-    this.playTone(1320, "triangle", 0.09, 0.4, 1760);
-    setTimeout(() => this.playTone(1760, "triangle", 0.12, 0.35, 2350), 70);
   },
   lose: function () {
     const now = Date.now();
@@ -3628,7 +3622,7 @@ const RuleState = {
   lastRedPos: null,
   startDeal: null, // this table's starting layout, for a ban's re-deal (see redealAfterBan)
   startDealStage: null,
-  startScorchNodes: null,
+  startFire: null, // the fire this table started with (see FIRE CARRIES OVER)
   currentStage: parseInt(SaveStore.get("billiards_stage"), 10) || 1,
   shots: parseInt(SaveStore.get("billiards_strokes"), 10) || 0,
   shotsRemaining:
@@ -3801,7 +3795,7 @@ const RuleState = {
     SaveStore.get("billiards_call_shot_consumed") === "true",
   slotTaxAppliedThisStage: false,
   currentTrivia: safeParse("billiards_current_trivia", null),
-  carriedScorchNodes: safeParse("billiards_carried_scorch", []),
+  carriedFire: safeParse("billiards_carried_scorch", null), // (see FIRE CARRIES OVER and FIRE SEQUINS)
   // (a new run's colour is rolled just below, from the run's seed: see rollColorTaxColor)
   colorTaxHazardColor: SaveStore.get("billiards_color_tax") || null,
   extraBanSlots:
@@ -3856,7 +3850,6 @@ const UIState = {
     scale: 0,
     decay: 0.03
   })),
-  scorchNodes: [],
   notifications: [],
   lastSaveShownAt: 0, // when a save last went through (the save icon: see drawSaveIndicator)
   engagedMovingShot: false,
@@ -3890,6 +3883,38 @@ const UIState = {
   setupStampSoundTimer: null, // (the setup box's stamp and shake, see playSetupStamp)
   setupShakeTimer: null
 };
+
+// ---- FIRE SEQUINS STATE: the grid of sequins that holds the table's fire, and its sizes (see FIRE SEQUINS)
+const FIRE_CELL_SPACING = 12; // (table units between sequins; a ball is about two and a half across)
+const FIRE_CELL_ROW = (FIRE_CELL_SPACING * Math.sqrt(3)) / 2; // (rows are this far apart, so every sequin has six even neighbours)
+const FIRE_SCORCH = 1;
+const FIRE_ZONE = 2;
+const FIRE_TRAIL = 3;
+const FIRE_KIND_RANK = [0, 2, 3, 1]; // (fire lit over fire: a zone beats a scorch mark, which beats a trail)
+// (the chance each step of a flame rising from one lit sequin, by kind: about what the old patches gave for the same
+// area of fire)
+const FIRE_CELL_FLAME_RATE = [0, 0.0025, 0.006, 0.009];
+const FIRE_FADE_STEPS = 60; // (the "No more fire" hazard: each lit sequin goes out a second after it's lit or the hazard comes)
+const FIRE_CARRY_BLOCK = 3; // (fire carries over in blocks of 3 by 3 sequins: see captureCarriedFire)
+
+const FireGrid = {
+  width: 0, // (the table size the grid was laid out for: see syncFireGrid)
+  height: 0,
+  cols: 0,
+  rows: 0,
+  cells: new Uint8Array(0), // each sequin's kind, 0 when off
+  litAt: new Int32Array(0), // where each lit sequin is in lit (-1 when off)
+  lit: [], // the lit sequins (cell numbers), for picking one at random and for drawing
+  trailOrder: [], // trail sequins, oldest first (see BULLET_TRAIL_MAX)
+  trailHead: 0,
+  trailCount: 0,
+  trailOwner: new Map(), // trail sequin -> the bullet that lit it
+  fading: new Map(), // sequin -> steps left ("No more fire")
+  flips: [], // sequins still flipping on: { cell, at } (see drawFireCells)
+  baked: new Uint8Array(0), // drawn on the cached layer
+  drawVersion: 0 // bumped when the cached layer must be drawn again from scratch
+};
+
 
 const PhysicsState = {
   ...physicsEffectDefaults(), // (the fields cards and hazards change each table: see physicsEffectDefaults)
@@ -5167,7 +5192,7 @@ function resetTransientState() {
   Object.assign(PhysicsState, physicsEffectDefaults());
 
   UIState.firePool.forEach((p) => (p.active = false));
-  // (scorch marks are NOT cleared here: they're table state, cleared on a new table, a reset, or a ban. Nor are money
+  // (the table's fire is NOT put out here: it's table state, cleared on a new table, a reset, or a ban. Nor are money
   // flyers: they belong to the cash box, not the table, so cash paid just before card effects are reapplied, like a
   // "Ban this to gain $X" payout, still flies there)
   UIState.lightningFlashes = [];
@@ -6124,14 +6149,9 @@ function saveProgress(force = false) {
       JSON.stringify(RuleState.currentTrivia) || "null"
     );
 
-    put(
-      "billiards_scorch_nodes",
-      JSON.stringify(UIState.scorchNodes) || "[]"
-    );
-    put(
-      "billiards_carried_scorch",
-      JSON.stringify(RuleState.carriedScorchNodes) || "[]"
-    );
+    // (the table's fire, and fire carried towards the next table: which sequins are lit, see FIRE SEQUINS)
+    put("billiards_scorch_nodes", JSON.stringify(getFireSnapshot()));
+    put("billiards_carried_scorch", JSON.stringify(RuleState.carriedFire || null));
 
     const ballData = createTableSnapshot(PhysicsState.balls);
 
@@ -6148,7 +6168,7 @@ function saveProgress(force = false) {
       JSON.stringify({
         stage: RuleState.startDealStage,
         deal: RuleState.startDeal || null,
-        scorch: RuleState.startScorchNodes || []
+        scorch: RuleState.startFire || null
       })
     );
     put(
@@ -7944,7 +7964,7 @@ function generateStage() {
   if (resumePendingWin()) return;
   // The shop was left but the game closed before the next table was set up: leave it again (see LEAVING THE SHOP)
   if (resumeShopExit()) return;
-  UIState.scorchNodes = []; // a new table starts clean (leftover fire is put back once the table is built)
+  clearFireGrid(); // a new table starts clean (leftover fire is put back once the table is built)
   // ...and locked pockets start locked, unless this is the table being reopened after its first shot (see the hazard)
   PhysicsState.isTargetUnlocked = CardState.isRestored ? !!RuleState.pocketsUnlocked : false;
   RuleState.startDealStage = null; // this table's deal is stored once it's dealt (setupStagePhase2)
@@ -8338,7 +8358,7 @@ async function setupStagePhase2(isRestoring) {
       if (savedDeal && savedDeal.deal && savedDeal.stage === RuleState.currentStage) {
         RuleState.startDeal = savedDeal.deal;
         RuleState.startDealStage = savedDeal.stage;
-        RuleState.startScorchNodes = savedDeal.scorch || [];
+        RuleState.startFire = savedDeal.scorch || null;
       }
       let savedInitial = safeParse("billiards_initial_table_state", null);
       if (savedInitial && savedInitial.length > 0) {
@@ -8349,10 +8369,8 @@ async function setupStagePhase2(isRestoring) {
         );
       }
 
-      let savedScorch = safeParse("billiards_scorch_nodes", []);
-      if (savedScorch && savedScorch.length > 0) {
-        UIState.scorchNodes = savedScorch;
-      }
+      let savedFire = safeParse("billiards_scorch_nodes", null);
+      if (hasFireInSnapshot(savedFire)) setFireFromSnapshot(savedFire);
 
       UIState.isTransitioning = false;
       if (
@@ -8526,17 +8544,14 @@ async function setupStagePhase2(isRestoring) {
     }
   }
 
-  if (
-    RuleState.carriedScorchNodes &&
-    RuleState.carriedScorchNodes.length > 0
-  ) {
+  if (hasFireInSnapshot(RuleState.carriedFire)) {
     if (!RuleState.isShopActive) {
-      UIState.scorchNodes = fitScorchNodesToTable(RuleState.carriedScorchNodes);
-      RuleState.carriedScorchNodes = [];
+      setFireFromSnapshot(RuleState.carriedFire);
+      RuleState.carriedFire = null;
     }
     // (in the shop, the carried fire waits for the next table: see captureCarriedFire)
   }
-  RuleState.startScorchNodes = fitScorchNodesToTable(UIState.scorchNodes); // the leftover fire this table started with
+  RuleState.startFire = getFireSnapshot(); // the leftover fire this table started with
   PlayLog.noteDeal(); // (an entry started before the deal gets the dealt table's first line)
   noteEndlessTableReached(); // (Endless: its best, and the lap's last table, see ENDLESS)
 
@@ -8657,8 +8672,8 @@ function resetStage(opts = {}) {
   PhysicsState.movingReshotsUsed = 0;
   PhysicsState.earthquakeTriggeredThisShot = false;
   // the fire this table started with comes back, not fire lit since (see FIRE CARRIES OVER)
-  RuleState.carriedScorchNodes = (RuleState.startScorchNodes || []).map((n) => ({ ...n }));
-  UIState.scorchNodes = []; // the reset table starts clean (its starting fire is put back below)
+  RuleState.carriedFire = RuleState.startFire || null;
+  clearFireGrid(); // the reset table starts clean (its starting fire is put back below)
   PhysicsState.isTargetUnlocked = false; // ...and locked pockets lock again
   UIState.lightningScorches = [];
 
@@ -8698,11 +8713,9 @@ function resetStage(opts = {}) {
     UIState.isTableFrozen = true;
     engine.timing.timeScale = 0;
   }
-  if (RuleState.carriedScorchNodes && RuleState.carriedScorchNodes.length > 0) {
-    if (!RuleState.isShopActive) {
-      UIState.scorchNodes = fitScorchNodesToTable(RuleState.carriedScorchNodes);
-    }
-    RuleState.carriedScorchNodes = [];
+  if (hasFireInSnapshot(RuleState.carriedFire)) {
+    if (!RuleState.isShopActive) setFireFromSnapshot(RuleState.carriedFire);
+    RuleState.carriedFire = null;
   }
 
   saveProgress();
@@ -8819,7 +8832,7 @@ function clearRunState() {
 
   RuleState.startDeal = null;
   RuleState.startDealStage = null;
-  RuleState.startScorchNodes = [];
+  RuleState.startFire = null;
   RuleState.colorTaxHazardColor = rollColorTaxColor(RuleState.runSeed); // (see COLOR_TAX_COLORS)
 
   RuleState.lastActiveHazardId = null;
@@ -8828,8 +8841,8 @@ function clearRunState() {
 
   RuleState.currentTrivia = null;
 
-  RuleState.carriedScorchNodes = [];
-  UIState.scorchNodes = [];
+  RuleState.carriedFire = null;
+  clearFireGrid();
   UIState.endScreenShownAt = 0; // (the next run's end screen gets its own tap delay)
   UIState.endScreenButtons = null;
   UIState.isPenaltyPending = false;
@@ -12149,12 +12162,7 @@ function processBallDestructionAndSplits() {
       }
 
       if (b.destroyByFire) {
-        addScorchNode({
-          x: b.position.x + (Math.random() - 0.5) * 2,
-          y: b.position.y + (Math.random() - 0.5) * 2,
-          radius: b.customRadius * (0.8 + Math.random() * 0.4) * 1.25,
-          life: 1800
-        });
+        lightFireDisc(b.position.x, b.position.y, b.customRadius * 1.25, FIRE_SCORCH); // (a scorch mark where it burned up)
       }
 
       if (b.label === "blue") {
@@ -13282,6 +13290,7 @@ function spawnFlamesAlongLine(ax, ay, bx, by) {
 function updateFireMechanics() {
   let isNoFireHazard = DerivedState.isHazardActive("no_fire");
   let now = simNow();
+  FireGrid.step = (FireGrid.step || 0) + 1; // (see the burning balls' trails, below)
 
   if (isNoFireHazard) {
     PhysicsState.balls.forEach((b) => {
@@ -13303,9 +13312,7 @@ function updateFireMechanics() {
 
   let anyBallOnFire = PhysicsState.balls.some((b) => b.isOnFire);
   let anyWallOnFire = PhysicsState.walls.some((w) => w.isOnFire);
-  let hasScorchNodes = UIState.scorchNodes && UIState.scorchNodes.length > 0;
-
-  if (!anyBallOnFire && !anyWallOnFire && !hasScorchNodes) return;
+  if (!anyBallOnFire && !anyWallOnFire && !hasFireOnTable()) return;
 
   // (bullets don't count towards the 15 burning balls: see BULLETS CATCH FIRE)
   let currentFireCount = PhysicsState.balls.filter((b) => b.isOnFire && !b.isWeaponBullet).length;
@@ -13325,19 +13332,12 @@ function updateFireMechanics() {
         !RuleState.ghostRoles.includes(b.label)
     );
 
+    // (a ball catches fire when it touches a lit sequin: see FIRE SEQUINS)
     for (let b of unlitBalls) {
-      for (let node of UIState.scorchNodes) {
-        let dx = b.position.x - node.x;
-        let dy = b.position.y - node.y;
-        let distSq = dx * dx + dy * dy;
-        let radSum = b.customRadius + node.radius;
-
-        if (distSq < radSum * radSum) {
-          b.isOnFire = true;
-          b.ignitionTime = simNow();
-          currentFireCount++;
-          break;
-        }
+      if (isOverFire(b.position.x, b.position.y, b.customRadius)) {
+        b.isOnFire = true;
+        b.ignitionTime = simNow();
+        currentFireCount++;
       }
       if (currentFireCount >= 15) break;
     }
@@ -13345,15 +13345,10 @@ function updateFireMechanics() {
   // BULLETS CATCH FIRE: a bullet that passes over fire on the table catches fire like a ball does, and leaves a trail of
   // fire behind it like a burning ball (below). Not from the trail it lays itself when bullets are on fire (see
   // leaveBulletFireTrails), and they don't set what they hit alight (see handleFireSpread).
-  if (!isNoFireHazard && RuleState.hasTakenFirstShotThisStage && UIState.scorchNodes.length > 0) {
+  if (!isNoFireHazard && RuleState.hasTakenFirstShotThisStage && hasFireOnTable()) {
     PhysicsState.balls.forEach((b) => {
       if (!b.isWeaponBullet || b.isOnFire || b.toDestroy || areBulletsGhosts()) return; // (see GHOST BULLETS)
-      let touching = UIState.scorchNodes.some((node) => {
-        if (node.layingBullet === b.id) return false;
-        let radSum = b.customRadius + node.radius;
-        return (b.position.x - node.x) ** 2 + (b.position.y - node.y) ** 2 < radSum * radSum;
-      });
-      if (touching) {
+      if (isOverFire(b.position.x, b.position.y, b.customRadius, b.id)) {
         b.isOnFire = true;
         b.ignitionTime = simNow();
       }
@@ -13424,21 +13419,24 @@ function updateFireMechanics() {
       }
     }
 
-    ball.lastScorchPos = ball.lastScorchPos || { x: -999, y: -999 };
-
-    let dx = ball.position.x - ball.lastScorchPos.x;
-    let dy = ball.position.y - ball.lastScorchPos.y;
-    let distSq = dx * dx + dy * dy;
-
+    // A rolling burning ball lights the sequins it rolls over: a band about as wide as the ball, lit along the line
+    // from where it last lit them (so there are no gaps however fast it goes). Fresh when it has just caught fire, or
+    // jumped (a ball put back on the table): just round where it is.
     // (a burning bullet under "...and bullets are on fire" already lays its own trail: no second one)
-    if (speed > 0.5 && distSq > 400 && !(ball.isWeaponBullet && PhysicsState.isBulletFireTrails)) {
-      addScorchNode({
-        x: ball.position.x + (Math.random() - 0.5) * 2,
-        y: ball.position.y + (Math.random() - 0.5) * 2,
-        radius: ball.customRadius * (0.8 + Math.random() * 0.4) * 1.25,
-        life: 1800
-      });
-      ball.lastScorchPos = { x: ball.position.x, y: ball.position.y };
+    if (!(ball.isWeaponBullet && PhysicsState.isBulletFireTrails)) {
+      let last = ball.burnedFrom;
+      let isFresh = !last || ball.burnedOnStep !== FireGrid.step - 1;
+      ball.burnedOnStep = FireGrid.step;
+      let x = ball.position.x;
+      let y = ball.position.y;
+      let moved = isFresh ? 0 : Math.hypot(x - last.x, y - last.y);
+      if (isFresh || moved > 60) {
+        if (speed > 0.5) lightFireDisc(x, y, ball.customRadius * 1.25, FIRE_SCORCH);
+        ball.burnedFrom = { x, y };
+      } else if (speed > 0.5 && moved >= FIRE_CELL_SPACING * 0.5) {
+        lightFireLine(last.x, last.y, x, y, ball.customRadius * 1.25, FIRE_SCORCH);
+        ball.burnedFrom = { x, y };
+      }
     }
   });
 
@@ -13463,34 +13461,10 @@ function updateFireMechanics() {
     }
   });
 
-  // FIRE ALWAYS BURNS TO THE END OF THE TABLE: no patch of fire burns down (they used to fade after about 30 seconds of
-  // play). Only the "No more fire" hazard puts them out, quickly. The one limit is how many patches the table holds
-  // (see addScorchNode). (A patch from an older save, part burned down, is brought back to full.)
-  for (let i = UIState.scorchNodes.length - 1; i >= 0; i--) {
-    let node = UIState.scorchNodes[i];
-
-    if (isNoFireHazard) node.life -= 30;
-    else node.life = Math.max(node.life, 1800);
-
-    if (node.life <= 0) {
-      UIState.scorchNodes.splice(i, 1);
-      continue;
-    }
-
-    if (Math.random() < (node.flameRate || 0.015)) {
-      let pTrail = UIState.firePool.find((fp) => !fp.active);
-      if (pTrail) {
-        pTrail.active = true;
-        pTrail.x = node.x + (Math.random() - 0.5) * node.radius * 0.8;
-        pTrail.y = node.y + (Math.random() - 0.5) * node.radius * 0.8;
-        pTrail.vx = (Math.random() - 0.5) * 0.3;
-        pTrail.vy = Math.random() * -0.5 - 0.2;
-        pTrail.life = 0.6 + Math.random() * 0.3;
-        pTrail.scale = (Math.random() * 0.3 + 0.2) * (node.radius / 10);
-        pTrail.decay = 0.01 + Math.random() * 0.01;
-      }
-    }
-  }
+  // FIRE ALWAYS BURNS TO THE END OF THE TABLE: a lit sequin stays lit (patches of fire used to fade after about 30
+  // seconds of play). Only the "No more fire" hazard puts fire out, quickly. Flames rise from it now and then.
+  fadeFireCells(isNoFireHazard);
+  spawnFireCellFlames();
 }
 
 function evaluateShotCompletion() {
@@ -13932,22 +13906,6 @@ function hazardTitle(id) {
   let d = HazardLibrary.find((h) => h.id === id);
   return d ? d.title : id;
 }
-// ---- Fire carried over (see FIRE CARRIES OVER): carried scorch marks remember the size of the table they were made on. If the next
-// table is a different size ("Table is larger" comes and goes), they move to the same relative spot on the new table
-// (the marks keep their size, since balls are the same size on both) and stay inside the cushions.
-function fitScorchNodesToTable(nodes) {
-  const cushion = BaseConfig.CUSHION_DEPTH * BaseConfig.CHUNK_SCALE;
-  return (nodes || []).map((n) => {
-    let fromW = n.tableW || WIDTH;
-    let fromH = n.tableH || HEIGHT;
-    let r = n.radius || 0;
-    let x = n.x * (WIDTH / fromW);
-    let y = n.y * (HEIGHT / fromH);
-    x = Math.max(cushion + r * 0.5, Math.min(WIDTH - cushion - r * 0.5, x));
-    y = Math.max(cushion + r * 0.5, Math.min(HEIGHT - cushion - r * 0.5, y));
-    return { ...n, x: x, y: y, tableW: WIDTH, tableH: HEIGHT };
-  });
-}
 // ---- A won table's rewards are credited at the win. Save then, marked "won, waiting to move on", so closing the game
 // during the post-win playout keeps the win: the next load moves straight on instead of replaying the table.
 function savePendingWin() {
@@ -14157,7 +14115,7 @@ function resumePendingWin() {
   // The won table's fire, as last saved (every save during the playout keeps it, see savePendingWin), so moving on
   // carries it over as it would have without the reload (see FIRE CARRIES OVER). It used to be lost: the table isn't
   // rebuilt here, and its fire was only put back when a table was.
-  UIState.scorchNodes = safeParse("billiards_scorch_nodes", []);
+  setFireFromSnapshot(safeParse("billiards_scorch_nodes", null));
   // Card effects aren't part of the save (they're set whenever cards are applied), so apply them now: moving on uses
   // them exactly as it would have without the reload (e.g. Interest pays out, next-card filters shape the draw)
   applyCardEffects();
@@ -14943,29 +14901,300 @@ function resumeSweptBullets() {
   });
 }
 
-// ---- Adds a patch of fire to the table (a scorch node: see updateFireMechanics, which lights balls that roll over
-// one, and drawScorch). Every patch burns until the table ends (see FIRE ALWAYS BURNS TO THE END OF THE TABLE), so the
-// only limit is how many the table holds, MAX_SCORCH_NODES: past that, the oldest goes, so lots of fire never bogs the
-// game down. To keep well under it, a patch isn't added where one at least as big already burns (a burning ball rolling
-// back over its own trail adds nothing). Every scorch node goes through here. A node can carry its own flameRate, the
-// chance each frame of a flame rising from it.
-const MAX_SCORCH_NODES = 500;
-function addScorchNode(node) {
-  let alreadyBurning = UIState.scorchNodes.find(
-    (n) => n.radius >= node.radius * 0.8 && Math.hypot(n.x - node.x, n.y - node.y) < node.radius * 0.5
-  );
-  if (alreadyBurning) return;
-  UIState.scorchNodes.push(node);
-  if (UIState.scorchNodes.length > MAX_SCORCH_NODES) {
-    UIState.scorchNodes.shift();
+// ---- FIRE SEQUINS (v80): fire left on the table lives on a fixed grid of hidden dots, like sequins sewn over the whole
+// felt, FIRE_CELL_SPACING apart (every other row shifted half a dot). Anything that leaves fire behind turns on the
+// sequins under it: a burning ball rolling (a band about as wide as the ball, see updateFireMechanics), a ball burned
+// up, blown up or hit by a missile (a round mark, see leaveScorchNode), a fire zone (a big round patch, see
+// leaveFireZone) and a bullet's fire trail (a thin line, see leaveBulletFireTrails). A lit sequin stays lit until the
+// table ends (see FIRE ALWAYS BURNS TO THE END OF THE TABLE): a ball or bullet that rolls over one catches fire, and now
+// and then a flame rises from it. Each lit sequin is one of three kinds: a scorch mark, a fire zone (drawn stronger,
+// more flames) or a bullet's trail (a bullet never catches fire from its own trail). So the table's fire is just which
+// sequins are on and their kinds, and that's all that's saved, reset and carried to the next table. (Until v80 fire was
+// a list of up to 500 overlapping round patches: one dropped every 20 units along a burning ball's path.)
+// (the grid's sizes, kinds and state are with the game's other state: see FIRE SEQUINS STATE)
+
+// (lays the grid out again when the table's size changes: lit fire keeps its relative spot, see stampFireSnapshot)
+function syncFireGrid() {
+  if (FireGrid.width === WIDTH && FireGrid.height === HEIGHT) return;
+  const old = FireGrid.lit.length > 0 ? encodeFireCells(FireGrid.cells) : null;
+  const cols = Math.ceil(WIDTH / FIRE_CELL_SPACING) + 2;
+  const rows = Math.ceil(HEIGHT / FIRE_CELL_ROW) + 2;
+  Object.assign(FireGrid, {
+    width: WIDTH,
+    height: HEIGHT,
+    cols,
+    rows,
+    cells: new Uint8Array(cols * rows),
+    litAt: new Int32Array(cols * rows).fill(-1),
+    baked: new Uint8Array(cols * rows)
+  });
+  resetFireLists();
+  if (old) stampFireSnapshot(old);
+}
+function resetFireLists() {
+  FireGrid.lit = [];
+  FireGrid.trailOrder = [];
+  FireGrid.trailHead = 0;
+  FireGrid.trailCount = 0;
+  FireGrid.trailOwner.clear();
+  FireGrid.fading.clear();
+  FireGrid.flips = [];
+  FireGrid.drawVersion++;
+}
+// (puts out all the table's fire: a new table, the menu, a reset)
+function clearFireGrid() {
+  syncFireGrid();
+  FireGrid.cells.fill(0);
+  FireGrid.litAt.fill(-1);
+  FireGrid.baked.fill(0);
+  resetFireLists();
+}
+function hasFireOnTable() {
+  return FireGrid.lit.length > 0;
+}
+function getFireCellX(cell) {
+  const row = Math.floor(cell / FireGrid.cols);
+  return (cell - row * FireGrid.cols) * FIRE_CELL_SPACING + (row & 1) * FIRE_CELL_SPACING * 0.5;
+}
+function getFireCellY(cell) {
+  return Math.floor(cell / FireGrid.cols) * FIRE_CELL_ROW;
+}
+// (calls fn for every sequin within reach of the line from x0, y0 to x1, y1: a round patch when both ends are the
+// same point)
+function forEachFireCellNear(x0, y0, x1, y1, reach, fn) {
+  const G = FireGrid;
+  const S = FIRE_CELL_SPACING;
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const lengthSq = dx * dx + dy * dy;
+  const rowFrom = Math.max(0, Math.floor((Math.min(y0, y1) - reach) / FIRE_CELL_ROW));
+  const rowTo = Math.min(G.rows - 1, Math.ceil((Math.max(y0, y1) + reach) / FIRE_CELL_ROW));
+  for (let row = rowFrom; row <= rowTo; row++) {
+    const shift = (row & 1) * S * 0.5;
+    const y = row * FIRE_CELL_ROW;
+    const colFrom = Math.max(0, Math.floor((Math.min(x0, x1) - reach - shift) / S));
+    const colTo = Math.min(G.cols - 1, Math.ceil((Math.max(x0, x1) + reach - shift) / S));
+    for (let col = colFrom; col <= colTo; col++) {
+      const x = col * S + shift;
+      let t = lengthSq > 0 ? ((x - x0) * dx + (y - y0) * dy) / lengthSq : 0;
+      t = Math.max(0, Math.min(1, t));
+      const ox = x - (x0 + dx * t);
+      const oy = y - (y0 + dy * t);
+      if (ox * ox + oy * oy <= reach * reach) fn(row * G.cols + col, x, y);
+    }
+  }
+}
+// (sequins only sit on the felt, inside the cushions)
+function isFireCellOnFelt(x, y) {
+  const cushion = BaseConfig.CUSHION_DEPTH * BaseConfig.CHUNK_SCALE;
+  return x >= cushion && x <= WIDTH - cushion && y >= cushion && y <= HEIGHT - cushion;
+}
+// Turns on one sequin (or makes a lit one a stronger kind). flip: it flips on where it can be seen (see drawFireCells);
+// fire put back on a table (a reload, a reset, a new table) is simply there.
+function lightFireCell(cell, kind, owner, flip) {
+  const G = FireGrid;
+  const old = G.cells[cell];
+  if (old) {
+    if (FIRE_KIND_RANK[kind] <= FIRE_KIND_RANK[old]) return;
+    if (old === FIRE_TRAIL) {
+      G.trailCount--;
+      G.trailOwner.delete(cell);
+    }
+    G.cells[cell] = kind;
+    if (G.baked[cell] && getSequinRadius(old) !== getSequinRadius(kind)) G.drawVersion++;
+    return;
+  }
+  G.cells[cell] = kind;
+  G.litAt[cell] = G.lit.length;
+  G.lit.push(cell);
+  if (kind === FIRE_TRAIL) {
+    G.trailCount++;
+    G.trailOrder.push(cell);
+    if (owner != null) G.trailOwner.set(cell, owner);
+  }
+  if (flip) G.flips.push({ cell, at: performance.now() });
+}
+function putOutFireCell(cell) {
+  const G = FireGrid;
+  const kind = G.cells[cell];
+  if (!kind) return;
+  G.cells[cell] = 0;
+  const at = G.litAt[cell];
+  const last = G.lit.pop();
+  if (last !== cell) {
+    G.lit[at] = last;
+    G.litAt[last] = at;
+  }
+  G.litAt[cell] = -1;
+  if (kind === FIRE_TRAIL) {
+    G.trailCount--;
+    G.trailOwner.delete(cell);
+  }
+  G.fading.delete(cell);
+  if (G.baked[cell]) {
+    G.baked[cell] = 0;
+    G.drawVersion++;
+  }
+}
+// Turns on the sequins along a line, reach either side of it (or round a point, when the ends are the same). Every
+// sequin under the line lights however thin it is, so a line of fire never has gaps.
+function lightFireLine(x0, y0, x1, y1, reach, kind, owner = null) {
+  syncFireGrid();
+  reach = Math.max(reach, FIRE_CELL_SPACING * 0.58);
+  forEachFireCellNear(x0, y0, x1, y1, reach, (cell, x, y) => {
+    if (isFireCellOnFelt(x, y)) lightFireCell(cell, kind, owner, true);
+  });
+}
+function lightFireDisc(x, y, radius, kind) {
+  lightFireLine(x, y, x, y, radius, kind);
+}
+// (whether a ball here, this big, is over lit fire: it touches a lit sequin. A bullet passes over its own trail: skip)
+function isOverFire(x, y, radius, skipOwner = null) {
+  if (FireGrid.lit.length === 0) return false;
+  syncFireGrid();
+  let isOver = false;
+  forEachFireCellNear(x, y, x, y, radius + FIRE_CELL_SPACING * 0.5, (cell) => {
+    if (isOver || !FireGrid.cells[cell]) return;
+    if (skipOwner != null && FireGrid.trailOwner.get(cell) === skipOwner) return;
+    isOver = true;
+  });
+  return isOver;
+}
+// (each step: flames rise from lit sequins, each kind at its own rate. A random sample, so a table covered in fire
+// costs no more than a little)
+function spawnFireCellFlames() {
+  const G = FireGrid;
+  const n = G.lit.length;
+  if (n === 0) return;
+  const maxRate = Math.max(...FIRE_CELL_FLAME_RATE);
+  const expected = n * maxRate;
+  let tries = Math.floor(expected) + (Math.random() < expected % 1 ? 1 : 0);
+  while (tries-- > 0) {
+    const cell = G.lit[Math.floor(Math.random() * n)];
+    if (Math.random() * maxRate >= FIRE_CELL_FLAME_RATE[G.cells[cell]]) continue;
+    const flame = UIState.firePool.find((fp) => !fp.active);
+    if (!flame) return;
+    flame.active = true;
+    flame.x = getFireCellX(cell) + (Math.random() - 0.5) * FIRE_CELL_SPACING * 0.8;
+    flame.y = getFireCellY(cell) + (Math.random() - 0.5) * FIRE_CELL_SPACING * 0.8;
+    flame.vx = (Math.random() - 0.5) * 0.3;
+    flame.vy = Math.random() * -0.5 - 0.2;
+    flame.life = 0.6 + Math.random() * 0.3;
+    flame.scale = 0.3 + Math.random() * 0.5;
+    flame.decay = 0.01 + Math.random() * 0.01;
+  }
+}
+// (each step under the "No more fire" hazard: every lit sequin goes out FIRE_FADE_STEPS after it was lit or the hazard
+// came, flipping off as it goes. If the hazard goes (a ban), what's left burns on)
+function fadeFireCells(isNoFireHazard) {
+  const G = FireGrid;
+  if (!isNoFireHazard) {
+    if (G.fading.size > 0) {
+      G.fading.clear();
+      G.drawVersion++;
+    }
+    return;
+  }
+  if (G.lit.length > G.fading.size) {
+    for (const cell of G.lit) {
+      if (G.fading.has(cell)) continue;
+      G.fading.set(cell, FIRE_FADE_STEPS);
+      if (G.baked[cell]) {
+        G.baked[cell] = 0;
+        G.drawVersion++;
+      }
+    }
+  }
+  for (const [cell, left] of G.fading) {
+    if (left <= 1) putOutFireCell(cell);
+    else G.fading.set(cell, left - 1);
   }
 }
 
+// ---- Saving fire: a snapshot of which sequins are lit, as runs of [kind, how many] through the grid, with the grid's
+// size. null when there's none. (Saves from before v80 hold a list of round patches instead: see stampFireSnapshot.)
+function encodeFireCells(cells) {
+  const runs = [];
+  let any = false;
+  for (let i = 0; i < cells.length; ) {
+    const kind = cells[i];
+    let j = i + 1;
+    while (j < cells.length && cells[j] === kind) j++;
+    runs.push(kind, j - i);
+    if (kind) any = true;
+    i = j;
+  }
+  if (!any) return null;
+  return { w: FireGrid.width, h: FireGrid.height, s: FIRE_CELL_SPACING, cols: FireGrid.cols, rows: FireGrid.rows, runs };
+}
+function getFireSnapshot() {
+  syncFireGrid();
+  return encodeFireCells(FireGrid.cells);
+}
+function hasFireInSnapshot(snapshot) {
+  if (!snapshot) return false;
+  if (Array.isArray(snapshot)) return snapshot.length > 0;
+  return Array.isArray(snapshot.runs) && snapshot.runs.some((v, i) => i % 2 === 0 && v > 0);
+}
+// Lights the fire in a snapshot on this table, on top of what's lit. A snapshot from a table of another size ("Table is
+// larger" comes and goes) is moved to the same relative spot, kept inside the cushions. Old saves' round patches are
+// lit as round patches of sequins.
+function stampFireSnapshot(snapshot) {
+  if (!hasFireInSnapshot(snapshot)) return;
+  syncFireGrid();
+  const cushion = BaseConfig.CUSHION_DEPTH * BaseConfig.CHUNK_SCALE;
+  const keepOnFelt = (v, max) => Math.max(cushion, Math.min(max - cushion, v));
+  if (Array.isArray(snapshot)) {
+    snapshot.forEach((n) => {
+      if (!n || !Number.isFinite(n.x) || !Number.isFinite(n.y)) return;
+      const kind = n.isFireZone ? FIRE_ZONE : n.isTrail ? FIRE_TRAIL : FIRE_SCORCH;
+      const x = keepOnFelt(n.x * (WIDTH / (n.tableW || WIDTH)), WIDTH);
+      const y = keepOnFelt(n.y * (HEIGHT / (n.tableH || HEIGHT)), HEIGHT);
+      forEachFireCellNear(x, y, x, y, Math.max(n.radius || 0, FIRE_CELL_SPACING * 0.58), (cell, cx, cy) => {
+        if (isFireCellOnFelt(cx, cy)) lightFireCell(cell, kind, null, false);
+      });
+    });
+    FireGrid.drawVersion++;
+    return;
+  }
+  const { w, h, s, cols, rows, runs } = snapshot;
+  const isSameGrid = w === WIDTH && h === HEIGHT && s === FIRE_CELL_SPACING && cols === FireGrid.cols && rows === FireGrid.rows;
+  const fx = WIDTH / (w || WIDTH);
+  const fy = HEIGHT / (h || HEIGHT);
+  const reach = FIRE_CELL_SPACING * 0.6 * Math.max(1, fx, fy); // (big enough that fire on a larger table has no gaps)
+  const rowHeight = ((s || FIRE_CELL_SPACING) * Math.sqrt(3)) / 2;
+  let cell = 0;
+  for (let i = 0; i + 1 < runs.length; i += 2) {
+    const kind = runs[i];
+    const count = runs[i + 1];
+    if (kind >= FIRE_SCORCH && kind <= FIRE_TRAIL) {
+      for (let k = cell; k < cell + count; k++) {
+        if (isSameGrid) {
+          if (k < FireGrid.cells.length) lightFireCell(k, kind, null, false);
+          continue;
+        }
+        const row = Math.floor(k / cols);
+        const x = keepOnFelt(((k - row * cols) * s + (row & 1) * s * 0.5) * fx, WIDTH);
+        const y = keepOnFelt(row * rowHeight * fy, HEIGHT);
+        forEachFireCellNear(x, y, x, y, reach, (c, cx, cy) => {
+          if (isFireCellOnFelt(cx, cy)) lightFireCell(c, kind, null, false);
+        });
+      }
+    }
+    cell += count;
+  }
+  FireGrid.drawVersion++; // (drawn from scratch: see drawFireCells)
+}
+// (puts out the table's fire and lights a snapshot's instead)
+function setFireFromSnapshot(snapshot) {
+  clearFireGrid();
+  stampFireSnapshot(snapshot);
+}
+
 // ---- Bullets' fire trails ("White balls, red balls, and bullets are on fire", see ON FIRE): each bullet in flight
-// leaves a small patch of fire every BULLET_TRAIL_SPACING units, burning
-// until the table ends. No new patch where a trail already burns (bullets crossing the same lane don't pile patches
-// up), and trails are kept to BULLET_TRAIL_MAX patches (past that, the oldest trail patch goes), so a table full of
-// bouncing bullets can't crowd out other fire. None under the "No more fire" hazard, or off the table.
+// lights a thin line of sequins behind it (from where it was BULLET_TRAIL_SPACING units back to where it is), burning
+// until the table ends. Trails are kept to BULLET_TRAIL_MAX sequins (past that, the oldest trail sequin goes out), so a
+// table full of bouncing bullets can't cover the table. None under the "No more fire" hazard, or off the table.
 function leaveBulletFireTrails() {
   if (!PhysicsState.isBulletFireTrails || DerivedState.isHazardActive("no_fire") || areBulletsGhosts()) return;
   PhysicsState.balls.forEach((b) => {
@@ -14976,50 +15205,34 @@ function leaveBulletFireTrails() {
     if (last && Math.hypot(x - last.x, y - last.y) < BaseConfig.BULLET_TRAIL_SPACING) return;
     b.lastTrailPos = { x: x, y: y };
     if (!last || x < 0 || y < 0 || x > WIDTH || y > HEIGHT) return; // (not right where it was fired)
-    let near = BaseConfig.BULLET_TRAIL_SPACING * 0.6;
-    if (UIState.scorchNodes.some((n) => n.isTrail && Math.abs(n.x - x) < near && Math.abs(n.y - y) < near)) return;
-    let trails = UIState.scorchNodes.filter((n) => n.isTrail).length;
-    if (trails >= BaseConfig.BULLET_TRAIL_MAX) {
-      UIState.scorchNodes.splice(UIState.scorchNodes.findIndex((n) => n.isTrail), 1);
-    }
-    addScorchNode({
-      x: x,
-      y: y,
-      radius: b.customRadius * 1.4,
-      life: 1800,
-      isTrail: true,
-      layingBullet: b.id, // (a bullet doesn't catch fire from its own trail: see BULLETS CATCH FIRE)
-      flameRate: 0.03
-    });
+    // (a bullet doesn't catch fire from its own trail: see BULLETS CATCH FIRE)
+    lightFireLine(last.x, last.y, x, y, b.customRadius * 0.9, FIRE_TRAIL, b.id);
   });
+  const G = FireGrid;
+  while (G.trailCount > BaseConfig.BULLET_TRAIL_MAX && G.trailHead < G.trailOrder.length) {
+    const cell = G.trailOrder[G.trailHead++];
+    if (G.cells[cell] === FIRE_TRAIL) putOutFireCell(cell);
+  }
+  if (G.trailHead > 1000 && G.trailHead > G.trailOrder.length / 2) {
+    G.trailOrder = G.trailOrder.slice(G.trailHead);
+    G.trailHead = 0;
+  }
 }
 
-// ---- Fire zones card: a destroyed blue ball leaves a big patch of fire where it was, FIRE_ZONE_SIZE times its own
-// size, burning until the table ends, with flames rising from it far more often than from a scorch mark. Drawn
-// red-tinted, so it reads as fire on the felt (see drawScorch). None under the "No more fire" hazard.
+// ---- Fire zones card: a destroyed blue ball leaves a big round patch of fire where it was, FIRE_ZONE_SIZE times its
+// own size, burning until the table ends, with flames rising from it far more often than from a scorch mark. Drawn
+// stronger, so it reads as dangerous (see drawFireCells). None under the "No more fire" hazard.
 function leaveFireZone(x, y, body) {
   if (DerivedState.isHazardActive("no_fire")) return;
   let r = (body && body.customRadius) || BaseConfig.BALL_RADIUS * BaseConfig.CHUNK_SCALE;
-  addScorchNode({
-    x: x,
-    y: y,
-    radius: r * BaseConfig.FIRE_ZONE_SIZE,
-    life: 1800,
-    isFireZone: true,
-    flameRate: 0.3
-  });
+  lightFireDisc(x, y, r * BaseConfig.FIRE_ZONE_SIZE, FIRE_ZONE);
 }
 
 // ---- Scorch marks: a ball destroyed by an explosion, a missile or chain lightning leaves a scorch mark (the same
 // mark a burned ball leaves). Balls that roll over it catch fire. Nothing is left under the "No more fire" hazard.
 function leaveScorchNode(b) {
   if (!b || DerivedState.isHazardActive("no_fire")) return;
-  addScorchNode({
-    x: b.position.x + (Math.random() - 0.5) * 2,
-    y: b.position.y + (Math.random() - 0.5) * 2,
-    radius: b.customRadius * (0.8 + Math.random() * 0.4) * 1.25,
-    life: 1800
-  });
+  lightFireDisc(b.position.x, b.position.y, b.customRadius * 1.25, FIRE_SCORCH);
 }
 // ---- Chain lightning sets balls along its bolt on fire, the same way pocket lightning does
 function igniteBallsAlongBolt(points, skipBody) {
@@ -15354,12 +15567,18 @@ function getLightsOutLights() {
       lights.push({ x: b.position.x, y: b.position.y, radius: BaseConfig.LIGHTS_OUT_FIRE_RADIUS });
     }
   });
-  (UIState.scorchNodes || []).slice(-80).forEach((node) => {
-    let strength = Math.min(1, node.life / 300);
-    if (strength > 0.05) {
-      lights.push({ x: node.x, y: node.y, radius: Math.max(20, node.radius * 3) * strength });
+  // (lit sequins: at most 80 lights, spread through them, each bigger when they stand for more of them; dimming as the
+  // "No more fire" hazard puts them out)
+  const litFire = FireGrid.lit;
+  if (litFire.length > 0) {
+    const step = Math.max(1, Math.ceil(litFire.length / 80));
+    const radius = Math.min(60, Math.max(20, FIRE_CELL_SPACING * 1.6 * Math.sqrt(step)));
+    for (let k = 0; k < litFire.length; k += step) {
+      const cell = litFire[k];
+      const strength = FireGrid.fading.has(cell) ? FireGrid.fading.get(cell) / FIRE_FADE_STEPS : 1;
+      if (strength > 0.05) lights.push({ x: getFireCellX(cell), y: getFireCellY(cell), radius: radius * strength });
     }
-  });
+  }
   (UIState.lightningFlashes || []).forEach((flash) => {
     if (!flash.points || flash.alpha <= 0.05) return;
     for (let i = 0; i < flash.points.length; i += 3) {
@@ -16453,19 +16672,25 @@ function drawLightning() {
   ctx.restore();
 }
 
-// ---- HALFTONE FIRE (v77): fire is one colour, drawn as dots on a fixed grid like a print. A flame is one dot where it
-// is, sized by how fresh it is (FIRE_DOT_SIZE of the grid when new, shrinking as it burns out; where flames share a dot,
-// the biggest shows), so a fire is big dots at its heart and tiny ones at its edges. A patch of fire on the felt is a
-// screen of dots fading out to its edge (SCORCH_DOT_SIZE at its middle, big enough there that they run together),
-// see drawScorch. The colour is red, or yellow
-// where red would vanish into the table (the shop's blue felt, the main menu's green): see getFireColour. (Until v77 flames were round,
-// yellow while new and red as they aged, over a faint ink scorch.)
-const FIRE_DOT_GRID = 6.5; // (table units between dots; every other row is shifted half a dot, as in a print)
-const FIRE_DOT_SIZE = 1.2; // (a fresh flame's dot, as a share of FIRE_DOT_GRID: v77's 0.6 doubled in v79)
-const SCORCH_DOT_SIZE = 3.7; // (the biggest dot of a patch of fire, at its middle, in table units: v77's 1.85 doubled in v79)
-const SCORCH_DOT_MIN = 0.7; // (the smallest, at its edge: v77's 0.35 doubled in v79)
-const SCORCH_DOT_OPACITY = 0.5; // (a patch's dots; a fire zone's are FIRE_ZONE_DOT_OPACITY, so it reads as dangerous)
-const FIRE_ZONE_DOT_OPACITY = 0.7;
+// ---- HALFTONE FIRE (v77; on the sequins since v80): fire is one solid colour, drawn as dots like a print, on the same
+// grid as the table's fire sequins (see FIRE SEQUINS), and like a print its strength is in the size of the dots. A lit
+// sequin is a dot SEQUIN_SIZE of the grid across, a fire zone's a bigger ZONE_SEQUIN_SIZE (nearly touching, so it reads
+// as dangerous), and it flips on as it lights: it opens from edge-on to round, a little big at first, as if catching
+// the light (see drawFireCells); under the "No more fire" hazard it flips off again. A flame is a bigger dot again on
+// the sequin it's over, sized by how fresh it is (FLAME_DOT_SIZE of the grid when new, shrinking as it burns out; where
+// flames share a sequin, the biggest shows), so flames flicker over the fire and rise off a burning ball. The colour is
+// red, or yellow where red would vanish into the table (the shop's blue felt, the main menu's green): see
+// getFireColour. (Until v77 flames were round, yellow while new and red as they aged, over a faint ink scorch. Until
+// v80 the dots were on a finer grid, 6.5 apart, and patches of fire were see-through screens of dots fading out to
+// their edges.)
+const SEQUIN_SIZE = 0.38; // (a lit sequin's radius, as a share of FIRE_CELL_SPACING: a clear gap between them)
+const ZONE_SEQUIN_SIZE = 0.46; // (a fire zone's sequins)
+const FLAME_DOT_SIZE = 0.6; // (a fresh flame's radius, as a share of FIRE_CELL_SPACING: fresh flames run together)
+const SEQUIN_FLIP_MS = 180; // (how long a sequin takes to flip on)
+// (how big a lit sequin of this kind is drawn, in table units)
+function getSequinRadius(kind) {
+  return FIRE_CELL_SPACING * (kind === FIRE_ZONE ? ZONE_SEQUIN_SIZE : SEQUIN_SIZE);
+}
 // (red fire turns yellow on a table this close to red in brightness: the shop's blue and the main menu's green; every
 // tier's table keeps red)
 const FIRE_COLOUR_MIN_CONTRAST = 1.6;
@@ -16503,9 +16728,9 @@ function drawFire() {
   }
   if (!hasActive) return;
 
-  const grid = FIRE_DOT_GRID;
-  const rowHeight = grid * 0.866;
-  const dots = new Map(); // (one per grid point: the biggest flame's there)
+  const grid = FIRE_CELL_SPACING;
+  const rowHeight = FIRE_CELL_ROW;
+  const dots = new Map(); // (one per sequin: the biggest flame's there)
   let fs = frameScale();
   for (let i = 0; i < UIState.firePool.length; i++) {
     let p = UIState.firePool[i];
@@ -16523,7 +16748,7 @@ function drawFire() {
     let row = Math.round(p.y / rowHeight);
     let shift = (row & 1) * grid * 0.5;
     let col = Math.round((p.x - shift) / grid);
-    let r = grid * FIRE_DOT_SIZE * Math.min(1, p.scale * 1.4) * (0.2 + 0.8 * p.life);
+    let r = grid * FLAME_DOT_SIZE * Math.min(1, p.scale * 1.4) * (0.25 + 0.75 * p.life);
     let key = row * 100000 + col;
     let dot = dots.get(key);
     if (!dot || dot.r < r) dots.set(key, { x: col * grid + shift, y: row * rowHeight, r });
@@ -16541,75 +16766,106 @@ function drawFire() {
   ctx.restore();
 }
 
-// The patches of fire, as halftone screens (see HALFTONE FIRE). There can be hundreds, so they're drawn once onto their
-// own layer, in table units, and that layer is laid on the table each frame: a new patch is added to it, and it's drawn
-// again from scratch only when patches go (the oldest, past MAX_SCORCH_NODES, or a new table), the table's size or the
-// fire's colour changes, or patches are fading (the "No more fire" hazard).
-let scorchLayer = null;
-let scorchLayerState = { first: null, count: 0, width: 0, height: 0, colour: null };
-function drawScorchPatch(layerCtx, node, colour) {
-  let alpha = Math.min(1.0, node.life / 300) * BaseConfig.SCORCH_OPACITY;
-  alpha *= node.isFireZone ? FIRE_ZONE_DOT_OPACITY : SCORCH_DOT_OPACITY;
-  if (alpha <= 0) return;
-  const grid = FIRE_DOT_GRID;
-  const rowHeight = grid * 0.866;
-  const r = node.radius;
-  layerCtx.globalAlpha = Math.min(1, alpha);
+// The lit sequins (see FIRE SEQUINS). There can be thousands, so the ones that have finished flipping on are drawn once
+// onto their own layer, in table units, and that layer is laid on the table each frame: a sequin is added to it as it
+// finishes flipping, and it's drawn again from scratch only when sequins go out (a new table, a reset, the oldest
+// bullet trail past BULLET_TRAIL_MAX) or turn a different strength, the table's size or the fire's colour changes, or
+// the "No more fire" hazard starts putting them out. Sequins still flipping on, or flipping off under that hazard, are
+// drawn over the layer each frame.
+let fireLayer = null;
+let fireLayerState = { version: -1, width: 0, height: 0, colour: null, cells: null };
+// (round sequins, on the given context, in one fill)
+function fillSequins(layerCtx, cells, colour) {
   layerCtx.fillStyle = colour;
   layerCtx.beginPath();
-  for (let row = Math.floor((node.y - r) / rowHeight); row <= Math.ceil((node.y + r) / rowHeight); row++) {
-    let shift = (row & 1) * grid * 0.5;
-    for (let col = Math.floor((node.x - r - shift) / grid); col <= Math.ceil((node.x + r - shift) / grid); col++) {
-      let x = col * grid + shift;
-      let y = row * rowHeight;
-      let d = Math.hypot(x - node.x, y - node.y);
-      if (d >= r) continue;
-      let dotR = SCORCH_DOT_SIZE * (1 - d / r) + SCORCH_DOT_MIN;
-      layerCtx.moveTo(x + dotR, y);
-      layerCtx.arc(x, y, dotR, 0, Math.PI * 2);
-    }
-  }
+  cells.forEach((cell) => {
+    const x = getFireCellX(cell);
+    const y = getFireCellY(cell);
+    const radius = getSequinRadius(FireGrid.cells[cell]);
+    layerCtx.moveTo(x + radius, y);
+    layerCtx.arc(x, y, radius, 0, Math.PI * 2);
+  });
   layerCtx.fill();
 }
-function drawScorch() {
-  let nodes = UIState.scorchNodes;
-  if (!nodes || nodes.length === 0) {
-    scorchLayerState.first = null;
-    scorchLayerState.count = 0;
+// (a sequin part-way round, open by share 0 to 1: an upright ellipse, narrowest edge-on. Turning on, it's a little
+// big while it turns (pop 0.3: 30% bigger edge-on), as if it caught the light)
+function addTurnedSequin(x, y, radius, open, pop) {
+  open = Math.max(0, Math.min(1, open));
+  const ry = radius * (1 + pop * (1 - open));
+  const rx = ry * Math.max(0.08, Math.sin((Math.PI / 2) * open));
+  ctx.moveTo(x + rx, y);
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+}
+function drawFireCells() {
+  syncFireGrid();
+  const G = FireGrid;
+  if (G.lit.length === 0) {
+    G.flips = [];
     return;
   }
-  if (!scorchLayer) scorchLayer = document.createElement("canvas");
-  let layerCtx = scorchLayer.getContext("2d");
+  if (!fireLayer) fireLayer = document.createElement("canvas");
+  const layerCtx = fireLayer.getContext("2d");
   if (!layerCtx) return;
-  let colour = getFireColour();
-  let state = scorchLayerState;
-  let isFading = nodes.some((n) => n.life < 300);
-  let isRedraw =
-    isFading ||
-    state.first !== nodes[0] ||
-    nodes.length < state.count ||
+  const colour = getFireColour();
+  const now = performance.now();
+
+  // (sequins still flipping on; those done this frame go onto the layer)
+  const flipping = new Map();
+  const doneFlipping = [];
+  G.flips = G.flips.filter((f) => {
+    if (!G.cells[f.cell] || G.fading.has(f.cell)) return false;
+    if (now - f.at >= SEQUIN_FLIP_MS || now < f.at) {
+      doneFlipping.push(f.cell);
+      return false;
+    }
+    flipping.set(f.cell, (now - f.at) / SEQUIN_FLIP_MS);
+    return true;
+  });
+
+  const state = fireLayerState;
+  let toBake;
+  if (
+    state.version !== G.drawVersion ||
     state.width !== canvas.width ||
     state.height !== canvas.height ||
-    state.colour !== colour;
-  if (isRedraw) {
-    if (scorchLayer.width !== canvas.width || scorchLayer.height !== canvas.height) {
-      scorchLayer.width = canvas.width;
-      scorchLayer.height = canvas.height;
+    state.colour !== colour ||
+    state.cells !== G.cells
+  ) {
+    if (fireLayer.width !== canvas.width || fireLayer.height !== canvas.height) {
+      fireLayer.width = canvas.width;
+      fireLayer.height = canvas.height;
     }
     layerCtx.setTransform(1, 0, 0, 1, 0, 0);
-    layerCtx.clearRect(0, 0, scorchLayer.width, scorchLayer.height);
-    state.count = 0;
+    layerCtx.clearRect(0, 0, fireLayer.width, fireLayer.height);
+    G.baked.fill(0);
+    toBake = G.lit.filter((cell) => !flipping.has(cell) && !G.fading.has(cell));
+  } else {
+    toBake = doneFlipping.filter((cell) => !G.baked[cell] && G.cells[cell] && !G.fading.has(cell));
   }
-  if (nodes.length > state.count) {
-    layerCtx.setTransform(scorchLayer.width / WIDTH, 0, 0, scorchLayer.height / HEIGHT, 0, 0);
-    for (let i = state.count; i < nodes.length; i++) drawScorchPatch(layerCtx, nodes[i], colour);
-    layerCtx.globalAlpha = 1;
+  if (toBake.length > 0) {
+    layerCtx.setTransform(fireLayer.width / WIDTH, 0, 0, fireLayer.height / HEIGHT, 0, 0);
+    fillSequins(layerCtx, toBake, colour);
+    toBake.forEach((cell) => (G.baked[cell] = 1));
   }
-  scorchLayerState = { first: nodes[0], count: nodes.length, width: canvas.width, height: canvas.height, colour };
+  fireLayerState = { version: G.drawVersion, width: canvas.width, height: canvas.height, colour, cells: G.cells };
 
   ctx.save();
-  ctx.globalAlpha = 1;
-  ctx.drawImage(scorchLayer, 0, 0, WIDTH, HEIGHT);
+  ctx.globalAlpha = Math.min(1, BaseConfig.SCORCH_OPACITY);
+  ctx.drawImage(fireLayer, 0, 0, WIDTH, HEIGHT);
+
+  // Flipping on: opening from edge-on, a little big as it turns. Flipping off ("No more fire"): closing to edge-on.
+  // (All in one fill: the sequins are one solid colour)
+  if (flipping.size > 0 || G.fading.size > 0) {
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    flipping.forEach((share, cell) => {
+      addTurnedSequin(getFireCellX(cell), getFireCellY(cell), getSequinRadius(G.cells[cell]), share, 0.3);
+    });
+    G.fading.forEach((left, cell) => {
+      addTurnedSequin(getFireCellX(cell), getFireCellY(cell), getSequinRadius(G.cells[cell]), left / FIRE_FADE_STEPS, 0);
+    });
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -18408,7 +18664,7 @@ function openMainMenu() {
   UIState.ballInHandSpots = null;
   UIState.lightningScorches = [];
   UIState.winRings = [];
-  UIState.scorchNodes = [];
+  clearFireGrid();
   PhysicsState.shotInFlight = false;
   applyCardEffects(); // (the menu's table: see the top of applyCardEffects)
   buildTableGeometry();
@@ -20591,41 +20847,6 @@ const AimAfterglow = {
   }
 };
 
-// ---- AIM CHIRP (v78): a little chirp the moment the finger lifts when the shot was aimed true: the enhanced aim line,
-// worked out behind the scenes for every shot whether it's shown or not (see drawAimLines), runs the target ball the cue
-// ball meets first into a pocket. That's all it says: that the aim was right. Whether the ball really goes in (too
-// soft a shot, a ball in the way, a card's push) doesn't come into it. A shooter that is itself a target (Red is cue)
-// chirps when its own line runs into a pocket. (In v77 a chime played only when the game was sure the ball would drop.)
-function isAimedIntoPocket(shooters, dirX, dirY) {
-  const isTarget = (b) => RuleState.targetRoles.includes(b.label);
-  return shooters.some((player) => {
-    if (RuleState.isTurretWhite && player.label === "white") return false; // (a turret's shot is its bullet)
-    const x = player.position.x;
-    const y = player.position.y;
-    if (isTarget(player)) return isLineIntoPocket(player, x, y, dirX, dirY);
-    const cast = getSpherecastDistance(x, y, dirX, dirY, 2000, player.customRadius + BALL_BORDER_PADDING, [player]);
-    const t = cast.body;
-    if (!t || !PhysicsState.balls.includes(t) || t.isSquare || t.isStatic || !isTarget(t)) return false;
-    // (the line the enhanced aim draws from the ball it hits: from the cue ball's centre at the touch through its centre)
-    let nx = t.position.x - (x + dirX * cast.distance);
-    let ny = t.position.y - (y + dirY * cast.distance);
-    const length = Math.hypot(nx, ny);
-    if (length < 1e-6) return false;
-    return isLineIntoPocket(t, t.position.x, t.position.y, nx / length, ny / length);
-  });
-}
-// (whether a ball's line from x, y along dx, dy crosses an open pocket before it reaches the table's edge: other balls
-// on the way are left out, as the enhanced aim line goes through them)
-function isLineIntoPocket(b, x, y, dx, dy) {
-  const others = PhysicsState.balls.filter((o) => o !== b);
-  const edge = getSpherecastDistance(x, y, dx, dy, 2000, b.customRadius + BALL_BORDER_PADDING, [b, ...others]);
-  for (let d = 0; d <= edge.distance + 2; d += 2) {
-    const p = getPocketAt(x + dx * d, y + dy * d);
-    if (p && !isPocketLocked(p) && !isHoleInactive(p) && p.isSafe !== false) return true;
-  }
-  return false;
-}
-
 function drawDragVector() {
   // (on the dark table the aim lines are drawn light, like the table text there, so they show over the darkness)
   const aimInk = isLightsOutActive() ? THEME.paper : THEME.ink;
@@ -21236,7 +21457,7 @@ function drawFrame() {
   if (!lightsOut) AimAfterglow.draw(); // (see AIM LINE AFTERGLOW)
   if (!lightsOut) drawDragVector();
   drawDyingBalls();
-  drawScorch();
+  drawFireCells();
   if (!lightsOut) drawFire();
   if (!lightsOut) drawRedHints();
   drawOrbitGhosts(); // (the orbit bullets at rest: under the balls, see ORBIT BULLETS)
@@ -21503,26 +21724,40 @@ function canTakeShot(players) {
   return !isTableMoving;
 }
 
-// ---- FIRE CARRIES OVER: when a table is won, each patch of fire on it has a FIRE_CARRY_CHANCE chance of burning
-// again in the same place on the next table (scaled to that table's size: see fitScorchNodesToTable). Every patch rolls
-// again at the end of every table, however many tables it has already carried over, so fire that isn't fed dies out on
-// its own (each patch outlasts n more tables with a chance of FIRE_CARRY_CHANCE^n). (This used to take the "Fire lasts
-// between tables" card, which carried all of it, every table; then for a while a carried patch never carried again.) The shop isn't a table: fire carried into it
-// waits there and comes back on the table after it. A table that resets (a lost shot, or a ban) starts again with the
-// fire it started with, the fire carried into it, and loses what was lit since (see resetStage).
+// ---- FIRE CARRIES OVER: when a table is won, its fire has a FIRE_CARRY_CHANCE chance, block by block, of burning again
+// in the same place on the next table: the lit sequins (see FIRE SEQUINS) are taken in blocks of FIRE_CARRY_BLOCK by
+// FIRE_CARRY_BLOCK, about the size of a scorch mark, and each block with fire in it is kept or lost whole, so what
+// carries over is chunks of the fire rather than a speckle (moved to the same relative spot if the next table is
+// another size: see stampFireSnapshot). Every block rolls again at the end of every table, however many tables it has
+// already carried over, so fire that isn't fed dies out on its own (each block outlasts n more tables with a chance of
+// FIRE_CARRY_CHANCE^n). (Until v80 each round patch of fire rolled for itself. Before that this took the "Fire lasts
+// between tables" card, which carried all of it, every table; then for a while a carried patch never carried again.)
+// The shop isn't a table: fire carried into it waits there and comes back on the table after it. A table that resets
+// (a lost shot, or a ban) starts again with the fire it started with, the fire carried into it, and loses what was lit
+// since (see resetStage).
 function captureCarriedFire() {
   if (RuleState.isShopActive) return; // (leaving the shop: keep what was carried in)
+  syncFireGrid();
+  const G = FireGrid;
+  const kept = new Uint8Array(G.cells.length);
   // (a stable roll, like every roll made while moving on: reopening the game then carries the same fire, see
-  // getStableRandom)
+  // getStableRandom. Blocks roll in order, row of blocks by row, and only blocks with fire in them roll)
   const carryRandom = getStableRandom("fireCarry");
-  RuleState.carriedScorchNodes = (UIState.scorchNodes || [])
-    .filter(() => carryRandom() < BaseConfig.FIRE_CARRY_CHANCE)
-    .map((n) => ({
-      ...n,
-      life: 1800,
-      tableW: n.tableW || WIDTH,
-      tableH: n.tableH || HEIGHT
-    }));
+  const B = FIRE_CARRY_BLOCK;
+  for (let blockRow = 0; blockRow * B < G.rows; blockRow++) {
+    for (let blockCol = 0; blockCol * B < G.cols; blockCol++) {
+      const cellsInBlock = [];
+      for (let row = blockRow * B; row < Math.min(G.rows, blockRow * B + B); row++) {
+        for (let col = blockCol * B; col < Math.min(G.cols, blockCol * B + B); col++) {
+          const cell = row * G.cols + col;
+          if (G.cells[cell]) cellsInBlock.push(cell);
+        }
+      }
+      if (cellsInBlock.length === 0) continue;
+      if (carryRandom() < BaseConfig.FIRE_CARRY_CHANCE) cellsInBlock.forEach((cell) => (kept[cell] = G.cells[cell]));
+    }
+  }
+  RuleState.carriedFire = encodeFireCells(kept);
 }
 
 function getDragVector() {
@@ -22117,16 +22352,6 @@ function handlePointerEnd() {
         (UIState.dragStart.x - UIState.dragCurrent.x) / lineDist,
         (UIState.dragStart.y - UIState.dragCurrent.y) / lineDist
       );
-      // (and a chirp if they ran the target ball into a pocket: see AIM CHIRP)
-      const isChirped =
-        !UIState.isMainMenu &&
-        !RuleState.isShopActive &&
-        isAimedIntoPocket(
-          shooters,
-          (UIState.dragStart.x - UIState.dragCurrent.x) / lineDist,
-          (UIState.dragStart.y - UIState.dragCurrent.y) / lineDist
-        );
-      if (isChirped) AudioSys.aimChirp();
       RuleState.hasTakenFirstShotThisStage = true;
       renderUI();
 
@@ -22149,7 +22374,6 @@ function handlePointerEnd() {
       PhysicsState.shotInFlight = true;
       if (!isMenuShot) PlayLog.startShot(wasInFlight);
       if (!isMenuShot && wasFineAim) PlayLog.flag("fa");
-      if (!isMenuShot && isChirped) PlayLog.flag("ch");
       PhysicsState.shotFrames = 0;
       PhysicsState.earthquakeTriggeredThisShot = false;
       PhysicsState.balls.forEach((b) => (b.isBlackHoleSettled = false)); // (see BLACK HOLES: attraction jitter)
@@ -24689,10 +24913,7 @@ if (banBtn) {
             c.x *= sx;
             c.y *= sy;
           });
-          UIState.scorchNodes.forEach((n) => {
-            n.x *= sx;
-            n.y *= sy;
-          });
+          syncFireGrid(); // (lit sequins keep their relative spots too: see FIRE SEQUINS)
         }
         instantiateTable(currentSnapshot, true);
       }
