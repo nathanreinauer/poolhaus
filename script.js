@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 75;
+const GAME_VERSION = 76;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -185,7 +185,8 @@ const GAME_CHANGELOG = [
   "v72: When a shot goes, its aim lines (and the Advanced aim and bullet lines) stay on the table for about half a second and then fade out, so you can watch the balls run along them.",
   "v73: Fine aim comes in gradually and shows in the aim line instead of a FINE tag: the cue ball's aim line starts as three long dashes (normal aim), and while you hold your aim still they split into more and more short dashes as the aim gets finer, in step with it. A quick sideways move merges them back as the aim returns to normal. The aim line now runs from the cue ball's edge to the outline where it will touch.",
   "v74: The aim line's dashes are the same length all along it again: long at normal aim, shrinking to the usual short dashes as the aim gets fine (not a set 3 dashes stretched to fit). Fine aim is a two-way switch with smooth changes: an aim starts normal, heads to fully fine once you hold still a moment and gets there however you move, and a quick sideways move sends it all the way back to normal until you hold still again (in v73 a quick move could leave it partway).",
-  "v75: Fine aim eases in and out on a curve (fast at first, settling gently) instead of at a steady rate, and the aim line's dashes shrink and grow with it. Fine aim now waits half a second of holding still before it starts, and the normal-aim dashes are longer (40 with gaps of 20)."
+  "v75: Fine aim eases in and out on a curve (fast at first, settling gently) instead of at a steady rate, and the aim line's dashes shrink and grow with it. Fine aim now waits half a second of holding still before it starts, and the normal-aim dashes are longer (40 with gaps of 20).",
+  "v76: After a shot, the cue ball wipes its aim line out behind it as it travels, as if rubbing it off. Fine aim starts a little snappier and settles a little longer."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -20260,6 +20261,10 @@ function drawAimLines(shooters, dirX, dirY, aimInk) {
       ctx.moveTo(startX + dirX * rim, startY + dirY * rim);
       ctx.lineTo(endX - dirX * rim, endY - dirY * rim);
       ctx.stroke();
+      // (as the shot goes, the afterglow wipes this line out behind the ball: see AIM LINE AFTERGLOW)
+      if (AimAfterglow.isCapturing) {
+        AimAfterglow.lines.push({ body: player, x: startX, y: startY, dirX, dirY, length: hitDist - rim, reached: 0 });
+      }
     }
     ctx.lineWidth = 2.5;
     ctx.setLineDash([5, 4]);
@@ -20362,10 +20367,14 @@ function drawAimLines(shooters, dirX, dirY, aimInk) {
 // out over AIM_AFTERGLOW_FADE_MS, so the player can watch the balls run along them. They're the lines of the shot as it
 // was taken (see AIM INPUT: RELEASE AIM), recorded as drawing steps at that moment (drawAimLines drawing into a
 // recorder instead of the table) and played back each frame, fainter as they go, under the balls as the live lines are.
-// Only the aim lines: the power ring, the pull line and the FINE tag go when the finger lifts. A new aim clears them,
-// and so does a reset or a change of table.
+// Each cue ball wipes its own aim line out behind it as it travels (v76), as if rubbing it off: the line is cut away from
+// its start up to the furthest the ball has got along it, in a narrow strip (AIM_AFTERGLOW_WIPE_WIDTH) along the line, so
+// nothing else of the afterglow is touched, and only up to where the line stops at the outline of the ball it will hit.
+// Only the aim lines: the power ring and the pull line go when the finger lifts. A new aim clears them, and so does a
+// reset or a change of table.
 const AIM_AFTERGLOW_HOLD_MS = 450;
 const AIM_AFTERGLOW_FADE_MS = 350;
+const AIM_AFTERGLOW_WIPE_WIDTH = 8; // (the strip wiped behind a ball: a little wider than the line, so no edge of it is left)
 
 // (which table the lines belong to: they're dropped if it changes under them)
 function getAfterglowPlace() {
@@ -20377,9 +20386,12 @@ const AimAfterglow = {
   time: 0,
   place: null,
   scratch: null, // (an offscreen drawing context the recorder also draws on, so anything read back is as it would be)
+  lines: [], // (each cue ball's own aim line, for wiping: { body, x, y, dirX, dirY, length, reached }, see drawAimLines)
+  isCapturing: false,
 
   capture(shooters, dirX, dirY) {
     this.steps = null;
+    this.lines = [];
     try {
       if (!this.scratch) this.scratch = document.createElement("canvas").getContext("2d");
       const scratch = this.scratch;
@@ -20404,10 +20416,12 @@ const AimAfterglow = {
       const tableCtx = ctx;
       scratch.save();
       ctx = recorder;
+      this.isCapturing = true;
       try {
         drawAimLines(shooters, dirX, dirY, aimInk);
       } finally {
         ctx = tableCtx;
+        this.isCapturing = false;
         scratch.restore();
       }
       this.steps = steps;
@@ -20432,12 +20446,39 @@ const AimAfterglow = {
     let t = Math.max(0, age - AIM_AFTERGLOW_HOLD_MS) / AIM_AFTERGLOW_FADE_MS;
     let alpha = 1 - t * t * (3 - 2 * t); // (eased: it starts and ends its fade gently)
     ctx.save();
+    this.clipBehindBalls();
     ctx.globalAlpha = alpha;
     for (const step of this.steps) {
       if (step[0] === "=") ctx[step[1]] = step[1] === "globalAlpha" ? step[2] * alpha : step[2];
       else ctx[step[0]](...step[1]);
     }
     ctx.restore();
+  },
+
+  // (the wipe: everything is drawn but a strip along each cue ball's line, from its start to the furthest the ball has
+  // got along it. That's its centre: the ball itself covers the line ahead of that.)
+  clipBehindBalls() {
+    let wiped = this.lines.filter((line) => {
+      let along = (line.body.position.x - line.x) * line.dirX + (line.body.position.y - line.y) * line.dirY;
+      line.reached = Math.min(line.length, Math.max(line.reached, along));
+      return line.reached > 0;
+    });
+    if (!wiped.length) return;
+    let half = AIM_AFTERGLOW_WIPE_WIDTH / 2;
+    ctx.beginPath();
+    ctx.rect(-WIDTH, -HEIGHT, WIDTH * 3, HEIGHT * 3);
+    wiped.forEach((line) => {
+      let sideX = -line.dirY * half;
+      let sideY = line.dirX * half;
+      let endX = line.x + line.dirX * line.reached;
+      let endY = line.y + line.dirY * line.reached;
+      ctx.moveTo(line.x + sideX, line.y + sideY);
+      ctx.lineTo(endX + sideX, endY + sideY);
+      ctx.lineTo(endX - sideX, endY - sideY);
+      ctx.lineTo(line.x - sideX, line.y - sideY);
+      ctx.closePath();
+    });
+    ctx.clip("evenodd"); // (the table less the strips)
   }
 };
 
@@ -21683,7 +21724,7 @@ const AIM_FILTER_BETA = 0.015; // (how quickly the smoothing eases off as the fi
 const AIM_FILTER_SPEED_CUTOFF = 1.0; // (Hz: the smoothing of the finger speed the filter goes by)
 const AIM_SPEED_WINDOW_MS = 120; // (fine aim measures the finger's speed over this long)
 const FINE_AIM_DELAY_MS = 500; // (held still this long, the aim starts getting finer...)
-const FINE_AIM_RAMP_MS = 500; // (...and is fully fine this much later)
+const FINE_AIM_RAMP_MS = 600; // (...and is fully fine this much later)
 const FINE_AIM_DROP_MS = 150; // (a quick move across the aim takes it from fully fine back to normal in this long)
 const FINE_AIM_STILL_SPEED = 40; // (slower than this counts as holding still)
 const FINE_AIM_DROP_SPEED = 250; // (moving sideways faster than this sends the aim back to normal)
@@ -21694,7 +21735,7 @@ const FINE_AIM_LEVER = 1000;
 const FINE_AIM_REJOIN = 0.6; // (back at normal aim, the gap between the aim and the finger closes by this share of each quick turn of the finger)
 // How the aim eases between normal and fine, as a CSS-style cubic-bezier(x1, y1, x2, y2) of time: this one starts fast and
 // slows as it arrives (an "ease out"), both on the way to fully fine and on the way back. The aim line's dashes follow it.
-const FINE_AIM_EASE = [0.25, 1, 0.5, 1];
+const FINE_AIM_EASE = [0.16, 1, 0.3, 1];
 
 // (a CSS-style cubic-bezier easing: how far along a change is, 0 to 1, at a share t of its time. Finds the curve's point
 // at that time by Newton's method, or by halving if that strays, then reads its height.)
