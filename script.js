@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 76;
+const GAME_VERSION = 77;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -186,7 +186,8 @@ const GAME_CHANGELOG = [
   "v73: Fine aim comes in gradually and shows in the aim line instead of a FINE tag: the cue ball's aim line starts as three long dashes (normal aim), and while you hold your aim still they split into more and more short dashes as the aim gets finer, in step with it. A quick sideways move merges them back as the aim returns to normal. The aim line now runs from the cue ball's edge to the outline where it will touch.",
   "v74: The aim line's dashes are the same length all along it again: long at normal aim, shrinking to the usual short dashes as the aim gets fine (not a set 3 dashes stretched to fit). Fine aim is a two-way switch with smooth changes: an aim starts normal, heads to fully fine once you hold still a moment and gets there however you move, and a quick sideways move sends it all the way back to normal until you hold still again (in v73 a quick move could leave it partway).",
   "v75: Fine aim eases in and out on a curve (fast at first, settling gently) instead of at a steady rate, and the aim line's dashes shrink and grow with it. Fine aim now waits half a second of holding still before it starts, and the normal-aim dashes are longer (40 with gaps of 20).",
-  "v76: After a shot, the cue ball wipes its aim line out behind it as it travels, as if rubbing it off. Fine aim starts a little snappier and settles a little longer."
+  "v76: After a shot, the cue ball wipes its aim line out behind it as it travels, as if rubbing it off. Fine aim starts a little snappier and settles a little longer.",
+  "v77: Fire is halftone: one colour (red, or yellow on the shop's blue table), drawn as dots on a print-like grid, big where it's fresh and tiny where it's dying, with patches of fire as dot screens. New: when a shot will surely sink a target ball, a chime plays the moment you lift your finger, a quicker, whole-step-lower echo of the win (or trick shot) sound it's about to make. Aim line dashes: 16/8 at normal aim, 8/6 fully fine."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -213,7 +214,7 @@ const PLAYLOG_LEGENDS = {
   2: [
     "R = a run: id, game version (v), log format (f; f1>2 = a run that was being logged when format 2 arrived, see '(log format 2 from here)'), start date/time, DEV if the developer menu was used, from=T# if logging started mid-run, mode = the game mode (v29+: classic, or vault:<card> for a Vault Mode run, that card in The Vault all run, 30 tables from v30; endless from v38, see L below, which from v39 starts at T51 (Lap 2) with set spares (v46-v49: 3, v50+: 5), cash (v48+: $25), 5 hand slots and duration cap 9; classic>endless (v39+) = a won Classic run that kept going into Endless, see KEEP GOING; runs without one are Classic), cfg = tunable settings in effect.",
     "T<table>[.a<attempt>] = one attempt at a table (an attempt ends with a win, a reset after a penalty/scratch, or the end of the run). An attempt still going when the game closes carries on after the reload, in the same entry. L<n> (Endless, v38+) = the lap (50 tables each; tier counts within the lap). tier, hz = hazard(s) in effect (- for none; in the final tier two are joined by +), blues = blue balls at the start, 8ball = an 8-ball table, new = this table's New Card id:duration, h = the cards in hand when it changed since the last table (omitted = unchanged).",
-    "  s<n> = one shot. Result: keep (the shot kept its spare shot), lost (cost a spare shot), win (won the table), pen (sank a penalty ball: table resets), scr (scratched the cue ball). d=<total>(<cause>:<n>,...) = blue balls destroyed by cause (bullet, missile, explosion, fire, absorb, line = clothesline/tether, pocket = hungry pocket, other). $ = change in cash (including cash banked during the shot). bul = bullets fired, mbj = magic bullet jumps (v56+), wh = cue-ball wall hits, awh = wall hits by other balls through the ANY ball card. Flags: mv = re-shot while moving, hs = used hold-to-stop, tr = trick shot rewarded, tr- = a trick shot with no reward because of the 'Trick shots don't give rewards' hazard (in format 1, tr marked every trick shot, rewarded or not), free = the free shot was used, interrupted = the game closed during the shot (charged as a miss on reload), fa = the shot was taken in fine aim (v71+; from v73, at least halfway to fully fine). t = seconds of active play (all times in the log stop while the game is hidden or closed and while it sits idle; time choosing the 8 ball's reward isn't counted in a shot or a playout).",
+    "  s<n> = one shot. Result: keep (the shot kept its spare shot), lost (cost a spare shot), win (won the table), pen (sank a penalty ball: table resets), scr (scratched the cue ball). d=<total>(<cause>:<n>,...) = blue balls destroyed by cause (bullet, missile, explosion, fire, absorb, line = clothesline/tether, pocket = hungry pocket, other). $ = change in cash (including cash banked during the shot). bul = bullets fired, mbj = magic bullet jumps (v56+), wh = cue-ball wall hits, awh = wall hits by other balls through the ANY ball card. Flags: mv = re-shot while moving, hs = used hold-to-stop, tr = trick shot rewarded, tr- = a trick shot with no reward because of the 'Trick shots don't give rewards' hazard (in format 1, tr marked every trick shot, rewarded or not), free = the free shot was used, interrupted = the game closed during the shot (charged as a miss on reload), fa = the shot was taken in fine aim (v71+; from v73, at least halfway to fully fine), ch = the sure-shot chime played as the shot went: the game was sure it would sink a target ball (cht: the trick shot version, for a long shot) (v77+). t = seconds of active play (all times in the log stop while the game is hidden or closed and while it sits idle; time choosing the 8 ball's reward isn't counted in a shot or a playout).",
     "  +<n> more shots = shots beyond the per-table limit, folded into one line (with their blue kills).",
     "  e = events at that table: ban=<card>@$<cost>, pick=<menu>:<card> (a card chosen from a menu; menus: choose_next_mod, shop, eight_ball_reward, dev...), 8ball=<reward chosen>, trivia=ok/no, monty=ok/no (+ '(switched)' when the player tried the other pocket), shop=<pocket>@$<cash before>, hzban=<hazard> (a hazard banned), pawn_shop=<card>@$<price> (a card the bonus slot sold as the table ended, with the ability players see as The Scale; v9+), shredder=<card> (destroyed by The Shredder as the table ended, v11-v69; retired for now in v70), retired_removed=<card>+<card> or ability:<id> (a reloaded run's cards that have left the game, dropped from it, or its bonus slot ability that has, swapped for The Extra Seat, v67+), sponge=<card> (that table's hazards were soaked up by The Sponge, v11+), hourglass=<prize> (The Hourglass's prize, picked as this table started, v11+). Endless (v38+), at a lap's first table: lap=<n> (a new lap: the hand and bonus slot emptied), lap_offers=lap:<perk>+<hazard>&<hazard>...+lap:<perk>+<hazard>&... (v50+: the lap screen's 2 options, each a perk with Tier 1's hazards, one per lap after the first; tier_pick= the one picked; a Keep going run's Lap 2: start:<its ability>+<perk>+<hazard>, the same ability in both. v46-v49: lap:<perk>+<drawback>, v47-v49's Keep going Lap 2 start:<its ability>+<perk>+<drawback>; v38-v45: perk:<id>+perk:<id>+drawback:<id>+drawback:<id>, 1 of each picked), lap_late=<hazard>+... (v50+, from lap 5 on: Tier 1's hazards drawn at random, with +$50; v38-v49: the drawback drawn at random), lap_resurrect_offers (the Resurrect perk's own pick: revive:<card>; v38-v45 also lap_ability_offers, ability:<id>, for a perk that's gone), lap_cards=<card>+... (v46+: the 5 cards offered for the emptied hand, after the lap screen) and pick=lap_card:<card>. Endless from the menu (v39+), at T51: start_offers=start:<ability>+<perk>+<hazard>+start:<ability>+<perk>+<hazard> (v50+: the start screen's 2 options, each a bonus slot ability, a perk and Tier 1's hazard; v46-v49: start:<ability>+<perk>+<drawback>; v39-v45: start:<ability>+<perk>+start:<ability>+<perk>+drawback:<id>+drawback:<id>, an ability with a perk, and a drawback). v50+: every tier of a lap after the first has one extra hazard per lap after the first (drawn at random at the tier's start; Tier 1's from the lap screen), on every table of the tier after its own, all in hz=; each tier's blue cap is one higher per lap after the first; shop prices are x(1 + 0.5 per lap after the first). The extra_hazard drawback (v39-v49: 'An extra hazard each tier', picked by the player; v38's drew one at random every table): extra_offers=extra:<hazard>+... (1 of 2, or 2 of 3 with the drawback taken twice; v39-v40: one more offer) (picked right after the lap screen), or extra:<hazard> offers in tier_offers (a tier's start), and tier_pick=extra:<hazard>; the hazards picked are on every table of that tier, in hz=.",
     "  = <result> = how the attempt ended: win / win(alt) (destroyed all blues) / reset(pen) / reset(scr) / reset(ban) (a ban put the table back to its start) / lost / abandoned / closed (left open, and the game had moved on by the next load). shots, spares = spare shots left, $ = cash at the end, t = seconds, new>take/skip/ban/full = what happened to the New Card (full = the hand had no room), ff = fast-forward used, po=<s> = seconds of physics after the win (! = hit the time cap).",
@@ -944,8 +945,8 @@ engine.positionIterations = 15;
 engine.velocityIterations = 15;
 
 // (The flat style draws fire, burnt marks and balls as simple shapes: no shadow or glow images are needed. The crystal
-// image is loaded with its drawing: see THE CRYSTAL. FIRE_SIZE is the base size of a flame, see drawFire.)
-const FIRE_SIZE = 32;
+// image is loaded with its drawing: see THE CRYSTAL. Fire is halftone dots: see HALFTONE FIRE. FIRE_SIZE, the base size
+// of the old round flames, went in v77.)
 
 function createTableSnapshot(ballsArray) {
   return ballsArray.map((b) => ({
@@ -1624,6 +1625,85 @@ function getBasePockets() {
   ];
 }
 
+// ---- The sure-shot chime's sound (see SURE SHOT CHIME): the win or trick shot sound SURE_SHOT_CHIME_SEMITONES lower
+// (a whole step) and SURE_SHOT_CHIME_SPEED times quicker. Played faster, a recording also gets higher, so the copy is
+// made once, as the sounds load: read through at the lower pitch's rate (lower, and longer), then squeezed back to the
+// quicker length without changing its pitch again, from overlapping slices of it, each nudged to line up with the one
+// before so the tone runs on smoothly (the "WSOLA" way of stretching a recording).
+const SURE_SHOT_CHIME_SEMITONES = -2;
+const SURE_SHOT_CHIME_SPEED = 1.2;
+const SURE_SHOT_CHIME_VOLUME = 0.7;
+function makeQuickerLowerCopy(audioCtx, buffer, semitones, speed) {
+  const rate = Math.pow(2, semitones / 12);
+  const channels = buffer.numberOfChannels;
+  const sampleRate = buffer.sampleRate;
+  // 1) Lower: read through it at `rate`
+  const lowLength = Math.floor(buffer.length / rate);
+  const low = [];
+  for (let c = 0; c < channels; c++) {
+    const from = buffer.getChannelData(c);
+    const to = new Float32Array(lowLength);
+    for (let i = 0; i < lowLength; i++) {
+      const at = i * rate;
+      const j = Math.floor(at);
+      const k = at - j;
+      to[i] = (from[j] || 0) * (1 - k) + (from[j + 1] || 0) * k;
+    }
+    low.push(to);
+  }
+  // 2) Quicker: slices of `size` samples, laid half a slice apart in the copy, taken from the lowered sound at its
+  // own pace (`step` apart), each slid up to `slack` either way to where it best continues the last one
+  const outLength = Math.max(1, Math.floor(buffer.length / speed));
+  const size = Math.max(256, Math.round(sampleRate * 0.025) & ~1);
+  const hop = size / 2;
+  const step = (hop * lowLength) / outLength;
+  const slack = Math.round(size / 4);
+  const taper = new Float32Array(size); // (each slice fades in and out, so they blend)
+  for (let i = 0; i < size; i++) taper[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / size);
+  const mono = new Float32Array(lowLength);
+  for (let c = 0; c < channels; c++) for (let i = 0; i < lowLength; i++) mono[i] += low[c][i] / channels;
+  const out = [];
+  for (let c = 0; c < channels; c++) out.push(new Float32Array(outLength + size));
+  const weight = new Float32Array(outLength + size);
+  const lastStart = Math.max(0, lowLength - size);
+  let previous = 0;
+  for (let n = 0; n * hop < outLength; n++) {
+    let start = Math.min(lastStart, Math.round(n * step));
+    if (n > 0) {
+      const follow = previous + hop; // (where the last slice would naturally have gone on)
+      if (follow + size <= lowLength) {
+        let best = start;
+        let bestScore = -Infinity;
+        for (let shift = -slack; shift <= slack; shift += 2) {
+          const at = start + shift;
+          if (at < 0 || at > lastStart) continue;
+          let score = 0;
+          for (let i = 0; i < size; i += 4) score += mono[at + i] * mono[follow + i];
+          if (score > bestScore) {
+            bestScore = score;
+            best = at;
+          }
+        }
+        start = best;
+      }
+    }
+    const outAt = n * hop;
+    for (let c = 0; c < channels; c++) {
+      const from = low[c];
+      const to = out[c];
+      for (let i = 0; i < size; i++) to[outAt + i] += (from[start + i] || 0) * taper[i];
+    }
+    for (let i = 0; i < size; i++) weight[outAt + i] += taper[i];
+    previous = start;
+  }
+  const copy = audioCtx.createBuffer(channels, outLength, sampleRate);
+  for (let c = 0; c < channels; c++) {
+    const data = copy.getChannelData(c);
+    for (let i = 0; i < outLength; i++) data[i] = weight[i] > 1e-3 ? out[c][i] / weight[i] : out[c][i];
+  }
+  return copy;
+}
+
 const AudioSys = {
   ctx: new (window.AudioContext || window.webkitAudioContext)(),
   lastLoseTime: 0,
@@ -1774,8 +1854,27 @@ const AudioSys = {
       );
 
       await Promise.all(sfxPromises);
+      this.makeSureShotChimes();
     })();
     return this.initPromise;
+  },
+
+  // (the sure-shot chimes, made from the win and trick shot sounds once they've loaded, one at a time so the game
+  // doesn't stall: see makeQuickerLowerCopy)
+  makeSureShotChimes: function () {
+    [
+      ["win", "win_chime"],
+      ["trick_shot", "trick_shot_chime"]
+    ].forEach(([from, to], i) => {
+      setTimeout(() => {
+        if (!this.sfxBuffers[from] || this.sfxBuffers[to]) return;
+        try {
+          this.sfxBuffers[to] = makeQuickerLowerCopy(this.ctx, this.sfxBuffers[from], SURE_SHOT_CHIME_SEMITONES, SURE_SHOT_CHIME_SPEED);
+        } catch (e) {
+          console.error("Couldn't make the sure-shot chime:", e);
+        }
+      }, 400 + i * 300);
+    });
   },
 
   loadTrack: function (track) {
@@ -2212,6 +2311,10 @@ const AudioSys = {
   },
   win: function () {
     this.playSFX("win");
+  },
+  // (a shot that will surely win, as the finger lifts: see SURE SHOT CHIME)
+  sureShotChime: function (isTrick) {
+    this.playSFX(isTrick ? "trick_shot_chime" : "win_chime", SURE_SHOT_CHIME_VOLUME);
   },
   lose: function () {
     const now = Date.now();
@@ -16443,6 +16546,44 @@ function drawLightning() {
   ctx.restore();
 }
 
+// ---- HALFTONE FIRE (v77): fire is one colour, drawn as dots on a fixed grid like a print. A flame is one dot where it
+// is, sized by how fresh it is (FIRE_DOT_SIZE of the grid when new, shrinking as it burns out; where flames share a dot,
+// the biggest shows), so a fire is big dots at its heart and tiny ones at its edges. A patch of fire on the felt is a
+// screen of dots fading out to its edge (SCORCH_DOT_SIZE at its middle), see drawScorch. The colour is red, or yellow
+// where red would vanish into the table (the shop's blue felt, the main menu's green): see getFireColour. (Until v77 flames were round,
+// yellow while new and red as they aged, over a faint ink scorch.)
+const FIRE_DOT_GRID = 6.5; // (table units between dots; every other row is shifted half a dot, as in a print)
+const FIRE_DOT_SIZE = 0.6; // (a fresh flame's dot, as a share of FIRE_DOT_GRID)
+const SCORCH_DOT_SIZE = 1.85; // (the biggest dot of a patch of fire, at its middle, in table units)
+const SCORCH_DOT_OPACITY = 0.5; // (a patch's dots; a fire zone's are FIRE_ZONE_DOT_OPACITY, so it reads as dangerous)
+const FIRE_ZONE_DOT_OPACITY = 0.7;
+// (red fire turns yellow on a table this close to red in brightness: the shop's blue and the main menu's green; every
+// tier's table keeps red)
+const FIRE_COLOUR_MIN_CONTRAST = 1.6;
+
+// (how far apart two colours look, as the ratio of their brightness: 1 is the same, 21 black on white)
+function getContrastRatio(a, b) {
+  const lum = (hex) =>
+    rgbOf(hex)
+      .split(", ")
+      .map((v) => {
+        v = Number(v) / 255;
+        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      })
+      .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const x = lum(a);
+  const y = lum(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+let fireColourFor = { table: null, colour: THEME.red };
+function getFireColour() {
+  const table = PhysicsState.tableColor || THEME.yellow;
+  if (fireColourFor.table !== table) {
+    fireColourFor = { table, colour: getContrastRatio(THEME.red, table) < FIRE_COLOUR_MIN_CONTRAST ? THEME.yellow : THEME.red };
+  }
+  return fireColourFor.colour;
+}
+
 function drawFire() {
   let hasActive = false;
   for (let i = 0; i < UIState.firePool.length; i++) {
@@ -16453,14 +16594,14 @@ function drawFire() {
   }
   if (!hasActive) return;
 
-  ctx.save();
-  // (drawn normally: an additive blend, from the old glowing fire, washed the flat flames out to white on light tables)
-
+  const grid = FIRE_DOT_GRID;
+  const rowHeight = grid * 0.866;
+  const dots = new Map(); // (one per grid point: the biggest flame's there)
+  let fs = frameScale();
   for (let i = 0; i < UIState.firePool.length; i++) {
     let p = UIState.firePool[i];
     if (!p.active) continue;
 
-    let fs = frameScale();
     p.x += p.vx * fs;
     p.y += p.vy * fs;
     p.life -= p.decay * fs;
@@ -16470,37 +16611,96 @@ function drawFire() {
       continue;
     }
 
-    // (flat round fire: solid flames, young ones yellow and older ones red, about the size the old glowing sprite was;
-    // a flame only fades in the last third of its life)
-    ctx.globalAlpha = Math.min(1, p.life * 3) * BaseConfig.FIRE_OPACITY;
-    let size = FIRE_SIZE * p.scale * 0.3;
-    ctx.fillStyle = p.life > 0.6 ? THEME.yellow : THEME.red;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, size, 0, Math.PI * 2);
-    ctx.fill();
+    let row = Math.round(p.y / rowHeight);
+    let shift = (row & 1) * grid * 0.5;
+    let col = Math.round((p.x - shift) / grid);
+    let r = grid * FIRE_DOT_SIZE * Math.min(1, p.scale * 1.4) * (0.2 + 0.8 * p.life);
+    let key = row * 100000 + col;
+    let dot = dots.get(key);
+    if (!dot || dot.r < r) dots.set(key, { x: col * grid + shift, y: row * rowHeight, r });
   }
 
+  ctx.save();
+  ctx.globalAlpha = BaseConfig.FIRE_OPACITY;
+  ctx.fillStyle = getFireColour();
+  ctx.beginPath();
+  dots.forEach((d) => {
+    ctx.moveTo(d.x + d.r, d.y);
+    ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+  });
+  ctx.fill();
   ctx.restore();
 }
 
+// The patches of fire, as halftone screens (see HALFTONE FIRE). There can be hundreds, so they're drawn once onto their
+// own layer, in table units, and that layer is laid on the table each frame: a new patch is added to it, and it's drawn
+// again from scratch only when patches go (the oldest, past MAX_SCORCH_NODES, or a new table), the table's size or the
+// fire's colour changes, or patches are fading (the "No more fire" hazard).
+let scorchLayer = null;
+let scorchLayerState = { first: null, count: 0, width: 0, height: 0, colour: null };
+function drawScorchPatch(layerCtx, node, colour) {
+  let alpha = Math.min(1.0, node.life / 300) * BaseConfig.SCORCH_OPACITY;
+  alpha *= node.isFireZone ? FIRE_ZONE_DOT_OPACITY : SCORCH_DOT_OPACITY;
+  if (alpha <= 0) return;
+  const grid = FIRE_DOT_GRID;
+  const rowHeight = grid * 0.866;
+  const r = node.radius;
+  layerCtx.globalAlpha = Math.min(1, alpha);
+  layerCtx.fillStyle = colour;
+  layerCtx.beginPath();
+  for (let row = Math.floor((node.y - r) / rowHeight); row <= Math.ceil((node.y + r) / rowHeight); row++) {
+    let shift = (row & 1) * grid * 0.5;
+    for (let col = Math.floor((node.x - r - shift) / grid); col <= Math.ceil((node.x + r - shift) / grid); col++) {
+      let x = col * grid + shift;
+      let y = row * rowHeight;
+      let d = Math.hypot(x - node.x, y - node.y);
+      if (d >= r) continue;
+      let dotR = SCORCH_DOT_SIZE * (1 - d / r) + 0.35;
+      layerCtx.moveTo(x + dotR, y);
+      layerCtx.arc(x, y, dotR, 0, Math.PI * 2);
+    }
+  }
+  layerCtx.fill();
+}
 function drawScorch() {
-  if (!UIState.scorchNodes || UIState.scorchNodes.length === 0) return;
+  let nodes = UIState.scorchNodes;
+  if (!nodes || nodes.length === 0) {
+    scorchLayerState.first = null;
+    scorchLayerState.count = 0;
+    return;
+  }
+  if (!scorchLayer) scorchLayer = document.createElement("canvas");
+  let layerCtx = scorchLayer.getContext("2d");
+  if (!layerCtx) return;
+  let colour = getFireColour();
+  let state = scorchLayerState;
+  let isFading = nodes.some((n) => n.life < 300);
+  let isRedraw =
+    isFading ||
+    state.first !== nodes[0] ||
+    nodes.length < state.count ||
+    state.width !== canvas.width ||
+    state.height !== canvas.height ||
+    state.colour !== colour;
+  if (isRedraw) {
+    if (scorchLayer.width !== canvas.width || scorchLayer.height !== canvas.height) {
+      scorchLayer.width = canvas.width;
+      scorchLayer.height = canvas.height;
+    }
+    layerCtx.setTransform(1, 0, 0, 1, 0, 0);
+    layerCtx.clearRect(0, 0, scorchLayer.width, scorchLayer.height);
+    state.count = 0;
+  }
+  if (nodes.length > state.count) {
+    layerCtx.setTransform(scorchLayer.width / WIDTH, 0, 0, scorchLayer.height / HEIGHT, 0, 0);
+    for (let i = state.count; i < nodes.length; i++) drawScorchPatch(layerCtx, nodes[i], colour);
+    layerCtx.globalAlpha = 1;
+  }
+  scorchLayerState = { first: nodes[0], count: nodes.length, width: canvas.width, height: canvas.height, colour };
 
   ctx.save();
-  ctx.globalCompositeOperation = "source-over";
-
-  for (let i = 0; i < UIState.scorchNodes.length; i++) {
-    let node = UIState.scorchNodes[i];
-    let alpha = Math.min(1.0, node.life / 300) * BaseConfig.SCORCH_OPACITY;
-    ctx.globalAlpha = alpha;
-
-    // (a flat burnt mark: ink, mostly see-through; a fire zone is red, so it reads as fire on the felt)
-    ctx.globalAlpha = alpha * (node.isFireZone ? 0.35 : 0.25);
-    ctx.fillStyle = node.isFireZone ? THEME.red : THEME.ink;
-    ctx.beginPath();
-    ctx.arc(node.x, node.y, node.radius * 0.9, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  ctx.globalAlpha = 1;
+  ctx.drawImage(scorchLayer, 0, 0, WIDTH, HEIGHT);
   ctx.restore();
 }
 
@@ -20199,7 +20399,7 @@ function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
 
 // ---- AIM LINE DASHES (v73, v74): the cue ball's aim line shows how fine the aim is (see AIM INPUT: FINE AIM). Its dashes
 // keep the same length all along the line, however long it is (as every aim line's do), but that length depends on how
-// fine the aim is: long dashes () at normal aim, shrinking to the short dashes the other aim lines have
+// fine the aim is: long dashes (AIM_DASH_NORMAL) at normal aim, shrinking to the short dashes the other aim lines have
 // (AIM_DASH_FINE) as it gets fully fine, and growing back as it returns to normal. They shrink in step with the aim
 // slowing down (both evenly on a ratio scale, and both eased by FINE_AIM_EASE). The line runs from the cue ball's edge to the ball outline where it will
 // touch, starting with a dash at the cue ball. (In v73 the line had exactly 3 dashes at normal aim, stretched to fit.)
@@ -20481,6 +20681,190 @@ const AimAfterglow = {
     ctx.clip("evenodd"); // (the table less the strips)
   }
 };
+
+// ---- SURE SHOT CHIME (v77): a shot that will surely sink a target ball chimes the moment the finger lifts, a quicker,
+// lower echo of the sound its win will make (see AudioSys.sureShotChime). The game works it out behind the scenes for
+// every shot, shown or not, the way the enhanced aim line's prediction goes, but further: one physics step after the
+// shot (too soon to notice, and the cue ball then has its real speed), it follows the cue ball to the first thing it
+// meets, which must be a target ball; then that ball along the line of the hit (the true ball hit: see TRUE BALL
+// COLLISIONS) to a pocket it can drop into, before it touches anything else, wall or ball, with SURE_SHOT_MARGIN more
+// roll than it needs; and the cue ball after the hit, which mustn't be able to reach a pocket or another ball, even
+// after one bounce off a wall, until well after the target ball drops (after that, the table is won). A shooter that is itself a target (Red is cue) needs only its own path to a pocket.
+// It stays quiet whenever it can't be sure: on the main menu and in the shop, with more than one cue ball, with
+// anything else on the table moving, with a bullet or missile about, or with a card or hazard that pushes balls around
+// mid-roll or changes the hit (see isSureShotUnpredictable). The chime echoes the trick shot sound for a long shot that
+// will be rewarded as one (see isLongDistanceShot), the win sound otherwise.
+const SURE_SHOT_MARGIN = 1.35;
+const SURE_SHOT_EXTRA_STEPS = 20; // (a third of a second more, for the cue ball's watch: see getSurePocket)
+
+function isSureShotUnpredictable(shooter, firesMagicBullet) {
+  const P = PhysicsState;
+  return (
+    UIState.isMainMenu ||
+    RuleState.isShopActive ||
+    UIState.isTransitioning ||
+    RuleState.runEnded ||
+    firesMagicBullet ||
+    (RuleState.isTurretWhite && shooter.label === "white") ||
+    RuleState.isSplitCue ||
+    RuleState.isWallsSplit ||
+    P.isSticky ||
+    P.isBlackHole ||
+    P.isRepulsive ||
+    P.isImpactBrake ||
+    P.isShotgunCue ||
+    P.isExplosive ||
+    P.isOrbitBullets ||
+    P.isWhiteRedTether ||
+    P.isRedClothesline ||
+    P.isRedMissiles ||
+    P.isWallMissile ||
+    P.isWallBullets ||
+    P.isChainLightning ||
+    P.isEarthquakeWalls ||
+    P.isWallPocketLightning ||
+    DerivedState.isLightningActive() ||
+    isPocketLockedForAShot() ||
+    (P.missiles && P.missiles.length > 0) ||
+    P.balls.some((b) => b !== shooter && !b.isStatic && b.speed > REST_SPEED)
+  );
+}
+
+// (how much further a ball rolls at this speed: each step takes frictionAir off its speed, see SLOW BALLS)
+function getRollReach(b, speed) {
+  const f = b.frictionAir > 0.0005 ? b.frictionAir : 0;
+  return f ? (speed * (1 - f)) / f : Infinity;
+}
+// (the pocket a ball rolling from x, y along dx, dy reaches within dist, if it can drop into it, and how far it rolls
+// to get there: { pocket, dist }; false if it first passes over one that would take it badly, a hungry pocket; null
+// for none)
+function findPocketOnPath(b, x, y, dx, dy, dist) {
+  for (let d = 0; d <= dist; d += 2) {
+    const p = getPocketAt(x + dx * d, y + dy * d);
+    if (!p) continue;
+    if (!canDropIntoPocket(b, p) || isPocketClosedTo(p, b)) continue; // (it rolls over one it can't drop into)
+    return p.isSafe === false ? false : { pocket: p, dist: d };
+  }
+  return null;
+}
+// (how many physics steps a ball takes to roll dist at this speed, or Infinity if it never gets there)
+function getStepsToRoll(b, speed, dist) {
+  const f = b.frictionAir > 0.0005 ? b.frictionAir : 0;
+  if (!f) return speed > 0 ? dist / speed : Infinity;
+  const share = 1 - (dist * f) / (speed * (1 - f));
+  return share > 0 ? Math.log(share) / Math.log(1 - f) : Infinity;
+}
+// (how far a ball rolls in this many steps at this speed)
+function getRollInSteps(b, speed, steps) {
+  const f = b.frictionAir > 0.0005 ? b.frictionAir : 0;
+  return f ? (speed * (1 - f) * (1 - Math.pow(1 - f, steps))) / f : speed * steps;
+}
+// (whether a ball rolling from x, y along dx, dy for dist could reach a pocket or another ball, allowing one bounce)
+function couldReachTrouble(b, x, y, dx, dy, dist, ignore) {
+  for (let bounce = 0; bounce < 2 && dist > 0; bounce++) {
+    const cast = getSpherecastDistance(x, y, dx, dy, dist, b.customRadius + BALL_BORDER_PADDING, ignore);
+    if (findPocketOnPath(b, x, y, dx, dy, Math.min(dist, cast.distance + 2)) !== null) return true;
+    if (!cast.body || cast.distance >= dist) return false;
+    if (!PhysicsState.walls.includes(cast.body) || !cast.normal) return true; // (a ball, or anything else it could move)
+    x += dx * cast.distance;
+    y += dy * cast.distance;
+    const along = dx * cast.normal.x + dy * cast.normal.y;
+    dx -= 2 * along * cast.normal.x;
+    dy -= 2 * along * cast.normal.y;
+    dist -= cast.distance;
+  }
+  return false;
+}
+// The pocket the shot will surely sink a target ball in, or null
+function getSurePocket(shooter) {
+  const speed = shooter.speed;
+  if (!(speed > 0.05)) return null;
+  const dx = shooter.velocity.x / speed;
+  const dy = shooter.velocity.y / speed;
+  const x = shooter.position.x;
+  const y = shooter.position.y;
+  const reach = getRollReach(shooter, speed);
+  const isTarget = (b) => RuleState.targetRoles.includes(b.label);
+  const cast = getSpherecastDistance(x, y, dx, dy, 2000, shooter.customRadius + BALL_BORDER_PADDING, [shooter]);
+
+  // (Red is cue: the shooter's own way into a pocket, before it touches anything)
+  if (isTarget(shooter)) {
+    const found = findPocketOnPath(shooter, x, y, dx, dy, Math.min(cast.distance + 2, reach / SURE_SHOT_MARGIN));
+    return found ? found.pocket : null;
+  }
+
+  // The cue ball meets a target ball first, not a pocket
+  const t = cast.body;
+  if (!t || !isPlainRoundBall(t) || !isTarget(t) || cast.distance >= reach) return null;
+  if (findPocketOnPath(shooter, x, y, dx, dy, cast.distance) !== null) return null;
+
+  // The hit, as the game makes it (see TRUE BALL COLLISIONS)
+  const f = shooter.frictionAir > 0.0005 ? shooter.frictionAir : 0;
+  const hitSpeed = f ? ((reach - cast.distance) * f) / (1 - f) : speed;
+  const cx = x + dx * cast.distance;
+  const cy = y + dy * cast.distance;
+  let nx = t.position.x - cx;
+  let ny = t.position.y - cy;
+  const nLen = Math.hypot(nx, ny) || 1;
+  nx /= nLen;
+  ny /= nLen;
+  const closing = hitSpeed * (dx * nx + dy * ny);
+  if (closing <= 0.05) return null;
+  const e = Math.max(shooter.restitution || 0, t.restitution || 0);
+  const ma = shooter.mass;
+  const mb = t.mass;
+  const targetSpeed = (ma * closing * (1 + e)) / (ma + mb);
+  const cueAlong = ((ma - mb * e) * closing) / (ma + mb);
+
+  // The target ball rolls into a pocket before it touches anything
+  const tCast = getSpherecastDistance(t.position.x, t.position.y, nx, ny, 2000, t.customRadius + BALL_BORDER_PADDING, [t, shooter]);
+  const tReach = getRollReach(t, targetSpeed) / SURE_SHOT_MARGIN;
+  const found = findPocketOnPath(t, t.position.x, t.position.y, nx, ny, Math.min(tCast.distance, tReach));
+  if (!found) return null;
+
+  // ...and until it drops (and a good while after: SURE_SHOT_MARGIN more steps, and SURE_SHOT_EXTRA_STEPS), the cue ball
+  // after the hit can't reach a pocket or anything it could knock in. (Once the table is won, a scratch or a penalty
+  // ball no longer counts: see resolveStageTransition.)
+  const cvx = hitSpeed * dx + (cueAlong - closing) * nx;
+  const cvy = hitSpeed * dy + (cueAlong - closing) * ny;
+  const cueSpeed = Math.hypot(cvx, cvy);
+  if (cueSpeed > 0.05) {
+    const dropSteps = getStepsToRoll(t, targetSpeed, found.dist) * SURE_SHOT_MARGIN + SURE_SHOT_EXTRA_STEPS;
+    const cueReach = Math.min(getRollReach(shooter, cueSpeed), getRollInSteps(shooter, cueSpeed, dropSteps)) * SURE_SHOT_MARGIN;
+    if (couldReachTrouble(shooter, cx, cy, cvx / cueSpeed, cvy / cueSpeed, cueReach, [shooter, t])) return null;
+  }
+  return found.pocket;
+}
+
+const SureShot = {
+  pending: null,
+  arm(shooters, firesMagicBullet) {
+    this.pending = null;
+    if (shooters.length !== 1 || isSureShotUnpredictable(shooters[0], firesMagicBullet)) return;
+    this.pending = { shooter: shooters[0], steps: 0 };
+  },
+  // (after each physics step: the step after the shot, the cue ball has its speed)
+  check() {
+    const pending = this.pending;
+    if (!pending) return;
+    pending.steps++;
+    if (!(pending.shooter.speed > 0.05)) {
+      if (pending.steps > 3) this.pending = null;
+      return;
+    }
+    this.pending = null;
+    const pocket = getSurePocket(pending.shooter);
+    if (!pocket) return;
+    const origin = PhysicsState.shotOrigin;
+    const isLong =
+      !!origin &&
+      Math.hypot(pocket.x - origin.x, pocket.y - origin.y) > BaseConfig.BASE_HEIGHT * BaseConfig.LONG_SHOT_DISTANCE;
+    const isTrick = isLong && !RuleState.trickShotRewardedThisStage;
+    AudioSys.sureShotChime(isTrick);
+    PlayLog.flag(isTrick ? "cht" : "ch");
+  }
+};
+Events.on(engine, "afterUpdate", () => SureShot.check());
 
 function drawDragVector() {
   // (on the dark table the aim lines are drawn light, like the table text there, so they show over the darkness)
@@ -22111,6 +22495,7 @@ function handlePointerEnd() {
         }
       });
       if (firesMagicBullet && shooters.length) fireMagicBullet(shooters[0], dirX, dirY, currentStrokeId);
+      SureShot.arm(shooters, firesMagicBullet); // (see SURE SHOT CHIME)
       UIState.hasStarted = true;
     }
   }
