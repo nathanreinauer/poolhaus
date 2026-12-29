@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 74;
+const GAME_VERSION = 75;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -184,7 +184,8 @@ const GAME_CHANGELOG = [
   "v71: Aiming. Fine aim: hold your aim still for a moment and it switches to fine aim (FINE shows by the cue ball), where moving the finger sideways turns the aim slowly, by the same small amount however far you've pulled back; a quick sideways move goes back to normal aim. The aim line is smoothed by a filter that steadies a slow finger without lagging a fast one (it was a fixed blend that always lagged), every touch sample is used, a second finger no longer moves the aim, and the shot goes where the line showed just before lifting.",
   "v72: When a shot goes, its aim lines (and the Advanced aim and bullet lines) stay on the table for about half a second and then fade out, so you can watch the balls run along them.",
   "v73: Fine aim comes in gradually and shows in the aim line instead of a FINE tag: the cue ball's aim line starts as three long dashes (normal aim), and while you hold your aim still they split into more and more short dashes as the aim gets finer, in step with it. A quick sideways move merges them back as the aim returns to normal. The aim line now runs from the cue ball's edge to the outline where it will touch.",
-  "v74: The aim line's dashes are the same length all along it again: long at normal aim, shrinking to the usual short dashes as the aim gets fine (not a set 3 dashes stretched to fit). Fine aim is a two-way switch with smooth changes: an aim starts normal, heads to fully fine once you hold still a moment and gets there however you move, and a quick sideways move sends it all the way back to normal until you hold still again (in v73 a quick move could leave it partway)."
+  "v74: The aim line's dashes are the same length all along it again: long at normal aim, shrinking to the usual short dashes as the aim gets fine (not a set 3 dashes stretched to fit). Fine aim is a two-way switch with smooth changes: an aim starts normal, heads to fully fine once you hold still a moment and gets there however you move, and a quick sideways move sends it all the way back to normal until you hold still again (in v73 a quick move could leave it partway).",
+  "v75: Fine aim eases in and out on a curve (fast at first, settling gently) instead of at a steady rate, and the aim line's dashes shrink and grow with it. Fine aim now waits half a second of holding still before it starts, and the normal-aim dashes are longer (40 with gaps of 20)."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -20199,7 +20200,7 @@ function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
 // keep the same length all along the line, however long it is (as every aim line's do), but that length depends on how
 // fine the aim is: long dashes (AIM_DASH_NORMAL) at normal aim, shrinking to the short dashes the other aim lines have
 // (AIM_DASH_FINE) as it gets fully fine, and growing back as it returns to normal. They shrink in step with the aim
-// slowing down (both evenly on a ratio scale). The line runs from the cue ball's edge to the ball outline where it will
+// slowing down (both evenly on a ratio scale, and both eased by FINE_AIM_EASE). The line runs from the cue ball's edge to the ball outline where it will
 // touch, starting with a dash at the cue ball. (In v73 the line had exactly 3 dashes at normal aim, stretched to fit.)
 const AIM_DASH_NORMAL = [40, 20]; // (a dash and a gap, at normal aim)
 const AIM_DASH_FINE = [8, 6]; // (a dash and a gap, fully fine)
@@ -21659,16 +21660,17 @@ canvas.addEventListener("pointerdown", (e) => {
 //   a tenth of a second, which made small corrections overshoot.) Every touch sample is used, including the extra ones
 //   a 120Hz screen reports between frames (getCoalescedEvents), and only the finger that started the aim moves it.
 // - FINE AIM: an aim starts normal, following the finger's direction one to one. Once the finger has been still (slower
-//   than FINE_AIM_STILL_SPEED) for FINE_AIM_DELAY_MS, the aim heads for fine aim and slows smoothly over FINE_AIM_RAMP_MS
-//   to full fine aim, where moving the finger sideways turns the aim by a small fixed amount (see FINE_AIM_LEVER), the
-//   same however far the finger has pulled back, so soft shots can be aimed as finely as hard ones. Once it's heading for
-//   fine aim it gets there, however the finger moves meanwhile, unless the finger moves quickly across the aim (faster
-//   than FINE_AIM_DROP_SPEED: pulling in or out for power doesn't count). That sends it back to normal, smoothly over
-//   FINE_AIM_DROP_MS and all the way, and it stays normal until the finger is still again. Back at normal, the aim catches
-//   up with the finger's own direction during quick moves across the aim (FINE_AIM_REJOIN), so it never jumps, and slow
-//   normal aiming is exactly one to one. How fine the aim is shows in the cue
-//   ball's aim line, whose dashes shrink as it gets finer (see AIM LINE DASHES). (In v71-v72 fine aim switched on all at
-//   once after a 0.4s hold, with a FINE tag by the cue ball; in v73 how fine it was followed the finger's speed.)
+//   than FINE_AIM_STILL_SPEED) for FINE_AIM_DELAY_MS, the aim heads for fine aim, slowing over FINE_AIM_RAMP_MS (eased by
+//   FINE_AIM_EASE: fast at first, settling gently) to full fine aim, where moving the finger sideways turns the aim by a
+//   small fixed amount (see FINE_AIM_LEVER), the same however far the finger has pulled back, so soft shots can be aimed
+//   as finely as hard ones. Once it's heading for fine aim it gets there, however the finger moves meanwhile, unless the
+//   finger moves quickly across the aim (faster than FINE_AIM_DROP_SPEED: pulling in or out for power doesn't count).
+//   That sends it back to normal, over FINE_AIM_DROP_MS (eased the same way) and all the way, and it stays normal until
+//   the finger is still again. Back at normal, the aim catches up with the finger's own direction during quick moves
+//   across the aim (FINE_AIM_REJOIN), so it never jumps, and slow normal aiming is exactly one to one. How fine the aim is
+//   shows in the cue ball's aim line, whose dashes shrink as it gets finer (see AIM LINE DASHES). (In v71-v72 fine aim
+//   switched on all at once after a 0.4s hold, with a FINE tag by the cue ball; in v73 how fine it was followed the
+//   finger's speed; in v74 it changed at a steady rate.)
 // - RELEASE AIM: lifting a thumb off the screen nudges it, so a shot's DIRECTION is the aim line as it was shown
 //   RELEASE_AIM_LOOKBACK_MS before the finger lifted. Its STRENGTH still comes from where the finger lifted, so the
 //   pull's length is unchanged. A drag with nothing shown from that long ago (one quick flick), or whose aim then was
@@ -21690,6 +21692,36 @@ const FINE_AIM_DROP_SPEED = 250; // (moving sideways faster than this sends the 
 // at a soft one.
 const FINE_AIM_LEVER = 1000;
 const FINE_AIM_REJOIN = 0.6; // (back at normal aim, the gap between the aim and the finger closes by this share of each quick turn of the finger)
+// How the aim eases between normal and fine, as a CSS-style cubic-bezier(x1, y1, x2, y2) of time: this one starts fast and
+// slows as it arrives (an "ease out"), both on the way to fully fine and on the way back. The aim line's dashes follow it.
+const FINE_AIM_EASE = [0.25, 1, 0.5, 1];
+
+// (a CSS-style cubic-bezier easing: how far along a change is, 0 to 1, at a share t of its time. Finds the curve's point
+// at that time by Newton's method, or by halving if that strays, then reads its height.)
+function getCubicBezierEase([x1, y1, x2, y2], t) {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const curveX = (u) => 3 * (1 - u) * (1 - u) * u * x1 + 3 * (1 - u) * u * u * x2 + u * u * u;
+  const curveY = (u) => 3 * (1 - u) * (1 - u) * u * y1 + 3 * (1 - u) * u * u * y2 + u * u * u;
+  const slopeX = (u) => 3 * (1 - u) * (1 - u) * x1 + 6 * (1 - u) * u * (x2 - x1) + 3 * u * u * (1 - x2);
+  let u = t;
+  for (let i = 0; i < 8; i++) {
+    let miss = curveX(u) - t;
+    let slope = slopeX(u);
+    if (Math.abs(miss) < 1e-6 || Math.abs(slope) < 1e-6) break;
+    u -= miss / slope;
+  }
+  if (!(u >= 0 && u <= 1) || Math.abs(curveX(u) - t) > 1e-4) {
+    let low = 0;
+    let high = 1;
+    for (let i = 0; i < 30; i++) {
+      u = (low + high) / 2;
+      if (curveX(u) < t) low = u;
+      else high = u;
+    }
+  }
+  return curveY(u);
+}
 
 // (an angle brought into -pi..pi, so the difference of two angles goes the short way round)
 function wrapAngle(a) {
@@ -21709,6 +21741,8 @@ const AimInput = {
   isValid: false,
   fineness: 0, // (how fine the aim is: 0 normal, 1 fully fine)
   isHeadingFine: false, // (whether it's on its way to fully fine, or back to normal)
+  easeFrom: 0, // (the change under way: from this fineness, since easeStart, see FINE_AIM_EASE)
+  easeStart: 0,
   lastUpdate: 0,
   lastFingerAngle: null,
   stillSince: null,
@@ -21720,6 +21754,8 @@ const AimInput = {
     this.isValid = false;
     this.fineness = 0;
     this.isHeadingFine = false;
+    this.easeFrom = 0;
+    this.easeStart = time;
     this.lastUpdate = time;
     this.lastFingerAngle = null;
     this.stillSince = null;
@@ -21778,12 +21814,12 @@ const AimInput = {
     let uiScale = WIDTH / BaseConfig.BASE_WIDTH;
     let pull = Math.hypot(start.x - f.x, start.y - f.y);
     // (a sample can be from a moment before the last frame's update: time only goes forward here)
-    let dt = Math.max(0, now - this.lastUpdate);
     this.lastUpdate = Math.max(this.lastUpdate, now);
     if (pull <= BaseConfig.DRAG_DEADZONE * uiScale) {
       this.isValid = false;
       this.fineness = 0;
       this.isHeadingFine = false;
+      this.easeFrom = 0;
       this.lastFingerAngle = null;
       this.stillSince = null;
       UIState.smoothedDragPos = { x: f.x, y: f.y };
@@ -21800,19 +21836,21 @@ const AimInput = {
       let isQuickSideways = Math.abs(v.x * Math.sin(this.angle) - v.y * Math.cos(this.angle)) > FINE_AIM_DROP_SPEED * uiScale;
       if (this.isHeadingFine) {
         if (isQuickSideways) {
-          this.isHeadingFine = false;
+          this.setHeading(false);
           this.stillSince = null;
         }
       } else if (Math.hypot(v.x, v.y) < FINE_AIM_STILL_SPEED * uiScale) {
         if (this.stillSince === null) this.stillSince = now;
-        if (now - this.stillSince >= FINE_AIM_DELAY_MS) this.isHeadingFine = true;
+        if (now - this.stillSince >= FINE_AIM_DELAY_MS) this.setHeading(true);
       } else {
         this.stillSince = null;
       }
-      // ...and it goes there at its own steady pace, whatever the finger does meanwhile
-      this.fineness = this.isHeadingFine
-        ? Math.min(1, this.fineness + dt / FINE_AIM_RAMP_MS)
-        : Math.max(0, this.fineness - dt / FINE_AIM_DROP_MS);
+      // ...and it goes there along FINE_AIM_EASE, whatever the finger does meanwhile: over FINE_AIM_RAMP_MS to fully fine
+      // or FINE_AIM_DROP_MS back to normal (less, for a change that starts part way)
+      let target = this.isHeadingFine ? 1 : 0;
+      let length = Math.abs(target - this.easeFrom) * (this.isHeadingFine ? FINE_AIM_RAMP_MS : FINE_AIM_DROP_MS);
+      let share = length > 0 ? (this.lastUpdate - this.easeStart) / length : 1;
+      this.fineness = this.easeFrom + (target - this.easeFrom) * getCubicBezierEase(FINE_AIM_EASE, share);
       // The aim turns as the finger turns, slowed by how fine it is: not at all at normal aim, and at full fine aim as if
       // the finger were FINE_AIM_LEVER from the drag's start. In between it slows evenly on a ratio scale (a quarter of the
       // way in is the same step down as the next quarter), as the aim line's dashes shrink (see AIM LINE DASHES).
@@ -21833,6 +21871,13 @@ const AimInput = {
     this.isValid = true;
     UIState.smoothedDragPos = { x: start.x - Math.cos(angle) * pull, y: start.y - Math.sin(angle) * pull };
     this.remember(angle, now);
+  },
+
+  // (a change of heading starts a new ease from wherever the aim is now)
+  setHeading(isFine) {
+    this.isHeadingFine = isFine;
+    this.easeFrom = this.fineness;
+    this.easeStart = this.lastUpdate;
   },
 
   remember(angle, now) {
