@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 73;
+const GAME_VERSION = 74;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -183,7 +183,8 @@ const GAME_CHANGELOG = [
   "v70: The Shredder bonus slot ability is retired for now (a saved run with it gets The Extra Seat). Lifetime stats: no Wins or Losses rows (Win rate says it), 'Average winning run (Classic)' (Classic's wins only), 'Furthest table in Endless' in Bests instead of the Endless section, 'Most spare shots after a win', no 'Largest crystal grown', 'Misc stats' (was 'Games of chance') with 'Monty Hall won after switching' and '...after staying' instead of 'Monty Hall won', and percentages without the counts.",
   "v71: Aiming. Fine aim: hold your aim still for a moment and it switches to fine aim (FINE shows by the cue ball), where moving the finger sideways turns the aim slowly, by the same small amount however far you've pulled back; a quick sideways move goes back to normal aim. The aim line is smoothed by a filter that steadies a slow finger without lagging a fast one (it was a fixed blend that always lagged), every touch sample is used, a second finger no longer moves the aim, and the shot goes where the line showed just before lifting.",
   "v72: When a shot goes, its aim lines (and the Advanced aim and bullet lines) stay on the table for about half a second and then fade out, so you can watch the balls run along them.",
-  "v73: Fine aim comes in gradually and shows in the aim line instead of a FINE tag: the cue ball's aim line starts as three long dashes (normal aim), and while you hold your aim still they split into more and more short dashes as the aim gets finer, in step with it. A quick sideways move merges them back as the aim returns to normal. The aim line now runs from the cue ball's edge to the outline where it will touch."
+  "v73: Fine aim comes in gradually and shows in the aim line instead of a FINE tag: the cue ball's aim line starts as three long dashes (normal aim), and while you hold your aim still they split into more and more short dashes as the aim gets finer, in step with it. A quick sideways move merges them back as the aim returns to normal. The aim line now runs from the cue ball's edge to the outline where it will touch.",
+  "v74: The aim line's dashes are the same length all along it again: long at normal aim, shrinking to the usual short dashes as the aim gets fine (not a set 3 dashes stretched to fit). Fine aim is a two-way switch with smooth changes: an aim starts normal, heads to fully fine once you hold still a moment and gets there however you move, and a quick sideways move sends it all the way back to normal until you hold still again (in v73 a quick move could leave it partway)."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -17372,7 +17373,7 @@ function getHowToPlay() {
   return {
     classic: [
       "Drag anywhere to shoot the white cue ball. Pocket the red target ball to win, and avoid pocketing the blue penalty balls.",
-      "Hold your aim still and it gets finer: the aim line's three long dashes split into many as small moves turn it more and more slowly. A quick sideways move takes it back to normal.",
+      "Hold your aim still and it gets finer: the aim line's long dashes shrink as small moves turn it more and more slowly. A quick sideways move takes it back to normal until you hold still again.",
       "Each table comes with a new card that changes the rules of the game. Press the Take button to use it with more tables.",
       "Each card has a random duration, which is the number of tables it will stay in your hand before it leaves.",
       "Lots of cards can destroy blue balls, which will earn cash to be spent in the shop.",
@@ -20194,22 +20195,16 @@ function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
   ctx.restore();
 }
 
-// ---- AIM LINE DASHES (v73): the cue ball's aim line shows how fine the aim is (see AIM INPUT: FINE AIM). At normal aim
-// it's AIM_DASH_NORMAL_COUNT long dashes; fully fine, it's the short dashes the other aim lines have (AIM_DASH_FINE). In
-// between, the dashes multiply in step with the aim slowing down (both go evenly on a ratio scale), so holding the aim
-// still shows them multiplying as it gets finer, and a quick move shows them merging back. The dashes fill the line from
-// the cue ball's edge to the ball outline where it will touch, ending on a dash (exactly, at either end of the scale).
-const AIM_DASH_NORMAL_COUNT = 3;
-const AIM_DASH_NORMAL_GAP_SHARE = 0.2; // (each gap, as a share of a dash and its gap, at normal aim)
+// ---- AIM LINE DASHES (v73, v74): the cue ball's aim line shows how fine the aim is (see AIM INPUT: FINE AIM). Its dashes
+// keep the same length all along the line, however long it is (as every aim line's do), but that length depends on how
+// fine the aim is: long dashes (AIM_DASH_NORMAL) at normal aim, shrinking to the short dashes the other aim lines have
+// (AIM_DASH_FINE) as it gets fully fine, and growing back as it returns to normal. They shrink in step with the aim
+// slowing down (both evenly on a ratio scale). The line runs from the cue ball's edge to the ball outline where it will
+// touch, starting with a dash at the cue ball. (In v73 the line had exactly 3 dashes at normal aim, stretched to fit.)
+const AIM_DASH_NORMAL = [32, 10]; // (a dash and a gap, at normal aim)
 const AIM_DASH_FINE = [8, 6]; // (a dash and a gap, fully fine)
-function getAimLineDash(length, fineness) {
-  let finePeriod = AIM_DASH_FINE[0] + AIM_DASH_FINE[1];
-  let fineCount = Math.max(AIM_DASH_NORMAL_COUNT * 2, Math.round(length / finePeriod));
-  let count = AIM_DASH_NORMAL_COUNT * Math.pow(fineCount / AIM_DASH_NORMAL_COUNT, fineness);
-  let gapShare = AIM_DASH_NORMAL_GAP_SHARE + (AIM_DASH_FINE[1] / finePeriod - AIM_DASH_NORMAL_GAP_SHARE) * fineness;
-  // (count dashes and one gap fewer fill the length)
-  let period = length / (count - gapShare);
-  return [period * (1 - gapShare), period * gapShare];
+function getAimLineDash(fineness) {
+  return [0, 1].map((k) => AIM_DASH_NORMAL[k] * Math.pow(AIM_DASH_FINE[k] / AIM_DASH_NORMAL[k], fineness));
 }
 
 // The aim lines from each cue ball along the aim (dirX, dirY), and the Advanced aim card's predictions and the bullet
@@ -20259,7 +20254,7 @@ function drawAimLines(shooters, dirX, dirY, aimInk) {
     ctx.lineWidth = 3.5; // (the aim lines: thick enough to notice)
     ctx.strokeStyle = withAlpha(aimInk, 0.7);
     if (lineLength > 1) {
-      ctx.setLineDash(getAimLineDash(lineLength, AimInput.fineness));
+      ctx.setLineDash(getAimLineDash(AimInput.fineness));
       ctx.beginPath();
       ctx.moveTo(startX + dirX * rim, startY + dirY * rim);
       ctx.lineTo(endX - dirX * rim, endY - dirY * rim);
@@ -21663,14 +21658,17 @@ canvas.addEventListener("pointerdown", (e) => {
 //   quick swing of the aim doesn't trail behind it. (It replaced a fixed blend, AIM_SMOOTHING, that always lagged about
 //   a tenth of a second, which made small corrections overshoot.) Every touch sample is used, including the extra ones
 //   a 120Hz screen reports between frames (getCoalescedEvents), and only the finger that started the aim moves it.
-// - FINE AIM: holding the aim still makes it finer, smoothly: after FINE_AIM_DELAY_MS it slows over FINE_AIM_RAMP_MS from
-//   normal (the aim follows the finger's direction) to full fine aim, where moving the finger sideways turns the aim by a
-//   small fixed amount (see FINE_AIM_LEVER), the same however far the finger has pulled back, so soft shots can be aimed
-//   as finely as hard ones. Moving slowly keeps it as fine as it is; pulling in or out still sets the power as usual. A
-//   quick sideways move (faster than FINE_AIM_DROP_SPEED) takes it back to normal over FINE_AIM_DROP_MS, and the aim then
-//   catches up with the finger as the finger turns (FINE_AIM_REJOIN), so it never jumps. How fine the aim is shows in the
-//   cue ball's aim line, whose dashes multiply as it gets finer (see AIM LINE DASHES). (In v71-v72 fine aim switched on
-//   all at once after a 0.4s hold, with a FINE tag by the cue ball.)
+// - FINE AIM: an aim starts normal, following the finger's direction one to one. Once the finger has been still (slower
+//   than FINE_AIM_STILL_SPEED) for FINE_AIM_DELAY_MS, the aim heads for fine aim and slows smoothly over FINE_AIM_RAMP_MS
+//   to full fine aim, where moving the finger sideways turns the aim by a small fixed amount (see FINE_AIM_LEVER), the
+//   same however far the finger has pulled back, so soft shots can be aimed as finely as hard ones. Once it's heading for
+//   fine aim it gets there, however the finger moves meanwhile, unless the finger moves quickly across the aim (faster
+//   than FINE_AIM_DROP_SPEED: pulling in or out for power doesn't count). That sends it back to normal, smoothly over
+//   FINE_AIM_DROP_MS and all the way, and it stays normal until the finger is still again. Back at normal, the aim catches
+//   up with the finger's own direction during quick moves across the aim (FINE_AIM_REJOIN), so it never jumps, and slow
+//   normal aiming is exactly one to one. How fine the aim is shows in the cue
+//   ball's aim line, whose dashes shrink as it gets finer (see AIM LINE DASHES). (In v71-v72 fine aim switched on all at
+//   once after a 0.4s hold, with a FINE tag by the cue ball; in v73 how fine it was followed the finger's speed.)
 // - RELEASE AIM: lifting a thumb off the screen nudges it, so a shot's DIRECTION is the aim line as it was shown
 //   RELEASE_AIM_LOOKBACK_MS before the finger lifted. Its STRENGTH still comes from where the finger lifted, so the
 //   pull's length is unchanged. A drag with nothing shown from that long ago (one quick flick), or whose aim then was
@@ -21684,14 +21682,14 @@ const AIM_FILTER_SPEED_CUTOFF = 1.0; // (Hz: the smoothing of the finger speed t
 const AIM_SPEED_WINDOW_MS = 120; // (fine aim measures the finger's speed over this long)
 const FINE_AIM_DELAY_MS = 100; // (held still this long, the aim starts getting finer...)
 const FINE_AIM_RAMP_MS = 500; // (...and is fully fine this much later)
-const FINE_AIM_DROP_MS = 150; // (moving quickly across the aim takes it from fully fine back to normal in this long)
+const FINE_AIM_DROP_MS = 150; // (a quick move across the aim takes it from fully fine back to normal in this long)
 const FINE_AIM_STILL_SPEED = 40; // (slower than this counts as holding still)
-const FINE_AIM_DROP_SPEED = 250; // (moving sideways faster than this makes the aim less fine)
+const FINE_AIM_DROP_SPEED = 250; // (moving sideways faster than this sends the aim back to normal)
 // In full fine aim the aim turns as if the finger were this far from the drag's start: one table unit sideways (half a point
 // of finger movement) turns it about 0.06 degrees. Normal aim turns 0.2 degrees for that at a full pull, over a degree
 // at a soft one.
 const FINE_AIM_LEVER = 1000;
-const FINE_AIM_REJOIN = 0.6; // (back at normal aim, the gap between the aim and the finger closes by this share of each turn of the finger)
+const FINE_AIM_REJOIN = 0.6; // (back at normal aim, the gap between the aim and the finger closes by this share of each quick turn of the finger)
 
 // (an angle brought into -pi..pi, so the difference of two angles goes the short way round)
 function wrapAngle(a) {
@@ -21710,6 +21708,7 @@ const AimInput = {
   angle: 0, // (the shown aim's direction, while isValid: pulled past the deadzone)
   isValid: false,
   fineness: 0, // (how fine the aim is: 0 normal, 1 fully fine)
+  isHeadingFine: false, // (whether it's on its way to fully fine, or back to normal)
   lastUpdate: 0,
   lastFingerAngle: null,
   stillSince: null,
@@ -21720,6 +21719,7 @@ const AimInput = {
     this.filter = { x: pos.x, y: pos.y, vx: 0, vy: 0, t: time };
     this.isValid = false;
     this.fineness = 0;
+    this.isHeadingFine = false;
     this.lastUpdate = time;
     this.lastFingerAngle = null;
     this.stillSince = null;
@@ -21783,6 +21783,7 @@ const AimInput = {
     if (pull <= BaseConfig.DRAG_DEADZONE * uiScale) {
       this.isValid = false;
       this.fineness = 0;
+      this.isHeadingFine = false;
       this.lastFingerAngle = null;
       this.stillSince = null;
       UIState.smoothedDragPos = { x: f.x, y: f.y };
@@ -21793,25 +21794,34 @@ const AimInput = {
 
     let angle = fingerAngle; // (just out of the deadzone, the aim starts where the finger points)
     if (this.isValid && this.lastFingerAngle !== null) {
-      // How fine the aim is: finer while the finger is held still, as it was while it moves slowly, less fine while it
-      // moves quickly across the aim (pulling in or out for power doesn't count)
+      // Which way the aim is heading: to fine aim once the finger has been still a moment, back to normal on a quick move
+      // across the aim (see FINE AIM above)...
       let v = this.getFingerVelocity(now);
-      if (Math.hypot(v.x, v.y) < FINE_AIM_STILL_SPEED * uiScale) {
+      let isQuickSideways = Math.abs(v.x * Math.sin(this.angle) - v.y * Math.cos(this.angle)) > FINE_AIM_DROP_SPEED * uiScale;
+      if (this.isHeadingFine) {
+        if (isQuickSideways) {
+          this.isHeadingFine = false;
+          this.stillSince = null;
+        }
+      } else if (Math.hypot(v.x, v.y) < FINE_AIM_STILL_SPEED * uiScale) {
         if (this.stillSince === null) this.stillSince = now;
-        if (now - this.stillSince >= FINE_AIM_DELAY_MS) this.fineness = Math.min(1, this.fineness + dt / FINE_AIM_RAMP_MS);
+        if (now - this.stillSince >= FINE_AIM_DELAY_MS) this.isHeadingFine = true;
       } else {
         this.stillSince = null;
-        let sideways = Math.abs(v.x * Math.sin(this.angle) - v.y * Math.cos(this.angle));
-        if (sideways > FINE_AIM_DROP_SPEED * uiScale) this.fineness = Math.max(0, this.fineness - dt / FINE_AIM_DROP_MS);
       }
+      // ...and it goes there at its own steady pace, whatever the finger does meanwhile
+      this.fineness = this.isHeadingFine
+        ? Math.min(1, this.fineness + dt / FINE_AIM_RAMP_MS)
+        : Math.max(0, this.fineness - dt / FINE_AIM_DROP_MS);
       // The aim turns as the finger turns, slowed by how fine it is: not at all at normal aim, and at full fine aim as if
       // the finger were FINE_AIM_LEVER from the drag's start. In between it slows evenly on a ratio scale (a quarter of the
-      // way in is the same step down as the next quarter), as the aim line's dashes multiply (see AIM LINE DASHES).
+      // way in is the same step down as the next quarter), as the aim line's dashes shrink (see AIM LINE DASHES).
       let turn = wrapAngle(fingerAngle - this.lastFingerAngle);
       let slowest = Math.min(1, pull / (FINE_AIM_LEVER * uiScale));
       angle = this.angle + turn * Math.pow(slowest, this.fineness);
-      // Back at normal aim, the aim catches up with the finger's own direction as the finger turns (never by itself)
-      if (this.fineness === 0) {
+      // Back at normal aim, the aim catches up with the finger's own direction during quick moves across the aim (never by
+      // itself, and not during slow moves, so slow normal aiming is exactly one to one)
+      if (this.fineness === 0 && isQuickSideways) {
         let offset = wrapAngle(angle - fingerAngle);
         let step = Math.abs(turn) * FINE_AIM_REJOIN;
         offset = Math.abs(offset) <= step ? 0 : offset - Math.sign(offset) * step;
