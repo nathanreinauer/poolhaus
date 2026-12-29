@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 80;
+const GAME_VERSION = 82;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -190,7 +190,9 @@ const GAME_CHANGELOG = [
   "v77: Fire is halftone: one colour (red, or yellow on the shop's blue table), drawn as dots on a print-like grid, big where it's fresh and tiny where it's dying, with patches of fire as dot screens. New: when a shot will surely sink a target ball, a chime plays the moment you lift your finger, a quicker, whole-step-lower echo of the win (or trick shot) sound it's about to make. Aim line dashes: 16/8 at normal aim, 8/6 fully fine.",
   "v78: The sure-shot chime is now a simple aim chirp: a little two-note chirp as your finger lifts whenever the enhanced aim line (worked out for every shot, shown or not) runs the target ball into a pocket, whether or not the ball actually goes in.",
   "v79: The aim chirp is louder (the game's usual loudness) and fuller. Fire's halftone dots are twice as big: fresh flames and the middles of fire patches now run together, breaking into dots at their edges.",
-  "v80: The aim chirp is gone. Fire on the table is now a grid of hidden 'sequins' over the whole felt (12 units apart, every other row shifted half a dot): a burning ball, a burned or blown-up ball, a fire zone or a bullet's fire trail turns on the sequins under it, and each one flips on as it lights. A lit sequin is one solid dot, evenly spaced with a gap round it so the dots really show (a fire zone's are bigger; until now patches were see-through screens of dots fading to their edges); flames are bigger dots again on the same grid, 12 apart (was 6.5). Gameplay: a ball or bullet catches fire when it touches a lit sequin (about the same reach as before); a burning ball lights a band as wide as itself all along its path, with no gaps; a bullet's trail is a solid thin line (BULLET_TRAIL_SPACING 12, BULLET_TRAIL_MAX 500 sequins); there's no 500-patch limit any more. Fire carried to the next table is kept or lost in blocks of 3 by 3 sequins, each with the same 25% chance (each round patch rolled for itself before). Fire moved to a table of another size now stretches with it. Old saves' fire is turned into sequins."
+  "v80: The aim chirp is gone. Fire on the table is now a grid of hidden 'sequins' over the whole felt (12 units apart, every other row shifted half a dot): a burning ball, a burned or blown-up ball, a fire zone or a bullet's fire trail turns on the sequins under it, and each one flips on as it lights. A lit sequin is one solid dot, evenly spaced with a gap round it so the dots really show (a fire zone's are bigger; until now patches were see-through screens of dots fading to their edges); flames are bigger dots again on the same grid, 12 apart (was 6.5). Gameplay: a ball or bullet catches fire when it touches a lit sequin (about the same reach as before); a burning ball lights a band as wide as itself all along its path, with no gaps; a bullet's trail is a solid thin line (BULLET_TRAIL_SPACING 12, BULLET_TRAIL_MAX 500 sequins); there's no 500-patch limit any more. Fire carried to the next table is kept or lost in blocks of 3 by 3 sequins, each with the same 25% chance (each round patch rolled for itself before). Fire moved to a table of another size now stretches with it. Old saves' fire is turned into sequins.",
+  "v81: Fire sequins grow in from nothing as they light (in v80 they flipped on from edge-on, which looked like a sideways flip), and shrink away to nothing under No more fire. Fire is now part of the felt: the table text (tips, labels, the shop's prices and so on) reads over the lit sequins and their flames, and pockets, aim lines and everything else on the table go over fire too (it was drawn over all of them, just under the balls). Looks only: no gameplay change.",
+  "v82: Fine aim takes twice as long to settle in (FINE_AIM_RAMP_MS 1200, was 600; it still starts after 0.5s held still). Card category shapes: Meta (red) is now a circle, Utility (yellow) a square, Money (green) a diamond, Destructive (blue) a triangle; Ban Me keeps its cross. Fire sequins are 1.5 times bigger and twice as far apart (24 units). Gameplay: a sequin now stands for 4 times the area, so fire's edges are coarser, but its reach is about the same on average; flames per area are unchanged; a bullet trail keeps at most 250 sequins (as long as v80-v81's 500); fire carries over in blocks of 2 by 2 sequins (about the same size as before). Fire saved by v80-v81 moves onto the new grid."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -1166,7 +1168,7 @@ const BaseConfig = {
   // behind it, every BULLET_TRAIL_SPACING units it flies, burning until the table ends (at most BULLET_TRAIL_MAX trail
   // sequins at once: see leaveBulletFireTrails. Until v80, a round patch every 30 units, at most 300 patches)
   BULLET_TRAIL_SPACING: 12,
-  BULLET_TRAIL_MAX: 500,
+  BULLET_TRAIL_MAX: 250, // (v82: was 500 sequins, half as far apart)
   // Fire zones card: a destroyed blue ball leaves fire this many times its own size, burning until the table ends
   FIRE_ZONE_SIZE: 3,
   // The chance each block of fire on a table has of burning again on the next table (see FIRE CARRIES OVER)
@@ -1493,11 +1495,13 @@ function getCashCap() {
 // ---- CARD CATEGORIES: each one's color, name and shape (shown on the card's band, the setup screen's chips and the
 // shop's cards). This is the only place they're defined: the page's .cat-* rules are generated from it (see
 // applyCategoryStyles) and the shop's cards on the canvas read it (see SHOP CARDS).
+// (v82: Meta is a circle, Utility a square, Money a diamond and Destructive a triangle; until then Meta was a square,
+// Utility a triangle, Money a circle and Destructive a diamond. Ban Me has always been a cross)
 const CategoryConfig = {
-  meta: { color: THEME.red, class: "cat-meta", name: "Meta", shape: "square" },
-  utility: { color: THEME.yellow, class: "cat-utility", name: "Utility", shape: "triangle" },
-  money: { color: THEME.green, class: "cat-money", name: "Money", shape: "circle" },
-  anti_blue: { color: THEME.blue, class: "cat-anti_blue", name: "Destructive", shape: "diamond" },
+  meta: { color: THEME.red, class: "cat-meta", name: "Meta", shape: "circle" },
+  utility: { color: THEME.yellow, class: "cat-utility", name: "Utility", shape: "square" },
+  money: { color: THEME.green, class: "cat-money", name: "Money", shape: "diamond" },
+  anti_blue: { color: THEME.blue, class: "cat-anti_blue", name: "Destructive", shape: "triangle" },
   ban_me: { color: THEME.white, class: "cat-ban_me", name: "Ban Me", shape: "cross" }
 };
 // ---- THE SHOP's layout (the "dealt cards" design): the exit at the top, with its label beside it; then the four
@@ -3885,7 +3889,7 @@ const UIState = {
 };
 
 // ---- FIRE SEQUINS STATE: the grid of sequins that holds the table's fire, and its sizes (see FIRE SEQUINS)
-const FIRE_CELL_SPACING = 12; // (table units between sequins; a ball is about two and a half across)
+const FIRE_CELL_SPACING = 24; // (table units between sequins, about a ball across; v82, was 12)
 const FIRE_CELL_ROW = (FIRE_CELL_SPACING * Math.sqrt(3)) / 2; // (rows are this far apart, so every sequin has six even neighbours)
 const FIRE_SCORCH = 1;
 const FIRE_ZONE = 2;
@@ -3893,9 +3897,11 @@ const FIRE_TRAIL = 3;
 const FIRE_KIND_RANK = [0, 2, 3, 1]; // (fire lit over fire: a zone beats a scorch mark, which beats a trail)
 // (the chance each step of a flame rising from one lit sequin, by kind: about what the old patches gave for the same
 // area of fire)
-const FIRE_CELL_FLAME_RATE = [0, 0.0025, 0.006, 0.009];
+// (v82: 4 times v80's for patches, twice for a trail's line: each sequin now stands for 4 times the area, and a line
+// of them for twice the length)
+const FIRE_CELL_FLAME_RATE = [0, 0.01, 0.024, 0.018];
 const FIRE_FADE_STEPS = 60; // (the "No more fire" hazard: each lit sequin goes out a second after it's lit or the hazard comes)
-const FIRE_CARRY_BLOCK = 3; // (fire carries over in blocks of 3 by 3 sequins: see captureCarriedFire)
+const FIRE_CARRY_BLOCK = 2; // (fire carries over in blocks of 2 by 2 sequins, see captureCarriedFire; v80-v81: 3 by 3)
 
 const FireGrid = {
   width: 0, // (the table size the grid was laid out for: see syncFireGrid)
@@ -3910,7 +3916,7 @@ const FireGrid = {
   trailCount: 0,
   trailOwner: new Map(), // trail sequin -> the bullet that lit it
   fading: new Map(), // sequin -> steps left ("No more fire")
-  flips: [], // sequins still flipping on: { cell, at } (see drawFireCells)
+  growing: [], // sequins still growing in: { cell, at } (see drawFireCells)
   baked: new Uint8Array(0), // drawn on the cached layer
   drawVersion: 0 // bumped when the cached layer must be drawn again from scratch
 };
@@ -14938,7 +14944,7 @@ function resetFireLists() {
   FireGrid.trailCount = 0;
   FireGrid.trailOwner.clear();
   FireGrid.fading.clear();
-  FireGrid.flips = [];
+  FireGrid.growing = [];
   FireGrid.drawVersion++;
 }
 // (puts out all the table's fire: a new table, the menu, a reset)
@@ -14989,9 +14995,9 @@ function isFireCellOnFelt(x, y) {
   const cushion = BaseConfig.CUSHION_DEPTH * BaseConfig.CHUNK_SCALE;
   return x >= cushion && x <= WIDTH - cushion && y >= cushion && y <= HEIGHT - cushion;
 }
-// Turns on one sequin (or makes a lit one a stronger kind). flip: it flips on where it can be seen (see drawFireCells);
-// fire put back on a table (a reload, a reset, a new table) is simply there.
-function lightFireCell(cell, kind, owner, flip) {
+// Turns on one sequin (or makes a lit one a stronger kind). grow: it grows in from nothing where it can be seen (see
+// drawFireCells); fire put back on a table (a reload, a reset, a new table) is simply there.
+function lightFireCell(cell, kind, owner, grow) {
   const G = FireGrid;
   const old = G.cells[cell];
   if (old) {
@@ -15012,7 +15018,7 @@ function lightFireCell(cell, kind, owner, flip) {
     G.trailOrder.push(cell);
     if (owner != null) G.trailOwner.set(cell, owner);
   }
-  if (flip) G.flips.push({ cell, at: performance.now() });
+  if (grow) G.growing.push({ cell, at: performance.now() });
 }
 function putOutFireCell(cell) {
   const G = FireGrid;
@@ -15085,7 +15091,7 @@ function spawnFireCellFlames() {
   }
 }
 // (each step under the "No more fire" hazard: every lit sequin goes out FIRE_FADE_STEPS after it was lit or the hazard
-// came, flipping off as it goes. If the hazard goes (a ban), what's left burns on)
+// came, shrinking away to nothing as it goes. If the hazard goes (a ban), what's left burns on)
 function fadeFireCells(isNoFireHazard) {
   const G = FireGrid;
   if (!isNoFireHazard) {
@@ -16675,18 +16681,18 @@ function drawLightning() {
 // ---- HALFTONE FIRE (v77; on the sequins since v80): fire is one solid colour, drawn as dots like a print, on the same
 // grid as the table's fire sequins (see FIRE SEQUINS), and like a print its strength is in the size of the dots. A lit
 // sequin is a dot SEQUIN_SIZE of the grid across, a fire zone's a bigger ZONE_SEQUIN_SIZE (nearly touching, so it reads
-// as dangerous), and it flips on as it lights: it opens from edge-on to round, a little big at first, as if catching
-// the light (see drawFireCells); under the "No more fire" hazard it flips off again. A flame is a bigger dot again on
-// the sequin it's over, sized by how fresh it is (FLAME_DOT_SIZE of the grid when new, shrinking as it burns out; where
-// flames share a sequin, the biggest shows), so flames flicker over the fire and rise off a burning ball. The colour is
-// red, or yellow where red would vanish into the table (the shop's blue felt, the main menu's green): see
-// getFireColour. (Until v77 flames were round, yellow while new and red as they aged, over a faint ink scorch. Until
-// v80 the dots were on a finer grid, 6.5 apart, and patches of fire were see-through screens of dots fading out to
-// their edges.)
-const SEQUIN_SIZE = 0.38; // (a lit sequin's radius, as a share of FIRE_CELL_SPACING: a clear gap between them)
-const ZONE_SEQUIN_SIZE = 0.46; // (a fire zone's sequins)
-const FLAME_DOT_SIZE = 0.6; // (a fresh flame's radius, as a share of FIRE_CELL_SPACING: fresh flames run together)
-const SEQUIN_FLIP_MS = 180; // (how long a sequin takes to flip on)
+// as dangerous), and it grows in from nothing as it lights (see drawFireCells); under the "No more fire" hazard it
+// shrinks away again. (In v80 it flipped on, opening from edge-on, which read as a sideways flip.) A flame is a bigger
+// dot again on the sequin it's over, sized by how fresh it is (FLAME_DOT_SIZE of the grid when new, shrinking as it
+// burns out; where flames share a sequin, the biggest shows), so flames flicker over the fire and rise off a burning
+// ball. The colour is red, or yellow where red would vanish into the table (the shop's blue felt, the main menu's
+// green): see getFireColour. (Until v77 flames were round, yellow while new and red as they aged, over a faint ink
+// scorch. Until v80 the dots were on a finer grid, 6.5 apart, and patches of fire were see-through screens of dots
+// fading out to their edges.)
+const SEQUIN_SIZE = 0.285; // (a lit sequin's radius, as a share of FIRE_CELL_SPACING: a clear gap between them)
+const ZONE_SEQUIN_SIZE = 0.345; // (a fire zone's sequins. v82: both 1.5 times v81's size, 2 times as far apart)
+const FLAME_DOT_SIZE = 0.45; // (a fresh flame's radius, as a share of FIRE_CELL_SPACING: v82, 1.5 times v81's size)
+const SEQUIN_GROW_MS = 180; // (how long a sequin takes to grow in)
 // (how big a lit sequin of this kind is drawn, in table units)
 function getSequinRadius(kind) {
   return FIRE_CELL_SPACING * (kind === FIRE_ZONE ? ZONE_SEQUIN_SIZE : SEQUIN_SIZE);
@@ -16718,7 +16724,9 @@ function getFireColour() {
   return fireColourFor.colour;
 }
 
-function drawFire() {
+// (advance: move the flames on a frame as well as drawing them. Once a frame, and only once: on the dark table they're
+// drawn a second time, over the darkness, without moving: see TABLE LAYERS)
+function drawFire(advance = true) {
   let hasActive = false;
   for (let i = 0; i < UIState.firePool.length; i++) {
     if (UIState.firePool[i].active) {
@@ -16736,13 +16744,14 @@ function drawFire() {
     let p = UIState.firePool[i];
     if (!p.active) continue;
 
-    p.x += p.vx * fs;
-    p.y += p.vy * fs;
-    p.life -= p.decay * fs;
-
-    if (p.life <= 0) {
-      p.active = false;
-      continue;
+    if (advance) {
+      p.x += p.vx * fs;
+      p.y += p.vy * fs;
+      p.life -= p.decay * fs;
+      if (p.life <= 0) {
+        p.active = false;
+        continue;
+      }
     }
 
     let row = Math.round(p.y / rowHeight);
@@ -16766,11 +16775,11 @@ function drawFire() {
   ctx.restore();
 }
 
-// The lit sequins (see FIRE SEQUINS). There can be thousands, so the ones that have finished flipping on are drawn once
+// The lit sequins (see FIRE SEQUINS). There can be thousands, so the ones that have finished growing in are drawn once
 // onto their own layer, in table units, and that layer is laid on the table each frame: a sequin is added to it as it
-// finishes flipping, and it's drawn again from scratch only when sequins go out (a new table, a reset, the oldest
+// finishes growing, and it's drawn again from scratch only when sequins go out (a new table, a reset, the oldest
 // bullet trail past BULLET_TRAIL_MAX) or turn a different strength, the table's size or the fire's colour changes, or
-// the "No more fire" hazard starts putting them out. Sequins still flipping on, or flipping off under that hazard, are
+// the "No more fire" hazard starts putting them out. Sequins still growing in, or shrinking away under that hazard, are
 // drawn over the layer each frame.
 let fireLayer = null;
 let fireLayerState = { version: -1, width: 0, height: 0, colour: null, cells: null };
@@ -16787,20 +16796,19 @@ function fillSequins(layerCtx, cells, colour) {
   });
   layerCtx.fill();
 }
-// (a sequin part-way round, open by share 0 to 1: an upright ellipse, narrowest edge-on. Turning on, it's a little
-// big while it turns (pop 0.3: 30% bigger edge-on), as if it caught the light)
-function addTurnedSequin(x, y, radius, open, pop) {
-  open = Math.max(0, Math.min(1, open));
-  const ry = radius * (1 + pop * (1 - open));
-  const rx = ry * Math.max(0.08, Math.sin((Math.PI / 2) * open));
-  ctx.moveTo(x + rx, y);
-  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+// (a sequin part-grown, by share 0 (nothing) to 1 (full size): quick at first, easing into its full size)
+function addGrowingSequin(x, y, radius, share) {
+  share = Math.max(0, Math.min(1, share));
+  const r = radius * (1 - (1 - share) ** 3);
+  if (r <= 0) return;
+  ctx.moveTo(x + r, y);
+  ctx.arc(x, y, r, 0, Math.PI * 2);
 }
 function drawFireCells() {
   syncFireGrid();
   const G = FireGrid;
   if (G.lit.length === 0) {
-    G.flips = [];
+    G.growing = [];
     return;
   }
   if (!fireLayer) fireLayer = document.createElement("canvas");
@@ -16809,16 +16817,16 @@ function drawFireCells() {
   const colour = getFireColour();
   const now = performance.now();
 
-  // (sequins still flipping on; those done this frame go onto the layer)
-  const flipping = new Map();
-  const doneFlipping = [];
-  G.flips = G.flips.filter((f) => {
-    if (!G.cells[f.cell] || G.fading.has(f.cell)) return false;
-    if (now - f.at >= SEQUIN_FLIP_MS || now < f.at) {
-      doneFlipping.push(f.cell);
+  // (sequins still growing in; those done this frame go onto the layer)
+  const growing = new Map();
+  const doneGrowing = [];
+  G.growing = G.growing.filter((g) => {
+    if (!G.cells[g.cell] || G.fading.has(g.cell)) return false;
+    if (now - g.at >= SEQUIN_GROW_MS || now < g.at) {
+      doneGrowing.push(g.cell);
       return false;
     }
-    flipping.set(f.cell, (now - f.at) / SEQUIN_FLIP_MS);
+    growing.set(g.cell, (now - g.at) / SEQUIN_GROW_MS);
     return true;
   });
 
@@ -16838,9 +16846,9 @@ function drawFireCells() {
     layerCtx.setTransform(1, 0, 0, 1, 0, 0);
     layerCtx.clearRect(0, 0, fireLayer.width, fireLayer.height);
     G.baked.fill(0);
-    toBake = G.lit.filter((cell) => !flipping.has(cell) && !G.fading.has(cell));
+    toBake = G.lit.filter((cell) => !growing.has(cell) && !G.fading.has(cell));
   } else {
-    toBake = doneFlipping.filter((cell) => !G.baked[cell] && G.cells[cell] && !G.fading.has(cell));
+    toBake = doneGrowing.filter((cell) => !G.baked[cell] && G.cells[cell] && !G.fading.has(cell));
   }
   if (toBake.length > 0) {
     layerCtx.setTransform(fireLayer.width / WIDTH, 0, 0, fireLayer.height / HEIGHT, 0, 0);
@@ -16853,16 +16861,16 @@ function drawFireCells() {
   ctx.globalAlpha = Math.min(1, BaseConfig.SCORCH_OPACITY);
   ctx.drawImage(fireLayer, 0, 0, WIDTH, HEIGHT);
 
-  // Flipping on: opening from edge-on, a little big as it turns. Flipping off ("No more fire"): closing to edge-on.
-  // (All in one fill: the sequins are one solid colour)
-  if (flipping.size > 0 || G.fading.size > 0) {
+  // Growing in from nothing as they light; shrinking away to nothing under "No more fire". (All in one fill: the
+  // sequins are one solid colour)
+  if (growing.size > 0 || G.fading.size > 0) {
     ctx.fillStyle = colour;
     ctx.beginPath();
-    flipping.forEach((share, cell) => {
-      addTurnedSequin(getFireCellX(cell), getFireCellY(cell), getSequinRadius(G.cells[cell]), share, 0.3);
+    growing.forEach((share, cell) => {
+      addGrowingSequin(getFireCellX(cell), getFireCellY(cell), getSequinRadius(G.cells[cell]), share);
     });
     G.fading.forEach((left, cell) => {
-      addTurnedSequin(getFireCellX(cell), getFireCellY(cell), getSequinRadius(G.cells[cell]), left / FIRE_FADE_STEPS, 0);
+      addGrowingSequin(getFireCellX(cell), getFireCellY(cell), getSequinRadius(G.cells[cell]), left / FIRE_FADE_STEPS);
     });
     ctx.fill();
   }
@@ -21426,7 +21434,7 @@ function drawFrame() {
   }
 
   // Dark-table hazard ("Blue balls are invisible in the dark"): the darkness covers the table and the balls. All
-  // lightning and fire, explosions, the HUD text, trivia and aiming aids are
+  // lightning, flames, explosions, the HUD text, trivia and aiming aids are
   // drawn on top of it instead, so they stay visible in the dark. A lightning
   // strike's flash also lifts the darkness for a moment, like it lights the table.
   const lightsOut = isLightsOutActive();
@@ -21440,9 +21448,13 @@ function drawFrame() {
   // of the table (balls over text) go back on top of that (see captureLitScene / drawLitScene). Page-level overlays
   // (notifications, the "Tap..." prompts, the end screens) are not table text: they go on top, at the end.
   // tLayers.js checks this, by the pixels, on a normal and a dark table.
-  // The only things under the table text are part of the felt itself (drawFelt): the win rings (see WIN RINGS), which
-  // ripple across the felt under everything on the table, and the lightning footprints.
+  // The only things under the table text are part of the felt itself: the win rings (see WIN RINGS), which ripple
+  // across the felt under everything on the table, and the lightning footprints (both drawFelt), and fire (v81): the
+  // lit fire sequins and their flames are part of the felt too, so the text reads over them, and pockets, holes and
+  // everything else on the table go over them. (They used to be drawn over the text, just under the balls.)
   drawFelt();
+  drawFireCells();
+  drawFire(); // (the flames move on here, once a frame; on the dark table they're drawn again over the darkness, below)
   drawOverlayText();
   drawTrivia();
   drawPockets();
@@ -21457,8 +21469,6 @@ function drawFrame() {
   if (!lightsOut) AimAfterglow.draw(); // (see AIM LINE AFTERGLOW)
   if (!lightsOut) drawDragVector();
   drawDyingBalls();
-  drawFireCells();
-  if (!lightsOut) drawFire();
   if (!lightsOut) drawRedHints();
   drawOrbitGhosts(); // (the orbit bullets at rest: under the balls, see ORBIT BULLETS)
   UIState.isDrawingDarkTable = lightsOut;
@@ -21470,14 +21480,15 @@ function drawFrame() {
   drawRain();
 
   if (lightsOut) {
-    // (the table as drawn so far, text and balls and all, plus the hidden blue balls; then the darkness; then the text
-    // again, readable over the darkness; then the lit spots of the table back on top: see TABLE LAYERS)
+    // (the table as drawn so far, text and balls and all, plus the hidden blue balls; then the darkness; then the flames,
+    // glowing in the dark (still under the text); then the text again, readable over the darkness; then the lit spots
+    // of the table back on top: see TABLE LAYERS)
     captureLitScene(props);
     drawLightsOut(lightningFlash);
+    drawFire(false);
     drawTableTextInTheDark();
     drawLitScene(lightningFlash);
     drawLightning();
-    drawFire();
     drawShockwaves();
     AimAfterglow.draw();
     drawDragVector();
@@ -22103,7 +22114,7 @@ const AIM_FILTER_BETA = 0.015; // (how quickly the smoothing eases off as the fi
 const AIM_FILTER_SPEED_CUTOFF = 1.0; // (Hz: the smoothing of the finger speed the filter goes by)
 const AIM_SPEED_WINDOW_MS = 120; // (fine aim measures the finger's speed over this long)
 const FINE_AIM_DELAY_MS = 500; // (held still this long, the aim starts getting finer...)
-const FINE_AIM_RAMP_MS = 600; // (...and is fully fine this much later)
+const FINE_AIM_RAMP_MS = 1200; // (...and is fully fine this much later: v82, was 600)
 const FINE_AIM_DROP_MS = 150; // (a quick move across the aim takes it from fully fine back to normal in this long)
 const FINE_AIM_STILL_SPEED = 40; // (slower than this counts as holding still)
 const FINE_AIM_DROP_SPEED = 250; // (moving sideways faster than this sends the aim back to normal)
