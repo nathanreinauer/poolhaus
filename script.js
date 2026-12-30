@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 92;
+const GAME_VERSION = 93;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -202,7 +202,8 @@ const GAME_CHANGELOG = [
   "v89: 'Ban this card to ban this hazard' on a table with more than one hazard asks which one to ban when you press Ban (each hazard's name and what it does, or Cancel to ban nothing), instead of banning a random one.",
   "v90: Card names: 'White ball can't be pocketed' is now 'Pockets block white balls', and 'Blue balls can't be pocketed' is 'Pockets block blue balls' (the old names read like rules to obey). Fixed: the shop's music kept playing after leaving the shop, over the next tier's screen and table setup, until the table was dealt; the new tier's music now fades in as you leave.",
   "v91: With the hand hidden, the cash cap (/99) sits under the green cash box in the top bar, as it does in the rail (v88-v90 put it inside the box there).",
-  "v92: Placing balls: tighter gaps on every table (half a ball's width between balls, was more than a ball's; closer to the cushions), and with pockets that attract, balls are kept just outside each pocket's pull (they were kept far past it, so big attracting pockets left almost no room). No ball is ever put on a spot that breaks the rules any more (on a crowded table the last random try was used anyway: a blue could start inside a pull). The deal goes cue ball and red, then the cue ball's starting spots under 'Choose where the cue ball starts' (kept free, so you get all 3), then blues, then the 8 ball, then mines; whatever finds no room isn't dealt, with a note ('No room on the table for 2 blue balls'). Reshuffles, doubled blues' clones and blues added by misses place the same way."
+  "v92: Placing balls: tighter gaps on every table (half a ball's width between balls, was more than a ball's; closer to the cushions), and with pockets that attract, balls are kept just outside each pocket's pull (they were kept far past it, so big attracting pockets left almost no room). No ball is ever put on a spot that breaks the rules any more (on a crowded table the last random try was used anyway: a blue could start inside a pull). The deal goes cue ball and red, then the cue ball's starting spots under 'Choose where the cue ball starts' (kept free, so you get all 3), then blues, then the 8 ball, then mines; whatever finds no room isn't dealt, with a note ('No room on the table for 2 blue balls'). Reshuffles, doubled blues' clones and blues added by misses place the same way.",
+  "v93: Under 'Non-cue balls are heavy', the heavy balls' outline is twice as thick, growing inwards (the ball looks no bigger than it is). Aim fixes: the aim line's ghost ball outline is drawn inside its edge, so it's exactly the cue ball's size (it was a little bigger, overlapping the ball it touches); 'Red ball shows lines to pockets while aiming' marks the exact spot for the cue ball's centre (it was 3 units too close to the red, so lining the aim's ghost ball up on it sent the red slightly off its line), and its lines are cast as wide as the red's body; its marks by the blues are at the true touching distance too."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -16205,9 +16206,19 @@ function fillBallOverlays(b, isCue, onCooldown, canShoot) {
 
 // A ball's black outline (thinner on bullets; the magic bullet's is bold, a dark ring round its gold: gold alone
 // is the Tier 1 felt's own colour, so on that table the magic bullet was only a hairline circle)
+// (a ball's outline, in table units. It's drawn inside the ball's edge, which stays where its body's is: see
+// drawRoundBall. HEAVY BALLS (v93): under "Non-cue balls are heavy", a heavy ball's outline is HEAVY_OUTLINE_WIDTH,
+// twice as thick, growing inwards, so the ball looks weightier but no bigger than it is)
+const HEAVY_OUTLINE_WIDTH = 5;
 function ballOutlineWidth(b) {
   if (b.isMagicBullet) return 3.5;
-  return b.isWeaponBullet ? 1.5 : 2.5;
+  if (b.isWeaponBullet) return 1.5;
+  return isDrawnHeavy(b) ? HEAVY_OUTLINE_WIDTH : 2.5;
+}
+// (a round ball moving that the hazard made heavier: its body's density is above a normal ball's, see createEntity.
+// Not a fixed one, a mine or a blue wall: nothing moves them anyway)
+function isDrawnHeavy(b) {
+  return !!b.density && b.density > 0.0011 && !b.isStatic && !b.isSquare && b.label !== "mine";
 }
 
 function drawRoleMark(mark, x, y, r) {
@@ -20933,10 +20944,12 @@ function drawAimLines(shooters, dirX, dirY, aimInk) {
         AimAfterglow.lines.push({ body: player, x: startX, y: startY, dirX, dirY, length: hitDist - rim, reached: 0 });
       }
     }
+    // (the outline is drawn inside the ball's edge, like a ball's own, so it's exactly the size of the ball: v93, it was
+    // centred on the edge, so it looked a little bigger than the ball and overlapped the ball it touches)
     ctx.lineWidth = 2.5;
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
-    ctx.arc(endX, endY, player.customRadius + BALL_BORDER_PADDING, 0, Math.PI * 2);
+    ctx.arc(endX, endY, rim - ctx.lineWidth / 2, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
 
@@ -21284,13 +21297,14 @@ function drawRedHints() {
         let dirX = dx / targetDist;
         let dirY = dy / targetDist;
 
+        // (the red's path is as wide as its body, as the aim lines' are: v93, it was its drawn radius)
         let castResult = getSpherecastDistance(
           b.position.x,
           b.position.y,
           dirX,
           dirY,
           targetDist + 10,
-          b.customRadius,
+          b.customRadius + BALL_BORDER_PADDING,
           [b]
         );
 
@@ -21299,7 +21313,10 @@ function drawRedHints() {
           drawDist = castResult.distance;
         }
 
-        let backOffset = b.customRadius + cueRadius;
+        // (where the cue ball's centre is when it touches the red to send it down this line: the two bodies' radii apart,
+        // the same contact the aim lines show (v93: it was 3 units short, the bodies' padding, so lining up the aim's
+        // ghost ball on this mark sent the red a little off the line))
+        let backOffset = b.customRadius + cueRadius + BALL_BORDER_PADDING * 2;
         let backX = b.position.x - dirX * backOffset;
         let backY = b.position.y - dirY * backOffset;
 
@@ -21343,7 +21360,8 @@ function drawRedHints() {
       let dy = blue.position.y - b.position.y;
       let targetDist = Math.hypot(dx, dy);
 
-      let backOffset = blue.customRadius + b.customRadius;
+      // (the two bodies' radii apart: where they touch, v93, as the pocket lines' marks)
+      let backOffset = blue.customRadius + b.customRadius + BALL_BORDER_PADDING * 2;
 
       if (targetDist > 0) {
         let dirX = dx / targetDist;
@@ -21355,7 +21373,7 @@ function drawRedHints() {
           dirX,
           dirY,
           targetDist,
-          b.customRadius,
+          b.customRadius + BALL_BORDER_PADDING,
           [b, blue]
         );
 
