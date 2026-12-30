@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 91;
+const GAME_VERSION = 92;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -201,7 +201,8 @@ const GAME_CHANGELOG = [
   "v88: The cash cap shows under the cash in the right rail (and after it in the top bar, with the hand minimized), e.g. /99. 'Hazard will be ignored or shuffled' and 'Ban this card to ban this hazard' now take one hazard a table: a random one when there are more (the ban prefers one in effect); they took every hazard on the table, both in the final tier and two or three in Endless's later laps. The planted crystal's value no longer has a line under it.",
   "v89: 'Ban this card to ban this hazard' on a table with more than one hazard asks which one to ban when you press Ban (each hazard's name and what it does, or Cancel to ban nothing), instead of banning a random one.",
   "v90: Card names: 'White ball can't be pocketed' is now 'Pockets block white balls', and 'Blue balls can't be pocketed' is 'Pockets block blue balls' (the old names read like rules to obey). Fixed: the shop's music kept playing after leaving the shop, over the next tier's screen and table setup, until the table was dealt; the new tier's music now fades in as you leave.",
-  "v91: With the hand hidden, the cash cap (/99) sits under the green cash box in the top bar, as it does in the rail (v88-v90 put it inside the box there)."
+  "v91: With the hand hidden, the cash cap (/99) sits under the green cash box in the top bar, as it does in the rail (v88-v90 put it inside the box there).",
+  "v92: Placing balls: tighter gaps on every table (half a ball's width between balls, was more than a ball's; closer to the cushions), and with pockets that attract, balls are kept just outside each pocket's pull (they were kept far past it, so big attracting pockets left almost no room). No ball is ever put on a spot that breaks the rules any more (on a crowded table the last random try was used anyway: a blue could start inside a pull). The deal goes cue ball and red, then the cue ball's starting spots under 'Choose where the cue ball starts' (kept free, so you get all 3), then blues, then the 8 ball, then mines; whatever finds no room isn't dealt, with a note ('No room on the table for 2 blue balls'). Reshuffles, doubled blues' clones and blues added by misses place the same way."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -230,7 +231,7 @@ const PLAYLOG_LEGENDS = {
     "T<table>[.a<attempt>] = one attempt at a table (an attempt ends with a win, a reset after a penalty/scratch, or the end of the run). An attempt still going when the game closes carries on after the reload, in the same entry. L<n> (Endless, v38+) = the lap (50 tables each; tier counts within the lap). tier, hz = hazard(s) in effect (- for none; in the final tier two are joined by +), blues = blue balls at the start, 8ball = an 8-ball table, new = this table's New Card id:duration, h = the cards in hand when it changed since the last table (omitted = unchanged).",
     "  s<n> = one shot. Result: keep (the shot kept its spare shot), lost (cost a spare shot), win (won the table), pen (sank a penalty ball: table resets), scr (scratched the cue ball). d=<total>(<cause>:<n>,...) = blue balls destroyed by cause (bullet, missile, explosion, fire, absorb, line = clothesline/tether, pocket = hungry pocket, other). $ = change in cash (including cash banked during the shot). bul = bullets fired, mbj = magic bullet jumps (v56+), wh = cue-ball wall hits, awh = wall hits by other balls through the ANY ball card. Flags: mv = re-shot while moving, hs = used hold-to-stop, tr = trick shot rewarded, tr- = a trick shot with no reward because of the 'Trick shots don't give rewards' hazard (in format 1, tr marked every trick shot, rewarded or not), free = the free shot was used, interrupted = the game closed during the shot (charged as a miss on reload), fa = the shot was taken in fine aim (v71+; from v73, at least halfway to fully fine), ch = the aim chirp played: the shot's enhanced aim line ran the target ball into a pocket (v78 and v79 only: the chirp was removed in v80; in v77, ch and cht were a chime for a shot the game was sure would sink). t = seconds of active play (all times in the log stop while the game is hidden or closed and while it sits idle; time choosing the 8 ball's reward isn't counted in a shot or a playout).",
     "  +<n> more shots = shots beyond the per-table limit, folded into one line (with their blue kills).",
-    "  e = events at that table: ban=<card>@$<cost>, pick=<menu>:<card> (a card chosen from a menu; menus: choose_next_mod, shop, eight_ball_reward, dev...), 8ball=<reward chosen>, trivia=ok/no, monty=ok/no (+ '(switched)' when the player tried the other pocket), shop=<pocket>@$<cash before>, hzban=<hazard> (a hazard banned), pawn_shop=<card>@$<price> (a card the bonus slot sold as the table ended, with the ability players see as The Scale; v9+), shredder=<card> (destroyed by The Shredder as the table ended, v11-v69; retired for now in v70), retired_removed=<card>+<card> or ability:<id> (a reloaded run's cards that have left the game, dropped from it, or its bonus slot ability that has, swapped for The Extra Seat, v67+), sponge=<card> (that table's hazards were soaked up by The Sponge, v11+), hourglass=<prize> (The Hourglass's prize, picked as this table started, v11+). Endless (v38+), at a lap's first table: lap=<n> (a new lap; v38-v82: the hand and bonus slot emptied, kept from v83), lap_offers=lap:<perk>+<hazard>&<hazard>...+lap:<perk>+<hazard>&... (v50+: the lap screen's 2 options, each a perk with Tier 1's hazards, one per lap after the first; tier_pick= the one picked; a Keep going run's Lap 2: start:<its ability>+<perk>+<hazard>, the same ability in both. v46-v49: lap:<perk>+<drawback>, v47-v49's Keep going Lap 2 start:<its ability>+<perk>+<drawback>; v38-v45: perk:<id>+perk:<id>+drawback:<id>+drawback:<id>, 1 of each picked), lap_late=<hazard>+... (v50+, from lap 5 on: Tier 1's hazards drawn at random, with +$50; v38-v49: the drawback drawn at random), lap_resurrect_offers (the Resurrect perk's own pick: revive:<card>; v38-v45 also lap_ability_offers, ability:<id>, for a perk that's gone), lap_cards=<card>+... (v46-v82: the 5 cards offered for the emptied hand at every new lap, after the lap screen) and pick=lap_card:<card>; v83-v85 only at the start of Endless from the menu (T51, after the start screen): the 6 cards offered for the empty hand, and two pick=lap_card:<card>; v86+ at every new lap again: the cards in the hand, marked * (kept as they are: duration left and all; v87+ a New Card taken on the lap's last table too), then new ones to make 6, and two pick=lap_card:<card> (a * one kept from the hand; the hand's others discarded); then (v87+) lap_bonus_left=<card> when the bonus slot's card is discarded (not in The Vault). Endless from the menu (v39+), at T51: start_offers=start:<ability>+<perk>+<hazard>+start:<ability>+<perk>+<hazard> (v50+: the start screen's 2 options, each a bonus slot ability, a perk and Tier 1's hazard; v46-v49: start:<ability>+<perk>+<drawback>; v39-v45: start:<ability>+<perk>+start:<ability>+<perk>+drawback:<id>+drawback:<id>, an ability with a perk, and a drawback). v50+: every tier of a lap after the first has one extra hazard per lap after the first (drawn at random at the tier's start; Tier 1's from the lap screen), on every table of the tier after its own, all in hz=; each tier's blue cap is one higher per lap after the first; shop prices are x(1 + 0.5 per lap after the first). The extra_hazard drawback (v39-v49: 'An extra hazard each tier', picked by the player; v38's drew one at random every table): extra_offers=extra:<hazard>+... (1 of 2, or 2 of 3 with the drawback taken twice; v39-v40: one more offer) (picked right after the lap screen), or extra:<hazard> offers in tier_offers (a tier's start), and tier_pick=extra:<hazard>; the hazards picked are on every table of that tier, in hz=.",
+    "  e = events at that table: ban=<card>@$<cost>, pick=<menu>:<card> (a card chosen from a menu; menus: choose_next_mod, shop, eight_ball_reward, dev...), 8ball=<reward chosen>, trivia=ok/no, monty=ok/no (+ '(switched)' when the player tried the other pocket), shop=<pocket>@$<cash before>, hzban=<hazard> (a hazard banned), pawn_shop=<card>@$<price> (a card the bonus slot sold as the table ended, with the ability players see as The Scale; v9+), shredder=<card> (destroyed by The Shredder as the table ended, v11-v69; retired for now in v70), retired_removed=<card>+<card> or ability:<id> (a reloaded run's cards that have left the game, dropped from it, or its bonus slot ability that has, swapped for The Extra Seat, v67+), sponge=<card> (that table's hazards were soaked up by The Sponge, v11+), hourglass=<prize> (The Hourglass's prize, picked as this table started, v11+). Endless (v38+), at a lap's first table: lap=<n> (a new lap; v38-v82: the hand and bonus slot emptied, kept from v83), lap_offers=lap:<perk>+<hazard>&<hazard>...+lap:<perk>+<hazard>&... (v50+: the lap screen's 2 options, each a perk with Tier 1's hazards, one per lap after the first; tier_pick= the one picked; a Keep going run's Lap 2: start:<its ability>+<perk>+<hazard>, the same ability in both. v46-v49: lap:<perk>+<drawback>, v47-v49's Keep going Lap 2 start:<its ability>+<perk>+<drawback>; v38-v45: perk:<id>+perk:<id>+drawback:<id>+drawback:<id>, 1 of each picked), lap_late=<hazard>+... (v50+, from lap 5 on: Tier 1's hazards drawn at random, with +$50; v38-v49: the drawback drawn at random), lap_resurrect_offers (the Resurrect perk's own pick: revive:<card>; v38-v45 also lap_ability_offers, ability:<id>, for a perk that's gone), lap_cards=<card>+... (v46-v82: the 5 cards offered for the emptied hand at every new lap, after the lap screen) and pick=lap_card:<card>; v83-v85 only at the start of Endless from the menu (T51, after the start screen): the 6 cards offered for the empty hand, and two pick=lap_card:<card>; v86+ at every new lap again: the cards in the hand, marked * (kept as they are: duration left and all; v87+ a New Card taken on the lap's last table too), then new ones to make 6, and two pick=lap_card:<card> (a * one kept from the hand; the hand's others discarded); then (v87+) lap_bonus_left=<card> when the bonus slot's card is discarded (not in The Vault). no_room=<kind><n>+... (v92+): what the deal had no open spot for, so didn't deal (blue, black = the 8 ball, mine; e.g. no_room=blue2+black1). Endless from the menu (v39+), at T51: start_offers=start:<ability>+<perk>+<hazard>+start:<ability>+<perk>+<hazard> (v50+: the start screen's 2 options, each a bonus slot ability, a perk and Tier 1's hazard; v46-v49: start:<ability>+<perk>+<drawback>; v39-v45: start:<ability>+<perk>+start:<ability>+<perk>+drawback:<id>+drawback:<id>, an ability with a perk, and a drawback). v50+: every tier of a lap after the first has one extra hazard per lap after the first (drawn at random at the tier's start; Tier 1's from the lap screen), on every table of the tier after its own, all in hz=; each tier's blue cap is one higher per lap after the first; shop prices are x(1 + 0.5 per lap after the first). The extra_hazard drawback (v39-v49: 'An extra hazard each tier', picked by the player; v38's drew one at random every table): extra_offers=extra:<hazard>+... (1 of 2, or 2 of 3 with the drawback taken twice; v39-v40: one more offer) (picked right after the lap screen), or extra:<hazard> offers in tier_offers (a tier's start), and tier_pick=extra:<hazard>; the hazards picked are on every table of that tier, in hz=.",
     "  = <result> = how the attempt ended: win / win(alt) (destroyed all blues) / reset(pen) / reset(scr) / reset(ban) (a ban put the table back to its start) / lost / abandoned / closed (left open, and the game had moved on by the next load). shots, spares = spare shots left, $ = cash at the end, t = seconds, new>take/skip/ban/full = what happened to the New Card (full = the hand had no room), ff = fast-forward used, po=<s> = seconds of physics after the win (! = hit the time cap).",
     "S<table> = a shop visit: cash in -> cash out, seconds, and its events. shop=<pocket> = a pocket used: top_up (recharge a card), scrap (sell a card), mod_1..mod_4 (the cards for sale, one per color: Meta, Utility, Money, Destructive; from game v7, before that mod_1/mod_2 were two cards of any color), spare (+1 spare shot, v7+), ban (+1 ban slot, v7+). pick=shop:<card> = the card bought (v7+).",
     "END = how the run ended: won, lost@T<table>, or abandoned@T<table> (the run was reset), final cash, run time in minutes. ERR = game errors seen during the run (first line only, xN = times).",
@@ -3693,6 +3694,7 @@ const RuleState = {
   lastCuePos: null, // where the white / red last started (the next table keeps its own one away from there)
   lastRedPos: null,
   startDeal: null, // this table's starting layout, for a ban's re-deal (see redealAfterBan)
+  dealCueSpots: null, // the cue ball's starting spots the last deal kept open (see generateBaseBallConfig)
   startDealStage: null,
   startFire: null, // the fire this table started with (see FIRE CARRIES OVER)
   currentStage: parseInt(SaveStore.get("billiards_stage"), 10) || 1,
@@ -7861,76 +7863,139 @@ function refreshClosedPocketWalls() {
   });
 }
 
-function getRandomPosition() {
+// ---- PLACING BALLS (v92): where a new table's balls start, and where any ball or spot is put on a table later (a
+// reshuffle, a doubled blue's clone, a blue added by a miss, the cue ball's starting spots). A spot is open when it's:
+// - inside the placing box: a ball's radius plus a standard ball's radius off the cushions (getPlacementMargin);
+// - clear of every pocket and hole by a standard ball's width and a half (PLACE_POCKET_GAP), and, when pockets attract
+//   ("Pockets attract target & penalty balls..."), outside each pocket's pull (it reaches 2 pocket radii from its centre:
+//   see updateBlackHoles) by a ball's radius;
+// - PLACE_BALL_GAP from every other ball: half a standard ball's width between them (more round the cue under "Cue
+//   ball repels other balls").
+// findOpenSpot tries random spots, then, if they all miss, looks over the whole table for the open ones and takes one
+// at random; so a ball is never put on a spot that isn't open (until v92 the last random try was used anyway, which
+// put balls inside a pull or a pocket's reach on crowded tables). With nowhere open: a ball the table can do without
+// isn't placed (see generateBaseBallConfig), and one it needs goes to the spot with the most room (findRoomiestSpot).
+// (Until v92 the gaps were bigger: 4.5 radii between ball centres, 5 radii in from the table's edge, and with pockets
+// that attract, 3.5 pocket radii and a ball's width from each pocket's centre, far past the pull. Big attracting
+// pockets, like Monty Hall's with "Pockets are larger", left almost no room.)
+const PLACE_BALL_GAP = 1; // (standard ball radii between two balls' edges)
+const PLACE_POCKET_GAP = 2; // (standard ball radii between a pocket's edge and a ball's edge)
+// (a ball of the deal's size: the standard size, grown or shrunk with the size cards)
+function getPlacedBallRadius() {
+  return getRadiusForClass(Math.max(1, Math.min(4, 2 + (RuleState.globalSizeClassOffset || 0))));
+}
+// (how far in from the table's edge a placed ball's centre is: past the cushion, a ball's radius and a standard one)
+function getPlacementMargin() {
   const props = getDynamicProperties();
-
-  const maxSafeRadius = props.ballRadius * 2.0;
-
+  return BaseConfig.CUSHION_DEPTH * BaseConfig.CHUNK_SCALE + getPlacedBallRadius() + props.ballRadius;
+}
+function getRandomPosition() {
+  const m = getPlacementMargin();
   return {
-    x: maxSafeRadius * 2.5 + Math.random() * (WIDTH - maxSafeRadius * 5),
-    y: maxSafeRadius * 2.5 + Math.random() * (HEIGHT - maxSafeRadius * 5)
+    x: m + Math.random() * (WIDTH - m * 2),
+    y: m + Math.random() * (HEIGHT - m * 2)
   };
 }
 
+// Whether a spot isn't open for a ball of this label, next to the balls (and spots) in configList: see PLACING BALLS
 function isConfigOverlapping(x, y, configList, label) {
   const props = getDynamicProperties();
-  const maxSafeRadius = props.ballRadius * 2.0;
-  let minSafeDistance = maxSafeRadius * 2 + props.ballRadius * 0.5;
-
-  let pocketPadding = maxSafeRadius * 1.5;
-  if (PhysicsState.isBlackHole) {
-    pocketPadding = Math.max(
-      pocketPadding,
-      props.pocketRadius * 2.5 + props.ballRadius
-    );
-  }
-
-  if (getPocketAt(x, y, pocketPadding)) return true;
-
-  const repulseRadius = props.ballRadius * 7;
-
-  for (let c of configList) {
-    let dist = Math.hypot(x - c.x, y - c.y);
-    let requiredDist = minSafeDistance;
-
-    if (PhysicsState.isRepulsive) {
-      // ("Cue ball repels other balls": keep room around whichever ball is the cue, by role, not just the white)
-      if (RuleState.playerRoles.includes(label) || RuleState.playerRoles.includes(c.label)) {
-        requiredDist = Math.max(requiredDist, repulseRadius + props.ballRadius);
-      }
-    }
-
-    if (dist < requiredDist) {
+  const r = props.ballRadius;
+  const placed = getPlacedBallRadius();
+  for (let p of PhysicsState.activePockets) {
+    if (p.type.startsWith("shop") && !isShopPocketAvailable(p)) continue;
+    const R = getPocketRadius(p);
+    let clear = R + placed + r * PLACE_POCKET_GAP;
+    // (out of the pull, by a ball's radius: see BLACK HOLES)
+    if (PhysicsState.isBlackHole && !p.isMontyClosed) clear = Math.max(clear, R * 2 + placed);
+    if (p.isHole && p.isSquare) {
+      if (Math.abs(x - p.x) < clear && Math.abs(y - p.y) < clear) return true;
+    } else if (Math.hypot(x - p.x, y - p.y) < clear) {
       return true;
     }
   }
 
+  const minSafeDistance = placed * 2 + r * PLACE_BALL_GAP;
+  const repulseRadius = r * 7;
+  for (let c of configList) {
+    let dist = Math.hypot(x - c.x, y - c.y);
+    let requiredDist = minSafeDistance;
+    if (PhysicsState.isRepulsive) {
+      // ("Cue ball repels other balls": keep room around whichever ball is the cue, by role, not just the white)
+      if (RuleState.playerRoles.includes(label) || RuleState.playerRoles.includes(c.label)) {
+        requiredDist = Math.max(requiredDist, repulseRadius + r);
+      }
+    }
+    if (dist < requiredDist) return true;
+  }
   return false;
 }
 
-function generateBaseBallConfig() {
-  // Caps each placement search so a crowded table can never hang the game
-  const MAX_PLACEMENT_ATTEMPTS = 500;
-  let baseConfig = [];
-  let cuePos;
-
-  if (RuleState.isWhiteCenter) {
-    cuePos = { x: WIDTH / 2, y: HEIGHT / 2 };
-  } else {
-    let cueAttempts = 0;
-    do {
-      cuePos = getRandomPosition();
-      cueAttempts++;
-    } while (
-      (isConfigOverlapping(cuePos.x, cuePos.y, baseConfig, "white") ||
-        (RuleState.lastCuePos &&
-          Math.hypot(
-            cuePos.x - RuleState.lastCuePos.x,
-            cuePos.y - RuleState.lastCuePos.y
-          ) < 100)) &&
-      cueAttempts < MAX_PLACEMENT_ATTEMPTS
-    );
+// An open spot for a ball of this label next to what's in occupied (see PLACING BALLS), or null if there's none.
+// avoid / avoidDist: a spot to keep away from while there's a choice (where the cue or red started last table).
+// holeClear: also this far from any hole (BLUE HOLES). Random spots first (Math.random, so a deal's stable rolls give
+// the same spots); if those all miss, every open spot on a fine grid, one picked at random.
+function findOpenSpot(occupied, label, opts = {}) {
+  const tries = opts.tries || 200;
+  const isOpen = (x, y) =>
+    !isConfigOverlapping(x, y, occupied, label) && !(opts.holeClear && isSpotInHole(x, y, opts.holeClear));
+  for (let i = 0; i < tries; i++) {
+    const c = getRandomPosition();
+    if (!isOpen(c.x, c.y)) continue;
+    // (keeping away from avoid only for the first half of the tries: it's a wish, not a rule)
+    if (opts.avoid && i < tries / 2 && Math.hypot(c.x - opts.avoid.x, c.y - opts.avoid.y) < (opts.avoidDist || 0)) continue;
+    return c;
   }
+  const m = getPlacementMargin();
+  const step = getDynamicProperties().ballRadius * 0.5;
+  const open = [];
+  for (let x = m; x <= WIDTH - m; x += step) {
+    for (let y = m; y <= HEIGHT - m; y += step) {
+      if (isOpen(x, y)) open.push({ x, y });
+    }
+  }
+  return open.length ? open[Math.floor(Math.random() * open.length)] : null;
+}
+// The spot with the most room when none is open (for a ball that must go on: the cue and the red, or a ball a
+// reshuffle moves): on a fine grid, the one furthest from the nearest ball and from any pocket's reach (its pull, when
+// pockets attract), so it's as little in the way as the table allows
+function findRoomiestSpot(occupied) {
+  const m = getPlacementMargin();
+  const step = getDynamicProperties().ballRadius * 0.5;
+  const placed = getPlacedBallRadius();
+  let best = { x: WIDTH / 2, y: HEIGHT / 2 };
+  let bestRoom = -Infinity;
+  for (let x = m; x <= WIDTH - m; x += step) {
+    for (let y = m; y <= HEIGHT - m; y += step) {
+      let room = Infinity;
+      for (const p of PhysicsState.activePockets) {
+        if (p.type.startsWith("shop")) continue;
+        const reach = PhysicsState.isBlackHole && !p.isMontyClosed ? getPocketRadius(p) * 2 : getPocketRadius(p);
+        room = Math.min(room, Math.hypot(x - p.x, y - p.y) - reach);
+      }
+      for (const c of occupied) room = Math.min(room, Math.hypot(x - c.x, y - c.y) - placed * 2);
+      if (room > bestRoom) {
+        bestRoom = room;
+        best = { x, y };
+      }
+    }
+  }
+  return best;
+}
+
+// A new table's deal, in order of what matters most (v92): the cue ball and the red; the cue ball's starting spots
+// under "Choose where the cue ball starts" (kept open so the rest can't take them: see getBallInHandSpots); the blue
+// balls; the 8 ball (a treat); the mines. Each goes on an open spot (see PLACING BALLS). The cue and the red always go
+// on (on the roomiest spot, if nothing's open); anything after them that finds no open spot isn't dealt, and a note
+// says so (so the absurd pockets a hand can build leave the table playable: fewer blues, no 8 ball). (Until v92 the
+// 8 ball came before the blues, and the cue's spots were found after the whole deal, from what room was left.)
+function generateBaseBallConfig() {
+  let baseConfig = [];
+  const noRoom = { blue: 0, black: 0, mine: 0 };
+
+  let cuePos = RuleState.isWhiteCenter
+    ? { x: WIDTH / 2, y: HEIGHT / 2 }
+    : findOpenSpot(baseConfig, "white", { avoid: RuleState.lastCuePos, avoidDist: 100 }) || findRoomiestSpot(baseConfig);
   RuleState.lastCuePos = { x: cuePos.x, y: cuePos.y };
   baseConfig.push({
     id: "cue",
@@ -7940,20 +8005,8 @@ function generateBaseBallConfig() {
     color: THEME.white
   });
 
-  let redPos;
-  let redAttempts = 0;
-  do {
-    redPos = getRandomPosition();
-    redAttempts++;
-  } while (
-    (isConfigOverlapping(redPos.x, redPos.y, baseConfig, "red") ||
-      (RuleState.lastRedPos &&
-        Math.hypot(
-          redPos.x - RuleState.lastRedPos.x,
-          redPos.y - RuleState.lastRedPos.y
-        ) < 100)) &&
-    redAttempts < MAX_PLACEMENT_ATTEMPTS
-  );
+  let redPos =
+    findOpenSpot(baseConfig, "red", { avoid: RuleState.lastRedPos, avoidDist: 100 }) || findRoomiestSpot(baseConfig);
   RuleState.lastRedPos = { x: redPos.x, y: redPos.y };
   baseConfig.push({
     id: "red",
@@ -7963,31 +8016,17 @@ function generateBaseBallConfig() {
     color: THEME.red
   });
 
-  let currentTableInTier = getTableInTier(RuleState.currentStage);
-  // One table per tier (sometimes) also deals an 8 ball: an ordinary extra target ball (label "black") whose pot
-  // wins the table like the red's, plus a reward afterwards. See "THE 8 BALL" above offerEightBallRewardIfWon.
-  if (currentTableInTier === RuleState.eightBallTableForTier) {
-    let ebPos;
-    let ebAttempts = 0;
-    do {
-      ebPos = getRandomPosition();
-      ebAttempts++;
-    } while (
-      isConfigOverlapping(ebPos.x, ebPos.y, baseConfig, "black") &&
-      ebAttempts < MAX_PLACEMENT_ATTEMPTS
-    );
-    baseConfig.push({
-      id: "eight_ball",
-      x: ebPos.x,
-      y: ebPos.y,
-      label: "black",
-      color: THEME.ink,
-      configId: "eight_ball"
-    });
-    if (!RuleState.targetRoles.includes("black")) {
-      RuleState.targetRoles.push("black");
+  // The cue ball's other starting spots, kept open from here on (the first is where it was dealt: see BALL IN HAND)
+  let cueSpots = [];
+  if (RuleState.isBallInHand) {
+    for (let i = 1; i < BaseConfig.BALL_IN_HAND_SPOTS; i++) {
+      let spot = findOpenSpot([...baseConfig, ...cueSpots], "white", { holeClear: getDynamicProperties().ballRadius * 1.5 });
+      if (!spot) break;
+      cueSpots.push({ x: spot.x, y: spot.y, label: "white" });
     }
   }
+  RuleState.dealCueSpots = { stage: RuleState.currentStage, w: WIDTH, h: HEIGHT, spots: cueSpots.map((c) => ({ x: c.x, y: c.y })) };
+  const taken = () => [...baseConfig, ...cueSpots];
 
   let tier = getTierOf(RuleState.currentStage);
   let currentBlueCap = getBlueCap(tier); // (Vault Mode's differ: see VAULT MODE'S TIERS)
@@ -7996,15 +8035,11 @@ function generateBaseBallConfig() {
       Math.random() * (currentBlueCap - BaseConfig.MIN_BLUE_BALLS + 1)
     ) + BaseConfig.MIN_BLUE_BALLS;
   for (let i = 0; i < rawNumBlues; i++) {
-    let pos;
-    let blueAttempts = 0;
-    do {
-      pos = getRandomPosition();
-      blueAttempts++;
-    } while (
-      isConfigOverlapping(pos.x, pos.y, baseConfig, "blue") &&
-      blueAttempts < MAX_PLACEMENT_ATTEMPTS
-    );
+    let pos = findOpenSpot(taken(), "blue");
+    if (!pos) {
+      noRoom.blue = rawNumBlues - i;
+      break;
+    }
     baseConfig.push({
       id: `blue_${i}`,
       x: pos.x,
@@ -8014,20 +8049,38 @@ function generateBaseBallConfig() {
     });
   }
 
+  let currentTableInTier = getTableInTier(RuleState.currentStage);
+  // One table per tier (sometimes) also deals an 8 ball: an ordinary extra target ball (label "black") whose pot
+  // wins the table like the red's, plus a reward afterwards. See "THE 8 BALL" above offerEightBallRewardIfWon.
+  if (currentTableInTier === RuleState.eightBallTableForTier) {
+    let ebPos = findOpenSpot(taken(), "black");
+    if (ebPos) {
+      baseConfig.push({
+        id: "eight_ball",
+        x: ebPos.x,
+        y: ebPos.y,
+        label: "black",
+        color: THEME.ink,
+        configId: "eight_ball"
+      });
+      if (!RuleState.targetRoles.includes("black")) {
+        RuleState.targetRoles.push("black");
+      }
+    } else {
+      noRoom.black = 1;
+    }
+  }
+
   if (RuleState.isTableMines) {
     let numMines = CardState.activeCards.filter(
       (m) => m.isKept === undefined
     ).length;
     for (let i = 0; i < numMines; i++) {
-      let pos;
-      let mineAttempts = 0;
-      do {
-        pos = getRandomPosition();
-        mineAttempts++;
-      } while (
-        isConfigOverlapping(pos.x, pos.y, baseConfig, "mine") &&
-        mineAttempts < MAX_PLACEMENT_ATTEMPTS
-      );
+      let pos = findOpenSpot(taken(), "mine");
+      if (!pos) {
+        noRoom.mine = numMines - i;
+        break;
+      }
       baseConfig.push({
         id: `mine_${i}`,
         x: pos.x,
@@ -8037,6 +8090,16 @@ function generateBaseBallConfig() {
         sizeClass: 1
       });
     }
+  }
+
+  // (what didn't fit: a note, and the play log's no_room)
+  const notes = [];
+  if (noRoom.blue) notes.push(`${noRoom.blue} blue ball${noRoom.blue > 1 ? "s" : ""}`);
+  if (noRoom.black) notes.push("the 8 ball");
+  if (noRoom.mine) notes.push(`${noRoom.mine} mine${noRoom.mine > 1 ? "s" : ""}`);
+  if (notes.length) {
+    PlayLog.event("no_room", Object.entries(noRoom).filter(([, n]) => n).map(([k, n]) => `${k}${n}`).join("+"));
+    setTimeout(() => addNotification(`No room on the table for ${notes.join(" or ")}`), 700);
   }
 
   return baseConfig;
@@ -8604,6 +8667,9 @@ async function setupStagePhase2(isRestoring) {
       base: JSON.parse(JSON.stringify(baseConfig)),
       afterHalf: JSON.parse(JSON.stringify(finalConfig)),
       clones: getBlueClonePlaces(),
+      // (the cue ball's starting spots the deal kept open: see getBallInHandSpots)
+      cueSpots:
+        RuleState.dealCueSpots && RuleState.dealCueSpots.stage === RuleState.currentStage ? RuleState.dealCueSpots : null,
       w: WIDTH,
       h: HEIGHT
     };
@@ -8997,14 +9063,8 @@ function reshuffleTable() {
       if (label === "white" && RuleState.isWhiteCenter) {
         pos = { x: WIDTH / 2, y: HEIGHT / 2 };
       } else {
-        let attempts = 0;
-        do {
-          pos = getRandomPosition();
-          attempts++;
-        } while (
-          isConfigOverlapping(pos.x, pos.y, newConfig, label) &&
-          attempts < 100
-        );
+        // (every ball on the table goes back on: the roomiest spot, if none is open. See PLACING BALLS)
+        pos = findOpenSpot(newConfig, label) || findRoomiestSpot(newConfig);
       }
 
       if (label === "white") RuleState.lastCuePos = { x: pos.x, y: pos.y };
@@ -9076,12 +9136,9 @@ function placeBlueClones(config, clonePlaces = null) {
       let occupied = config.concat(clones);
       let pos = clonePlaces && clonePlaces[id];
       if (!pos || isConfigOverlapping(pos.x, pos.y, occupied, "blue")) {
-        let attempts = 0;
-        do {
-          pos = getRandomPosition();
-          attempts++;
-        } while (isConfigOverlapping(pos.x, pos.y, occupied, "blue") && attempts < 50);
+        pos = findOpenSpot(occupied, "blue"); // (see PLACING BALLS)
       }
+      if (!pos) return; // (no open spot: no clone for this one, v92; it used to go on an occupied one)
       clones.push({ ...c, id: id, x: pos.x, y: pos.y });
     });
     return clones;
@@ -11578,7 +11635,7 @@ function updateVisualMissiles(props) {
 
 // Puts a ball that left the table back just inside it, near where it left, clear of the other balls, and stops it
 function putBallBackOnTable(b, props) {
-  const margin = props.ballRadius * 2.0 * 2.5; // (the margin new balls are placed within, see getRandomPosition)
+  const margin = getPlacementMargin(); // (the margin new balls are placed within: see PLACING BALLS)
   const radius = b.customRadius || props.ballRadius;
   let x = Math.min(Math.max(b.position.x, margin), WIDTH - margin);
   let y = Math.min(Math.max(b.position.y, margin), HEIGHT - margin);
@@ -15596,7 +15653,6 @@ function spawnPendingMissBlues() {
 }
 
 function addMissBlueBall() {
-  const MAX_ATTEMPTS = 500;
   let occupied = PhysicsState.balls.map((b) => ({
     x: b.position.x,
     y: b.position.y,
@@ -15604,15 +15660,8 @@ function addMissBlueBall() {
   }));
   // ...and clear of every ball's starting spot, so a later reset can't put a ball on top of it
   (PhysicsState.initialTableSnapshot || []).forEach((c) => occupied.push({ x: c.x, y: c.y, label: c.label }));
-  let pos = null;
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    let candidate = getRandomPosition();
-    // (never on a hole: see BLUE HOLES)
-    if (!isConfigOverlapping(candidate.x, candidate.y, occupied, "blue") && !isSpotInHole(candidate.x, candidate.y, getDynamicProperties().ballRadius * 1.5)) {
-      pos = candidate;
-      break;
-    }
-  }
+  // (an open spot, never on a hole: see PLACING BALLS and BLUE HOLES)
+  let pos = findOpenSpot(occupied, "blue", { holeClear: getDynamicProperties().ballRadius * 1.5 });
   if (!pos) return false; // no free space left on the table
 
   let baseClass = Math.max(1, Math.min(4, 2 + RuleState.globalSizeClassOffset));
@@ -15933,10 +15982,11 @@ function isCuePlacementPending() {
 
 // The marked spots: one is always where the cue ball was dealt, the spot it would have started on without the card
 // (the centre, under "White ball starts in the center"; it waits there, unseen, until a spot is picked). The others
-// are random, clear of every other ball, of each other and of holes.
+// are the spots the deal kept open for it before the blues went on (v92, see generateBaseBallConfig: kept with the
+// deal, so a reload or a ban shows the same ones), where they're still clear; and, for any missing, open spots (see
+// PLACING BALLS), clear of every other ball, of each other and of holes.
 function getBallInHandSpots() {
   if (UIState.ballInHandSpots) return UIState.ballInHandSpots;
-  const MAX_ATTEMPTS = 500;
   let cue = getBallInHandCue();
   let cueLabel = (cue || { label: "white" }).label;
   let occupied = PhysicsState.balls
@@ -15951,19 +16001,34 @@ function getBallInHandSpots() {
     spots.push({ x: cue.position.x, y: cue.position.y });
     occupied.push({ x: cue.position.x, y: cue.position.y, label: cueLabel });
   }
-  for (let i = spots.length; i < BaseConfig.BALL_IN_HAND_SPOTS; i++) {
-    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      let c = getRandomPosition();
-      // (never a spot on a hole: see BLUE HOLES)
-      if (!isConfigOverlapping(c.x, c.y, occupied, cueLabel) && !isSpotInHole(c.x, c.y, getDynamicProperties().ballRadius * 1.5)) {
-        spots.push({ x: c.x, y: c.y });
-        occupied.push({ x: c.x, y: c.y, label: cueLabel });
-        break;
-      }
-    }
+  const holeClear = getDynamicProperties().ballRadius * 1.5; // (never a spot on a hole: see BLUE HOLES)
+  const kept = getDealCueSpots();
+  kept.forEach((k) => {
+    if (spots.length >= BaseConfig.BALL_IN_HAND_SPOTS) return;
+    if (isConfigOverlapping(k.x, k.y, occupied, cueLabel) || isSpotInHole(k.x, k.y, holeClear)) return;
+    spots.push({ x: k.x, y: k.y });
+    occupied.push({ x: k.x, y: k.y, label: cueLabel });
+  });
+  while (spots.length < BaseConfig.BALL_IN_HAND_SPOTS) {
+    let c = findOpenSpot(occupied, cueLabel, { holeClear });
+    if (!c) break;
+    spots.push({ x: c.x, y: c.y });
+    occupied.push({ x: c.x, y: c.y, label: cueLabel });
   }
   UIState.ballInHandSpots = spots;
   return spots;
+}
+// (the cue ball's spots kept open by this table's deal, at this table's size: from the stored deal once it's dealt,
+// or from the deal just made)
+function getDealCueSpots() {
+  let src = null;
+  const d = RuleState.startDeal;
+  if (d && RuleState.startDealStage === RuleState.currentStage && d.cueSpots) src = d.cueSpots;
+  else if (RuleState.dealCueSpots && RuleState.dealCueSpots.stage === RuleState.currentStage) src = RuleState.dealCueSpots;
+  if (!src || !src.spots) return [];
+  const sx = WIDTH / (src.w || WIDTH);
+  const sy = HEIGHT / (src.h || HEIGHT);
+  return src.spots.map((p) => ({ x: p.x * sx, y: p.y * sy }));
 }
 
 // (the start is chosen once: after a spot is picked, taps don't move the cue ball again)
