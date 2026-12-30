@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 89;
+const GAME_VERSION = 91;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -199,7 +199,9 @@ const GAME_CHANGELOG = [
   "v86: Every new lap of Endless picks the hand: 2 of 6 cards, first the cards already in the hand (kept as they are, with the duration they had left), then new ones (full duration) to make 6; the hand's cards not kept are discarded, quietly, as if they ran out (an Investment pays out). Endless from the menu, with an empty hand, picks 2 of 6 new cards as before; Keep going from Classic picks too. The New Card and the bonus slot's card carry on (v83-v85 kept the whole hand at every lap).",
   "v87: At a new lap, a New Card taken on the lap's last table is among the hand cards offered (it used to join the hand on top of the 2 picked), and the bonus slot's card is discarded after the pick, unless the bonus slot is The Vault. The 'One card in your hand is shuffled each table' hazard and The Recycle Bin now keep a card's colour: a yellow card becomes another yellow card, and so on, a Ban Me card into another Ban Me card (a card with no other card of its colour left can't be shuffled; the Recycle Bin's then stays as it is). Play log: lap_bonus_left=<card>.",
   "v88: The cash cap shows under the cash in the right rail (and after it in the top bar, with the hand minimized), e.g. /99. 'Hazard will be ignored or shuffled' and 'Ban this card to ban this hazard' now take one hazard a table: a random one when there are more (the ban prefers one in effect); they took every hazard on the table, both in the final tier and two or three in Endless's later laps. The planted crystal's value no longer has a line under it.",
-  "v89: 'Ban this card to ban this hazard' on a table with more than one hazard asks which one to ban when you press Ban (each hazard's name and what it does, or Cancel to ban nothing), instead of banning a random one."
+  "v89: 'Ban this card to ban this hazard' on a table with more than one hazard asks which one to ban when you press Ban (each hazard's name and what it does, or Cancel to ban nothing), instead of banning a random one.",
+  "v90: Card names: 'White ball can't be pocketed' is now 'Pockets block white balls', and 'Blue balls can't be pocketed' is 'Pockets block blue balls' (the old names read like rules to obey). Fixed: the shop's music kept playing after leaving the shop, over the next tier's screen and table setup, until the table was dealt; the new tier's music now fades in as you leave.",
+  "v91: With the hand hidden, the cash cap (/99) sits under the green cash box in the top bar, as it does in the rail (v88-v90 put it inside the box there)."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -4575,7 +4577,7 @@ const CardLibrary = [
   {
     id: "white_ignore",
     category: "utility",
-    title: "White ball can't be pocketed",
+    title: "Pockets block white balls", // (v90: was "White ball can't be pocketed", which read like a rule to obey)
     description: "A white line closes every pocket to the white ball: it bounces off like a cushion. No more scratching.",
     execute: () => (RuleState.isWhiteIgnore = true)
   },
@@ -4723,7 +4725,7 @@ const CardLibrary = [
   {
     id: "blue_ignore",
     category: "utility",
-    title: "Blue balls can't be pocketed",
+    title: "Pockets block blue balls", // (v90: was "Blue balls can't be pocketed")
     description: "A blue line closes every pocket to blue balls: they bounce off like a cushion. A good way to prevent penalties.",
     execute: () => (RuleState.isBlueIgnore = true)
   },
@@ -7610,7 +7612,7 @@ function buildTableGeometry() {
   if (!hasBL) addDiagonalBumper("BL");
   if (!hasBR) addDiagonalBumper("BR");
 
-  // "White ball / Blue balls can't be pocketed": a barrier across every edge pocket's mouth that only those balls hit
+  // "Pockets block white / blue balls": a barrier across every edge pocket's mouth that only those balls hit
   // (collision category 0x0002: only a ball whose mask has it, see createEntity). See CLOSED POCKETS: BARRIERS. (These
   // used to be walls along the whole length of every rail, a little in front of the cushions and bouncier than them.)
   if (RuleState.isWhiteIgnore || RuleState.isBlueIgnore) {
@@ -11195,6 +11197,9 @@ function processStageAdvancement(isDevWin = false) {
   } else {
     savePendingShopExit(); // (reopening the game from here moves on again instead of going back in: see LEAVING THE SHOP)
     RuleState.isShopActive = false;
+    // (the shop's music gives way to the new tier's now, so it plays over the tier screen and the table setup: until
+    // v90 the shop's played on until the new table was dealt)
+    AudioSys.playProceduralStageMusic();
     let incomingTier = getTierOf(RuleState.currentStage);
     let reward = getTierSpareReward(incomingTier);
     if (reward > 0) {
@@ -18543,10 +18548,13 @@ function escHudText(t) {
 // One number in the top bar: its label, its value (the rails' own classes: hud-big, hud-tier, hud-cash...), and any
 // small tags under it
 // (attrs: any more attributes for it, like the Endless best's data-hold-reset)
-function hudBarStat(label, valueHtml, tags = [], attrs = "") {
+// (under: plain small text under the value, before any tags, like the cash's cap)
+function hudBarStat(label, valueHtml, tags = [], attrs = "", under = "") {
   return (
     `<div class="ht-stat"${attrs ? " " + attrs : ""}><div class="hud-label">${label}</div><div class="ht-value">${valueHtml}</div>` +
-    (tags.length ? `<div class="ht-tags">${tags.map((t) => `<span class="hud-tag">${t}</span>`).join("")}</div>` : "") +
+    (tags.length || under
+      ? `<div class="ht-tags">${under}${tags.map((t) => `<span class="hud-tag">${t}</span>`).join("")}</div>`
+      : "") +
     `</div>`
   );
 }
@@ -18602,12 +18610,14 @@ function renderHudBar(state) {
   let cashTags = [];
   if (state.banked) cashTags.push(`+$${state.banked}`);
   if (state.mult > 1) cashTags.push(`x${state.mult}`);
-  // (the most the bank holds after the cash, smaller: v88)
+  // (the most the bank holds under the cash box, as in the rail: v88, under it since v91, it was inside the box)
   items.push(
     hudBarStat(
       "Cash",
-      `<span class="hud-cash${state.cashBump ? " hud-bump" : ""}">$${state.cash}<span class="hud-cash-cap">/${state.cashCap}</span></span>`,
-      cashTags
+      `<span class="hud-cash${state.cashBump ? " hud-bump" : ""}">$${state.cash}</span>`,
+      cashTags,
+      "",
+      `<span class="hud-cash-cap">/${state.cashCap}</span>`
     )
   );
   if (!shop) items.push(hudBarStat("Bans", `<span class="hud-mid">${state.bans}/${state.maxBans}</span>`));
@@ -20288,8 +20298,8 @@ function drawPockets(which = "bumper") {
 // side, front to back, like the rings of "Pockets attract target & penalty balls". A hole in the middle of the table
 // gets rings inside its edge instead (balls kept out roll over it). The look says who's kept out:
 //   "all"    red: closed to every ball (Pockets are locked, Call your shots, Monty Hall)
-//   "white"  white: closed to the white ball (White ball can't be pocketed)
-//   "blue"   blue: closed to blue balls (Blue balls can't be pocketed)
+//   "white"  white: closed to the white ball (Pockets block white balls)
+//   "blue"   blue: closed to blue balls (Pockets block blue balls)
 // When a barrier goes (a locked pocket opens, a called pocket...), its line fades out (BARRIER_DROP_MS).
 const BARRIER_DROP_MS = 350;
 const BARRIER_LINE = 3.5; // (each line's thickness, before CHUNK_SCALE: three fit in the cushion's depth)
@@ -21866,8 +21876,8 @@ function isTableResting() {
 //   table's first shot, or until a red touches a white), "Call your shots" (every pocket but the called one) and Monty
 //   Hall (the pockets it closes). The gate is the three colors in a row, one after another across the pocket (rings
 //   in three arcs on a hole), and fades away when the pocket opens. (Before v39 it was solid red.)
-// - white: closed to the white ball only ("White ball can't be pocketed"); blue: to blue balls only ("Blue balls can't
-//   be pocketed"). Other balls go in as usual.
+// - white: closed to the white ball only ("Pockets block white balls"); blue: to blue balls only ("Pockets block blue
+//   balls"). Other balls go in as usual.
 // The physics: walls on the line (createPocketMouthWalls), for every ball (refreshClosedPocketWalls, kept in step with
 // isPocketLocked) or only for the white/blue balls kept out (collision category 0x0002, see buildTableGeometry and
 // createEntity). A closed pocket also doesn't count for anything that pulls or pushes balls toward pockets (black hole,
@@ -21913,7 +21923,7 @@ function dropCallShotPromptIfGone() {
   engine.timing.timeScale = 1;
 }
 // Whether a ball can't go into this pocket: closed to every ball (isPocketLocked), a ghost hole, or closed to this
-// ball's color ("White ball can't be pocketed" / "Blue balls can't be pocketed", see collectPocketingEvents)
+// ball's color ("Pockets block white balls" / "Pockets block blue balls", see collectPocketingEvents)
 function isPocketClosedTo(p, ball) {
   if (isPocketLocked(p) || isHoleInactive(p)) return true;
   return (
