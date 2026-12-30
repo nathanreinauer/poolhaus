@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 87;
+const GAME_VERSION = 89;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -197,7 +197,9 @@ const GAME_CHANGELOG = [
   "v84: Endless from the menu starts with half (rounded down) the most spare shots you've ever had left after winning a Classic run, instead of always 5: a best of 20 starts Endless with 10, a best of 0 or 1 with none. A Classic win that raises it says so. Lifetime stats keep this best for Classic wins only (classicBestSpares); stats from before v84 take it from the most spares after any win, or, if a Vault Mode win is on record, from the play log's Classic wins. Keep going still keeps the Classic run's own spares. The end screen's graph of a Keep going run now starts at Classic's starting spares (it showed Endless's).",
   "v85: Records can be reset one at a time: in Lifetime stats, hold a record under Bests down for 1.5 seconds and confirm (Best Classic score, Furthest table in Endless, Most spare shots after a Classic win, Most blues destroyed, Most cash earned, Largest crystal sold). Lifetime stats' 'Most spare shots after a win' now counts Classic wins only (it's what Endless's starting spares come from), with a new row, 'Endless starts with'. The Endless best can still be held down in the main menu's rail.",
   "v86: Every new lap of Endless picks the hand: 2 of 6 cards, first the cards already in the hand (kept as they are, with the duration they had left), then new ones (full duration) to make 6; the hand's cards not kept are discarded, quietly, as if they ran out (an Investment pays out). Endless from the menu, with an empty hand, picks 2 of 6 new cards as before; Keep going from Classic picks too. The New Card and the bonus slot's card carry on (v83-v85 kept the whole hand at every lap).",
-  "v87: At a new lap, a New Card taken on the lap's last table is among the hand cards offered (it used to join the hand on top of the 2 picked), and the bonus slot's card is discarded after the pick, unless the bonus slot is The Vault. The 'One card in your hand is shuffled each table' hazard and The Recycle Bin now keep a card's colour: a yellow card becomes another yellow card, and so on, a Ban Me card into another Ban Me card (a card with no other card of its colour left can't be shuffled; the Recycle Bin's then stays as it is). Play log: lap_bonus_left=<card>."
+  "v87: At a new lap, a New Card taken on the lap's last table is among the hand cards offered (it used to join the hand on top of the 2 picked), and the bonus slot's card is discarded after the pick, unless the bonus slot is The Vault. The 'One card in your hand is shuffled each table' hazard and The Recycle Bin now keep a card's colour: a yellow card becomes another yellow card, and so on, a Ban Me card into another Ban Me card (a card with no other card of its colour left can't be shuffled; the Recycle Bin's then stays as it is). Play log: lap_bonus_left=<card>.",
+  "v88: The cash cap shows under the cash in the right rail (and after it in the top bar, with the hand minimized), e.g. /99. 'Hazard will be ignored or shuffled' and 'Ban this card to ban this hazard' now take one hazard a table: a random one when there are more (the ban prefers one in effect); they took every hazard on the table, both in the final tier and two or three in Endless's later laps. The planted crystal's value no longer has a line under it.",
+  "v89: 'Ban this card to ban this hazard' on a table with more than one hazard asks which one to ban when you press Ban (each hazard's name and what it does, or Cancel to ban nothing), instead of banning a random one."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -4272,7 +4274,7 @@ const CardLibrary = [
     category: "meta",
     title: "Hazard will be ignored or shuffled",
     priority: 1,
-    description: "There's an equal chance the current table's hazard will either be ignored, or shuffled to a different hazard. When a table has more than one hazard, each is ignored or shuffled separately.",
+    description: "There's an equal chance the current table's hazard will either be ignored, or shuffled to a different hazard. When a table has more than one hazard, only one of them (at random) is ignored or shuffled.",
     execute: () => (RuleState.isHazardShuffled = true)
   },
   {
@@ -4377,32 +4379,45 @@ const CardLibrary = [
     id: "ban_hazard",
     category: "ban_me",
     title: "Ban this card to ban this hazard",
-    description: "The current hazard will not appear again this run, not even during the final tier or when another hazard is shuffled. Doesn't do anything if there's no hazard currently. In the final tier, both of the table's hazards are banned.",
+    description: "The current hazard will not appear again this run, not even during the final tier or when another hazard is shuffled. Doesn't do anything if there's no hazard currently. When a table has more than one hazard, you pick which one is banned.",
     execute: () => {},
-    onBan: () => {
-      // Bans every hazard on this table (both of them in the final tier). For each one: if the shuffle card swapped it,
-      // the swapped-in hazard is banned and that slot stays empty for this table; otherwise the hazard itself is banned.
-      let picks = RuleState.isHazardShuffled ? getHazardShuffle() : getRolledHazards().map(() => null);
+    onBan: (card) => {
+      // Bans one hazard on this table (v88; it banned them all, both in the final tier, which was far too strong): the
+      // one picked before the ban when there's a choice (v89, see openHazardBanPick; v88 took a random one), or the
+      // only one. If the shuffle card swapped that one in, the swapped-in hazard is banned; otherwise the hazard itself
+      // is. Either way its slot stays empty for this table.
+      let rolled = getRolledHazards();
+      let shuffle = RuleState.isHazardShuffled ? getHazardShuffle() : null;
+      let now = shuffle || rolled;
+      let choices = getBannableHazardSlots();
       let toBan = [];
-      getRolledHazards().forEach((h, i) => {
-        if (!h) return;
-        if (picks[i]) {
-          toBan.push(picks[i]);
-          picks[i] = null;
-        } else {
-          toBan.push(h);
-          setTableHazardSlot(i, null);
+      if (choices.length) {
+        let picked = card && choices.includes(card.hazardBanSlot) ? card.hazardBanSlot : null;
+        if (card) delete card.hazardBanSlot;
+        // (no pick on record, which only a choice of one should reach: a random one)
+        let slot =
+          picked !== null
+            ? picked
+            : choices.length > 1
+              ? choices[Math.floor(getStableRandom("banHazard")() * choices.length)]
+              : choices[0];
+        toBan.push(now[slot] || rolled[slot]);
+        setTableHazardSlot(slot, null);
+        if (shuffle) {
+          // (the shuffle stays as it was for the other slots: kept under the table's new hazards)
+          let picks = [...shuffle];
+          picks[slot] = null;
+          RuleState.hazardShuffle = { ...RuleState.hazardShuffle, key: getRolledHazards().join(","), picks };
         }
-      });
-      toBan = toBan.filter((h, i) => toBan.indexOf(h) === i);
+      }
       let activeHazard = toBan[0] || null;
       if (activeHazard) {
         toBan.forEach((h) => RuleState.bannedHazards.push(h));
         RuleState.bannedHazardSlots = [...(RuleState.bannedHazardSlots || []), ...toBan];
         RuleState.runHazards = RuleState.runHazards.filter((h) => !toBan.includes(h));
-        if (RuleState.isHazardShuffled) RuleState.shuffledHazardId = picks[0];
+        if (RuleState.isHazardShuffled) RuleState.shuffledHazardId = getHazardShuffle()[0];
         let titles = toBan.map(hazardTitle);
-        addNotification(`Hazard${titles.length > 1 ? "s" : ""} banned: ${titles.join(" & ")}`);
+        addNotification(`Hazard banned: ${titles.join(" & ")}`);
         // (the table itself is handled by performBan, as for every ban: back to its start if it's still in play,
         // untouched if it's already won, apart from fitting a table whose size changed)
       } else {
@@ -5408,7 +5423,7 @@ function applyCardEffects() {
       let two = rolled.filter(Boolean).length > 1;
       let msgs = [];
       rolled.forEach((h, i) => {
-        if (!h) return;
+        if (!h || picks[i] === h) return; // (a hazard it didn't take: it takes one a table)
         if (!two) msgs.push(picks[i] ? `Hazard shuffled: ${hazardTitle(picks[i])}` : `Hazard ignored!`);
         else msgs.push(picks[i] ? `${hazardTitle(h)} shuffled: ${hazardTitle(picks[i])}` : `${hazardTitle(h)} ignored!`);
       });
@@ -8668,7 +8683,7 @@ function setupStagePhase1(isRestoring = false) {
     const hasShuffler = allSequenceMods.some(
       (m) => m.id === "hazard_shuffler"
     );
-    // (worked out the same way as during play: with the shuffle card, each hazard is separately ignored or shuffled)
+    // (worked out the same way as during play: with the shuffle card, one hazard is ignored or shuffled)
     let tableHazards = (hasShuffler ? getHazardShuffle() : getRolledHazards()).filter(Boolean);
     const hasMutator = tableHazards.includes("randomize_mod");
     const isFrozen = allSequenceMods.some((m) => m.id === "freeze_mods");
@@ -13773,12 +13788,60 @@ function showConfirmBox(words, onYes) {
   document.getElementById("ban-confirm-title").textContent = words.title;
   document.getElementById("ban-confirm-body").textContent = words.body;
   document.getElementById("ban-confirm-yes").textContent = words.yes;
+  document.getElementById("ban-confirm-yes").style.display = ""; // (hidden while a hazard is picked to ban)
   document.getElementById("ban-confirm-cancel").textContent = words.cancel || "Cancel";
   const close = () => (box.style.display = "none");
   document.getElementById("ban-confirm-yes").onclick = () => {
     close();
     onYes();
   };
+  document.getElementById("ban-confirm-cancel").onclick = () => {
+    close();
+    AudioSys.buttonPress();
+  };
+  box.style.display = "flex";
+}
+// ---- PICKING THE HAZARD TO BAN (v89): "Ban this card to ban this hazard" bans one hazard a table (see its onBan). With
+// a choice of more than one, pressing Ban first asks which, in the confirm box: a button for each hazard (its name, and
+// what it does), and Cancel, which bans nothing. The pick rides on the New Card (hazardBanSlot) into the ban.
+// The slots of this table whose hazard the card could ban: those in effect (after the shuffle card, and not the one
+// The Sponge soaked up), or, with none in effect, any hazard the table rolled
+function getBannableHazardSlots() {
+  let rolled = getRolledHazards();
+  let now = RuleState.isHazardShuffled ? getHazardShuffle() : rolled;
+  let soaked = getSpongeSoakedHazard(now);
+  let slots = rolled.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
+  let inEffect = slots.filter((i) => now[i] && now[i] !== soaked);
+  return inEffect.length ? inEffect : slots;
+}
+function openHazardBanPick(onPick) {
+  const box = document.getElementById("ban-confirm");
+  const body = document.getElementById("ban-confirm-body");
+  const yesBtn = document.getElementById("ban-confirm-yes");
+  const rolled = getRolledHazards();
+  const now = RuleState.isHazardShuffled ? getHazardShuffle() : rolled;
+  if (!box || !body || !yesBtn) return;
+  document.getElementById("ban-confirm-title").textContent = "Ban which hazard?";
+  document.getElementById("ban-confirm-cancel").textContent = "Cancel";
+  yesBtn.style.display = "none";
+  body.innerHTML = "";
+  const close = () => {
+    box.style.display = "none";
+    yesBtn.style.display = "";
+  };
+  getBannableHazardSlots().forEach((slot) => {
+    const id = now[slot] || rolled[slot];
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "hazard-ban-option";
+    btn.innerHTML = `<b>${escHudText(hazardTitle(id))}</b><span>${escHudText(getHazardDescription(id))}</span>`;
+    btn.onclick = () => {
+      close();
+      AudioSys.buttonPress();
+      onPick(slot);
+    };
+    body.appendChild(btn);
+  });
   document.getElementById("ban-confirm-cancel").onclick = () => {
     close();
     AudioSys.buttonPress();
@@ -13939,8 +14002,10 @@ function loadTableHazards() {
   }
   return padTableHazards([SaveStore.get("billiards_cur_hazard") || null, SaveStore.get("billiards_cur_hazard2") || null]);
 }
-// ---- "Hazard will be ignored or shuffled": each of this table's hazards is separately ignored (half the time) or
-// swapped for another hazard. Seeded per table and worked out once per table, so a ban can empty a slot for good.
+// ---- "Hazard will be ignored or shuffled": one of this table's hazards (a random one when there are more: v88, it was
+// every one of them, which made the card far too strong on two- and three-hazard tables) is ignored (half the time) or
+// swapped for another hazard; the others stay as they are. Seeded per table and worked out once per table, so a ban
+// can empty a slot for good. (picks: each slot's hazard after it, null where it's ignored; slot: the one it took)
 function getHazardShuffle() {
   let c = RuleState.hazardShuffle;
   let rolled = getRolledHazards();
@@ -13951,20 +14016,21 @@ function getHazardShuffle() {
     return c.picks;
   let localRandom = createPRNG(RuleState.runSeed + RuleState.currentStage * 7777);
   let last = getLastHazards();
-  let picks = rolled.map(() => null); // (one per slot)
-  rolled.forEach((h, i) => {
-    if (!h) return;
-    if (localRandom() < 0.5) return;
-    let available = HazardLibrary.map((x) => x.id).filter(
-      (id) =>
-        !rolled.includes(id) &&
-        !last.includes(id) &&
-        !RuleState.bannedHazards.includes(id) &&
-        !picks.includes(id)
-    );
-    picks[i] = available.length ? available[Math.floor(localRandom() * available.length)] : null;
-  });
-  RuleState.hazardShuffle = { stage: RuleState.currentStage, seed: RuleState.runSeed, key, picks: picks };
+  let picks = [...rolled]; // (one per slot: the ones it doesn't take keep their hazard)
+  let filled = rolled.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
+  // (which one: only rolled for when there's a choice, so a one-hazard table shuffles as it always did)
+  let slot = filled.length > 1 ? filled[Math.floor(localRandom() * filled.length)] : filled.length ? filled[0] : -1;
+  if (slot >= 0) {
+    if (localRandom() < 0.5) {
+      picks[slot] = null; // ignored
+    } else {
+      let available = HazardLibrary.map((x) => x.id).filter(
+        (id) => !rolled.includes(id) && !last.includes(id) && !RuleState.bannedHazards.includes(id)
+      );
+      picks[slot] = available.length ? available[Math.floor(localRandom() * available.length)] : null;
+    }
+  }
+  RuleState.hazardShuffle = { stage: RuleState.currentStage, seed: RuleState.runSeed, key, picks, slot };
   return picks;
 }
 // ---- The hazards in effect right now (after the shuffle card, if it's in play). None in the shop: it still holds the
@@ -18316,6 +18382,7 @@ function updateHudRails() {
     free: !shop && DerivedState.isFirstShotFreeActive(),
     hazards,
     cash: RuleState.blueCurrency,
+    cashCap: getCashCap(), // (shown under the cash: where the bank stops, see getCashCap)
     banked: !shop && RuleState.bankedCurrency > 0 ? RuleState.bankedCurrency : 0,
     mult: shop ? 1 : DerivedState.getIncomeMultiplier(),
     bans: RuleState.bannedCards.length,
@@ -18391,6 +18458,7 @@ function updateHudRails() {
   right.innerHTML =
     label("Cash") +
     `<div class="hud-cash${state.cashBump ? " hud-bump" : ""}">$${state.cash}</div>` +
+    `<div class="hud-cash-cap">/${state.cashCap}</div>` + // (the most the bank holds, v88)
     (state.banked ? `<div class="hud-small">+$${state.banked}</div>` : "") +
     (state.mult > 1 ? `<div class="hud-tag">x${state.mult}</div>` : "") +
     (shop ? "" : label("Bans") + `<div class="hud-mid">${state.bans}/${state.maxBans}</div>`) +
@@ -18534,7 +18602,14 @@ function renderHudBar(state) {
   let cashTags = [];
   if (state.banked) cashTags.push(`+$${state.banked}`);
   if (state.mult > 1) cashTags.push(`x${state.mult}`);
-  items.push(hudBarStat("Cash", `<span class="hud-cash${state.cashBump ? " hud-bump" : ""}">$${state.cash}</span>`, cashTags));
+  // (the most the bank holds after the cash, smaller: v88)
+  items.push(
+    hudBarStat(
+      "Cash",
+      `<span class="hud-cash${state.cashBump ? " hud-bump" : ""}">$${state.cash}<span class="hud-cash-cap">/${state.cashCap}</span></span>`,
+      cashTags
+    )
+  );
   if (!shop) items.push(hudBarStat("Bans", `<span class="hud-mid">${state.bans}/${state.maxBans}</span>`));
   if (state.bluesLeft !== null) items.push(hudBarStat("Blues", `<span class="hud-mid">${state.bluesLeft}</span>`));
   if (state.ff) {
@@ -19446,8 +19521,8 @@ function drawEndScreenVaultLine(y, zs, note) {
 // ---- THE CRYSTAL: while a crystal is growing, it sits in the table's top-right corner with its value beside it, and
 // grows as its value does (RuleState.crystalSize). It's the project's crystal.png, its own lines only (no outline
 // added around them), in ink or white, whichever reads better on the felt it's on (see inkOnFelt): ink on the tier
-// felts, white on the shop's blue. Its value and the line under it take the same color. If the image hasn't loaded,
-// a drawn crystal in the same lines stands in for it.
+// felts, white on the shop's blue. Its value takes the same color. (Until v88 a line ran under the crystal and its
+// value.) If the image hasn't loaded, a drawn crystal in the same lines stands in for it.
 const crystalImg = new Image();
 let crystalInk = null; // (the image's lines in ink)
 let crystalWhite = null; // (the image's lines in white)
@@ -19479,8 +19554,7 @@ function drawCrystal(zs) {
   let left = WIDTH - 40 * zs - rightWidth;
   let midY = 40 * zs + 7.5 * zs;
 
-  ctx.fillStyle = lineColor; // (the line under the crystal and its value)
-  ctx.fillRect(left, 58 * zs, rightWidth, 2 * zs);
+  ctx.fillStyle = lineColor; // (its value)
   ctx.textAlign = "right";
   ctx.textBaseline = "top";
   ctx.fillText(valText, WIDTH - 40 * zs, 40 * zs);
@@ -25175,12 +25249,25 @@ if (banBtn) {
 
     const currentBanCost = DerivedState.getBanCost();
     const modDef = CardLibrary.find((m) => m.id === CardState.proposedCard.id);
+    const card = CardState.proposedCard;
     // Once a shot has been taken on a table still in play, ask first: the ban puts the table back to its start
-    if (isTableInPlay() && RuleState.hasTakenFirstShotThisStage) {
-      showBanConfirm(() => performBan(modDef, currentBanCost));
+    const banNow = () => {
+      if (isTableInPlay() && RuleState.hasTakenFirstShotThisStage) {
+        showBanConfirm(() => performBan(modDef, currentBanCost));
+        return;
+      }
+      performBan(modDef, currentBanCost);
+    };
+    // (the hazard ban with more than one hazard to choose from: which one, first. See PICKING THE HAZARD TO BAN)
+    if (modDef && modDef.id === "ban_hazard" && getBannableHazardSlots().length > 1) {
+      openHazardBanPick((slot) => {
+        if (CardState.proposedCard !== card) return; // (the New Card changed while the box was open)
+        card.hazardBanSlot = slot;
+        banNow();
+      });
       return;
     }
-    performBan(modDef, currentBanCost);
+    banNow();
   });
   const performBan = (modDef, currentBanCost) => {
     // (checked again: the table may have changed while "Are you sure?" was open)
