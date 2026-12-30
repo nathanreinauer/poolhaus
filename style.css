@@ -214,10 +214,9 @@ canvas {
   opacity: 0.7;
 }
 #hud-top .hud-cash-cap {
-  margin: 0 0 0 1px;
-  font-size: 10px;
-  align-self: flex-end;
-  padding-bottom: 6px;
+  margin: 0 2px 0 0; /* (under the box, on the tags' row, before any of them: the bar has no room for another row) */
+  font-size: 9px;
+  line-height: 11px;
 }
 .hud-fill {
   flex: 1 1 auto;
