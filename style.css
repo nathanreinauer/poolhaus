@@ -1626,6 +1626,56 @@ body.card-zoom-open #ui-container {
   color: var(--grey);
   text-align: center;
 }
+/* (a menu with more than one card to pick, Endless's starting hand: a picked card is outlined, with a check in its
+   white space; tap it again to take it back; once all are picked the others fade back a little, like the tier screen's
+   offers, and Done, under the list, takes them. See openCardMenu's picks.) */
+.card-choice {
+  position: relative;
+}
+.card-choice.is-picked .mod-card {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+.card-choice.is-picked .mod-card::after {
+  content: "\2713"; /* (in the card's white space, bottom right, clear of its band and duration) */
+  position: absolute;
+  right: calc(6 * var(--u));
+  bottom: calc(6 * var(--u));
+  width: calc(26 * var(--u));
+  height: calc(26 * var(--u));
+  line-height: calc(26 * var(--u));
+  text-align: center;
+  background: var(--ink);
+  color: var(--white);
+  font-size: calc(16 * var(--u));
+  font-weight: 900;
+}
+.card-choice.is-unpicked {
+  opacity: 0.55;
+}
+#card-choice-done {
+  flex-shrink: 0;
+  margin: 0 10px 10px;
+  background: var(--ink);
+  color: var(--white);
+  border: none;
+  border-radius: 0;
+  padding: 13px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  font-size: 16px;
+  font-family: "Archivo", sans-serif;
+}
+#card-choice-done:active {
+  background: var(--ink-soft);
+}
+#card-choice-done:disabled {
+  background: var(--stone);
+  color: var(--grey);
+  cursor: default;
+}
 
 /* ---- The setup screen's hand rows (see renderList): a ruled line, a chip in the category's color with its shape, the
    title, the duration in a black square, then the buttons */
