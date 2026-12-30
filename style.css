@@ -1221,7 +1221,7 @@ body.card-zoom-open #ui-container {
   background: var(--paper);
   border: 3px solid var(--ink);
   flex-direction: column;
-  z-index: 10001;
+  z-index: 10002; /* (over the other boxes: a reset asked from Lifetime stats opens over it) */
   box-shadow: 8px 8px 0 var(--ink);
 }
 
@@ -1952,6 +1952,22 @@ body.card-zoom-open #ui-container {
   font-weight: 900;
   text-align: right;
   white-space: nowrap;
+}
+.stats-hint {
+  font-size: 11px;
+  color: var(--grey);
+  margin-bottom: 2px;
+}
+/* (a record that can be held down to reset it, see RESETTING A RECORD in script.js: no text selection or callout on a
+   long press; shaded while it's held) */
+.stats-row[data-hold-reset] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
+}
+.stats-row.is-holding {
+  background: var(--stone);
 }
 .stats-row.is-stacked {
   display: block;
