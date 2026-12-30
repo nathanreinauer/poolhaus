@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 85;
+const GAME_VERSION = 87;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -195,7 +195,9 @@ const GAME_CHANGELOG = [
   "v82: Fine aim takes twice as long to settle in (FINE_AIM_RAMP_MS 1200, was 600; it still starts after 0.5s held still). Card category shapes: Meta (red) is now a circle, Utility (yellow) a square, Money (green) a diamond, Destructive (blue) a triangle; Ban Me keeps its cross. Fire sequins are 1.5 times bigger and twice as far apart (24 units). Gameplay: a sequin now stands for 4 times the area, so fire's edges are coarser, but its reach is about the same on average; flames per area are unchanged; a bullet trail keeps at most 250 sequins (as long as v80-v81's 500); fire carries over in blocks of 2 by 2 sequins (about the same size as before). Fire saved by v80-v81 moves onto the new grid.",
   "v83: Endless keeps your hand from lap to lap: the hand (each card with the duration it has left), the New Card and the bonus slot's card carry on into the next lap, and there's no card pick at a new lap (until now every new lap emptied them and offered 1 of 5 cards for the empty hand). Keep going from a Classic win keeps its hand too. Endless started from the menu, whose hand starts empty, picks 2 of 6 cards for it after the start screen (was 1 of 5): tap to pick or take back, then Done. Play log: lap_cards (6 cards) and two pick=lap_card only at T51 of Endless from the menu.",
   "v84: Endless from the menu starts with half (rounded down) the most spare shots you've ever had left after winning a Classic run, instead of always 5: a best of 20 starts Endless with 10, a best of 0 or 1 with none. A Classic win that raises it says so. Lifetime stats keep this best for Classic wins only (classicBestSpares); stats from before v84 take it from the most spares after any win, or, if a Vault Mode win is on record, from the play log's Classic wins. Keep going still keeps the Classic run's own spares. The end screen's graph of a Keep going run now starts at Classic's starting spares (it showed Endless's).",
-  "v85: Records can be reset one at a time: in Lifetime stats, hold a record under Bests down for 1.5 seconds and confirm (Best Classic score, Furthest table in Endless, Most spare shots after a Classic win, Most blues destroyed, Most cash earned, Largest crystal sold). Lifetime stats' 'Most spare shots after a win' now counts Classic wins only (it's what Endless's starting spares come from), with a new row, 'Endless starts with'. The Endless best can still be held down in the main menu's rail."
+  "v85: Records can be reset one at a time: in Lifetime stats, hold a record under Bests down for 1.5 seconds and confirm (Best Classic score, Furthest table in Endless, Most spare shots after a Classic win, Most blues destroyed, Most cash earned, Largest crystal sold). Lifetime stats' 'Most spare shots after a win' now counts Classic wins only (it's what Endless's starting spares come from), with a new row, 'Endless starts with'. The Endless best can still be held down in the main menu's rail.",
+  "v86: Every new lap of Endless picks the hand: 2 of 6 cards, first the cards already in the hand (kept as they are, with the duration they had left), then new ones (full duration) to make 6; the hand's cards not kept are discarded, quietly, as if they ran out (an Investment pays out). Endless from the menu, with an empty hand, picks 2 of 6 new cards as before; Keep going from Classic picks too. The New Card and the bonus slot's card carry on (v83-v85 kept the whole hand at every lap).",
+  "v87: At a new lap, a New Card taken on the lap's last table is among the hand cards offered (it used to join the hand on top of the 2 picked), and the bonus slot's card is discarded after the pick, unless the bonus slot is The Vault. The 'One card in your hand is shuffled each table' hazard and The Recycle Bin now keep a card's colour: a yellow card becomes another yellow card, and so on, a Ban Me card into another Ban Me card (a card with no other card of its colour left can't be shuffled; the Recycle Bin's then stays as it is). Play log: lap_bonus_left=<card>."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -224,7 +226,7 @@ const PLAYLOG_LEGENDS = {
     "T<table>[.a<attempt>] = one attempt at a table (an attempt ends with a win, a reset after a penalty/scratch, or the end of the run). An attempt still going when the game closes carries on after the reload, in the same entry. L<n> (Endless, v38+) = the lap (50 tables each; tier counts within the lap). tier, hz = hazard(s) in effect (- for none; in the final tier two are joined by +), blues = blue balls at the start, 8ball = an 8-ball table, new = this table's New Card id:duration, h = the cards in hand when it changed since the last table (omitted = unchanged).",
     "  s<n> = one shot. Result: keep (the shot kept its spare shot), lost (cost a spare shot), win (won the table), pen (sank a penalty ball: table resets), scr (scratched the cue ball). d=<total>(<cause>:<n>,...) = blue balls destroyed by cause (bullet, missile, explosion, fire, absorb, line = clothesline/tether, pocket = hungry pocket, other). $ = change in cash (including cash banked during the shot). bul = bullets fired, mbj = magic bullet jumps (v56+), wh = cue-ball wall hits, awh = wall hits by other balls through the ANY ball card. Flags: mv = re-shot while moving, hs = used hold-to-stop, tr = trick shot rewarded, tr- = a trick shot with no reward because of the 'Trick shots don't give rewards' hazard (in format 1, tr marked every trick shot, rewarded or not), free = the free shot was used, interrupted = the game closed during the shot (charged as a miss on reload), fa = the shot was taken in fine aim (v71+; from v73, at least halfway to fully fine), ch = the aim chirp played: the shot's enhanced aim line ran the target ball into a pocket (v78 and v79 only: the chirp was removed in v80; in v77, ch and cht were a chime for a shot the game was sure would sink). t = seconds of active play (all times in the log stop while the game is hidden or closed and while it sits idle; time choosing the 8 ball's reward isn't counted in a shot or a playout).",
     "  +<n> more shots = shots beyond the per-table limit, folded into one line (with their blue kills).",
-    "  e = events at that table: ban=<card>@$<cost>, pick=<menu>:<card> (a card chosen from a menu; menus: choose_next_mod, shop, eight_ball_reward, dev...), 8ball=<reward chosen>, trivia=ok/no, monty=ok/no (+ '(switched)' when the player tried the other pocket), shop=<pocket>@$<cash before>, hzban=<hazard> (a hazard banned), pawn_shop=<card>@$<price> (a card the bonus slot sold as the table ended, with the ability players see as The Scale; v9+), shredder=<card> (destroyed by The Shredder as the table ended, v11-v69; retired for now in v70), retired_removed=<card>+<card> or ability:<id> (a reloaded run's cards that have left the game, dropped from it, or its bonus slot ability that has, swapped for The Extra Seat, v67+), sponge=<card> (that table's hazards were soaked up by The Sponge, v11+), hourglass=<prize> (The Hourglass's prize, picked as this table started, v11+). Endless (v38+), at a lap's first table: lap=<n> (a new lap; v38-v82: the hand and bonus slot emptied, kept from v83), lap_offers=lap:<perk>+<hazard>&<hazard>...+lap:<perk>+<hazard>&... (v50+: the lap screen's 2 options, each a perk with Tier 1's hazards, one per lap after the first; tier_pick= the one picked; a Keep going run's Lap 2: start:<its ability>+<perk>+<hazard>, the same ability in both. v46-v49: lap:<perk>+<drawback>, v47-v49's Keep going Lap 2 start:<its ability>+<perk>+<drawback>; v38-v45: perk:<id>+perk:<id>+drawback:<id>+drawback:<id>, 1 of each picked), lap_late=<hazard>+... (v50+, from lap 5 on: Tier 1's hazards drawn at random, with +$50; v38-v49: the drawback drawn at random), lap_resurrect_offers (the Resurrect perk's own pick: revive:<card>; v38-v45 also lap_ability_offers, ability:<id>, for a perk that's gone), lap_cards=<card>+... (v46-v82: the 5 cards offered for the emptied hand at every new lap, after the lap screen) and pick=lap_card:<card>; from v83 only at the start of Endless from the menu (T51, after the start screen): the 6 cards offered for the empty hand, and two pick=lap_card:<card>. Endless from the menu (v39+), at T51: start_offers=start:<ability>+<perk>+<hazard>+start:<ability>+<perk>+<hazard> (v50+: the start screen's 2 options, each a bonus slot ability, a perk and Tier 1's hazard; v46-v49: start:<ability>+<perk>+<drawback>; v39-v45: start:<ability>+<perk>+start:<ability>+<perk>+drawback:<id>+drawback:<id>, an ability with a perk, and a drawback). v50+: every tier of a lap after the first has one extra hazard per lap after the first (drawn at random at the tier's start; Tier 1's from the lap screen), on every table of the tier after its own, all in hz=; each tier's blue cap is one higher per lap after the first; shop prices are x(1 + 0.5 per lap after the first). The extra_hazard drawback (v39-v49: 'An extra hazard each tier', picked by the player; v38's drew one at random every table): extra_offers=extra:<hazard>+... (1 of 2, or 2 of 3 with the drawback taken twice; v39-v40: one more offer) (picked right after the lap screen), or extra:<hazard> offers in tier_offers (a tier's start), and tier_pick=extra:<hazard>; the hazards picked are on every table of that tier, in hz=.",
+    "  e = events at that table: ban=<card>@$<cost>, pick=<menu>:<card> (a card chosen from a menu; menus: choose_next_mod, shop, eight_ball_reward, dev...), 8ball=<reward chosen>, trivia=ok/no, monty=ok/no (+ '(switched)' when the player tried the other pocket), shop=<pocket>@$<cash before>, hzban=<hazard> (a hazard banned), pawn_shop=<card>@$<price> (a card the bonus slot sold as the table ended, with the ability players see as The Scale; v9+), shredder=<card> (destroyed by The Shredder as the table ended, v11-v69; retired for now in v70), retired_removed=<card>+<card> or ability:<id> (a reloaded run's cards that have left the game, dropped from it, or its bonus slot ability that has, swapped for The Extra Seat, v67+), sponge=<card> (that table's hazards were soaked up by The Sponge, v11+), hourglass=<prize> (The Hourglass's prize, picked as this table started, v11+). Endless (v38+), at a lap's first table: lap=<n> (a new lap; v38-v82: the hand and bonus slot emptied, kept from v83), lap_offers=lap:<perk>+<hazard>&<hazard>...+lap:<perk>+<hazard>&... (v50+: the lap screen's 2 options, each a perk with Tier 1's hazards, one per lap after the first; tier_pick= the one picked; a Keep going run's Lap 2: start:<its ability>+<perk>+<hazard>, the same ability in both. v46-v49: lap:<perk>+<drawback>, v47-v49's Keep going Lap 2 start:<its ability>+<perk>+<drawback>; v38-v45: perk:<id>+perk:<id>+drawback:<id>+drawback:<id>, 1 of each picked), lap_late=<hazard>+... (v50+, from lap 5 on: Tier 1's hazards drawn at random, with +$50; v38-v49: the drawback drawn at random), lap_resurrect_offers (the Resurrect perk's own pick: revive:<card>; v38-v45 also lap_ability_offers, ability:<id>, for a perk that's gone), lap_cards=<card>+... (v46-v82: the 5 cards offered for the emptied hand at every new lap, after the lap screen) and pick=lap_card:<card>; v83-v85 only at the start of Endless from the menu (T51, after the start screen): the 6 cards offered for the empty hand, and two pick=lap_card:<card>; v86+ at every new lap again: the cards in the hand, marked * (kept as they are: duration left and all; v87+ a New Card taken on the lap's last table too), then new ones to make 6, and two pick=lap_card:<card> (a * one kept from the hand; the hand's others discarded); then (v87+) lap_bonus_left=<card> when the bonus slot's card is discarded (not in The Vault). Endless from the menu (v39+), at T51: start_offers=start:<ability>+<perk>+<hazard>+start:<ability>+<perk>+<hazard> (v50+: the start screen's 2 options, each a bonus slot ability, a perk and Tier 1's hazard; v46-v49: start:<ability>+<perk>+<drawback>; v39-v45: start:<ability>+<perk>+start:<ability>+<perk>+drawback:<id>+drawback:<id>, an ability with a perk, and a drawback). v50+: every tier of a lap after the first has one extra hazard per lap after the first (drawn at random at the tier's start; Tier 1's from the lap screen), on every table of the tier after its own, all in hz=; each tier's blue cap is one higher per lap after the first; shop prices are x(1 + 0.5 per lap after the first). The extra_hazard drawback (v39-v49: 'An extra hazard each tier', picked by the player; v38's drew one at random every table): extra_offers=extra:<hazard>+... (1 of 2, or 2 of 3 with the drawback taken twice; v39-v40: one more offer) (picked right after the lap screen), or extra:<hazard> offers in tier_offers (a tier's start), and tier_pick=extra:<hazard>; the hazards picked are on every table of that tier, in hz=.",
     "  = <result> = how the attempt ended: win / win(alt) (destroyed all blues) / reset(pen) / reset(scr) / reset(ban) (a ban put the table back to its start) / lost / abandoned / closed (left open, and the game had moved on by the next load). shots, spares = spare shots left, $ = cash at the end, t = seconds, new>take/skip/ban/full = what happened to the New Card (full = the hand had no room), ff = fast-forward used, po=<s> = seconds of physics after the win (! = hit the time cap).",
     "S<table> = a shop visit: cash in -> cash out, seconds, and its events. shop=<pocket> = a pocket used: top_up (recharge a card), scrap (sell a card), mod_1..mod_4 (the cards for sale, one per color: Meta, Utility, Money, Destructive; from game v7, before that mod_1/mod_2 were two cards of any color), spare (+1 spare shot, v7+), ban (+1 ban slot, v7+). pick=shop:<card> = the card bought (v7+).",
     "END = how the run ended: won, lost@T<table>, or abandoned@T<table> (the run was reset), final cash, run time in minutes. ERR = game errors seen during the run (first line only, xN = times).",
@@ -1277,9 +1279,8 @@ function isDeadSpareCard(id) {
 // - Each lap after the first is harder (see ENDLESS'S CLIMB): every tier gets LAP_HAZARD_STEP more hazards and
 //   LAP_BLUE_CAP_STEP more blue balls (one each) than the lap before, and the shop's prices go up LAP_SHOP_PRICE_STEP of
 //   the normal price (+50%) each lap.
-// - ENDLESS_START_CARD_CHOICES, ENDLESS_START_CARD_PICKS: Endless from the menu starts with an empty hand, and picks
-//   this many cards of this many for it (see THE STARTING HAND). Laps don't empty the hand any more (v83), so there's no
-//   card pick at a new lap.
+// - LAP_HAND_CHOICES, LAP_HAND_PICKS: every new lap (Endless's start too) keeps this many cards of this many for the
+//   hand: the cards in it, and new ones to make up the number (see THE LAP'S HAND).
 // - ENDLESS_MAX_HAND_SLOTS: the most hand slots (Classic's 5, and a 6th from a lap perk: the hand's rows hold 3 and 3)
 // - LAP_CASH, LAP_CASH_CAP_RAISE, LAP_BAN_SLOTS, LAP_RESURRECT_COUNT: the perks' amounts
 // - ENDLESS_START: Endless picked from the main menu starts at Lap 2 (table 51), with a typical Classic win's hand: the
@@ -1291,8 +1292,8 @@ function isDeadSpareCard(id) {
 //   "Keep going" starts Lap 2 with whatever it had instead, its spare shots too (see keepGoingIntoEndless).
 const LAP_CHOICE_LAPS = 3;
 const LAP_LATE_CASH = 50;
-const ENDLESS_START_CARD_CHOICES = 6;
-const ENDLESS_START_CARD_PICKS = 2;
+const LAP_HAND_CHOICES = 6;
+const LAP_HAND_PICKS = 2;
 const LAP_SHOP_PRICE_STEP = 0.5;
 const LAP_BLUE_CAP_STEP = 1;
 const LAP_HAZARD_STEP = 1;
@@ -2428,7 +2429,7 @@ const STASH_ABILITY_DEFS = {
   },
   slot_machine: {
     name: "The Recycle Bin",
-    rule: "The card in here is not active, and becomes a different random card at the start of each table."
+    rule: "The card in here is not active, and becomes a different random card of the same colour at the start of each table."
   },
   insurance: {
     name: "The Breaker",
@@ -2517,24 +2518,28 @@ function getCardsInPlay() {
   let slotCard = getSlotCardInPlay();
   return slotCard ? [...CardState.activeCards, slotCard] : CardState.activeCards;
 }
-// Slot machine: at the start of each table, the slot card becomes a different random card (stable rolls: reloading
-// can't reroll it). Never a Ban Me card, a banned or removed card, or a copy of anything held. It keeps its duration.
+// Slot machine (players see The Recycle Bin): at the start of each table, the slot card becomes a different random card
+// of the same colour (v87; it was any colour but Ban Me's), so picking what goes in steers what comes out (stable
+// rolls: reloading can't reroll it): only a Ban Me card becomes another Ban Me card. Never a banned or removed card, or
+// a copy of anything held. It keeps its duration. (A card with no other card of its colour left to become stays as it
+// is.)
 function spinSlotMachine() {
   if (getStashAbility() !== "slot_machine" || !CardState.heldCard || RuleState.isShopActive) return;
   let card = CardState.heldCard;
+  let fromDef = CardLibrary.find((d) => d.id === card.id);
   let held = new Set([...CardState.activeCards, ...CardState.pendingCards].map((m) => m.id));
   if (CardState.proposedCard) held.add(CardState.proposedCard.id);
   let pool = CardLibrary.filter(
     (d) =>
       d.id !== card.id &&
-      d.category !== "ban_me" &&
+      !!fromDef &&
+      d.category === fromDef.category &&
       isCardInRun(d.id) &&
       !held.has(d.id)
   );
   if (pool.length === 0) return;
   let next = pool[Math.floor(getStableRandom("slotMachine")() * pool.length)];
   // (shown as a spin of the slot card's row when the table setup box opens, see handleSlotSpin: the card changes now)
-  let fromDef = CardLibrary.find((d) => d.id === card.id);
   UIState.pendingSlotSpin = {
     card: card,
     from: card.id,
@@ -5206,7 +5211,7 @@ const HazardLibrary = [
   {
     id: "randomize_mod",
     title: "One card in your hand is shuffled each table",
-    description: "At the start of a table, chooses one of your cards at random and shuffles it to a different card.",
+    description: "At the start of a table, chooses one of your cards at random and shuffles it to a different card of the same colour.",
     execute: () => {}
   },
   {
@@ -8100,12 +8105,10 @@ function generateStage() {
         setupStagePhase1(false);
       } else if (isLapStart(RuleState.currentStage)) {
         // A new lap of Endless: the lap screen (its options, which give Tier 1 its hazards; Endless's start screen at a
-        // run's start) instead of Tier 1's screen, then, only at the start of Endless from the menu, the cards for the
-        // empty hand (see THE STARTING HAND), then the New Card. (Asked before the start screen's pick, which makes the
-        // run no longer a fresh start.)
-        const isFreshStart = isEndlessFreshStart();
+        // run's start) instead of Tier 1's screen, then the lap's hand (2 cards kept of 6, see THE LAP'S HAND), then the
+        // New Card
         const carryOn = () => advanceStageCards(() => setupStagePhase1(false));
-        openLapScreen(() => (isFreshStart ? openEndlessStartCardPick(carryOn) : carryOn()));
+        openLapScreen(() => openLapHandPick(carryOn));
       } else if (isTierStart(RuleState.currentStage)) {
         // The first table of a tier: the tier screen first (its news, hazard and pick), then the New Card
         openTierScreen(() => advanceStageCards(() => setupStagePhase1(false)));
@@ -8671,26 +8674,32 @@ function setupStagePhase1(isRestoring = false) {
     const isFrozen = allSequenceMods.some((m) => m.id === "freeze_mods");
 
     if (hasMutator && !RuleState.isShopActive && !isFrozen) {
-      let validTargets = CardState.activeCards;
+      // What a hand card can be shuffled into: a card of the same colour (v87), so a yellow card stays a yellow card,
+      // and only a Ban Me card taken into the hand can become another Ban Me card (until v87 it was any colour but
+      // Ban Me's, where a card does nothing in the hand). Never:
+      // - a banned card, or one removed by the "skipped cards" hazard: those are gone from the run (deletedMods)
+      // - a card you already hold, in your hand, joining it, as the New Card, or in the stash (no duplicates:
+      //   cards are tracked by name, so two copies would be scrapped, banned and checked as one)
+      const getShufflePool = (targetMod) => {
+        const targetDef = CardLibrary.find((m) => m.id === targetMod.id);
+        return CardLibrary.filter(
+          (modDef) =>
+            isCardInRun(modDef.id) &&
+            !isCardOwned(modDef.id) &&
+            !!targetDef &&
+            modDef.category === targetDef.category &&
+            modDef.id !== targetMod.id &&
+            (CardState.proposedCard ? modDef.id !== CardState.proposedCard.id : true)
+        );
+      };
+      // (only a card with another card of its colour left to become can be picked: a colour can run out)
+      let validTargets = CardState.activeCards.filter((m) => getShufflePool(m).length > 0);
       if (validTargets.length > 0) {
         // (stable rolls, see getStableRandom: reopening the game shuffles the same card into the same card)
         let shuffleRandom = getStableRandom("cardShuffleHazard");
         let targetMod =
           validTargets[Math.floor(shuffleRandom() * validTargets.length)];
-
-        // What a hand card can be shuffled into. Never:
-        // - a banned card, or one removed by the "skipped cards" hazard: those are gone from the run (deletedMods)
-        // - a Ban Me card: the shuffled card lands in your hand, where a Ban Me card does nothing at all
-        // - a card you already hold, in your hand, joining it, as the New Card, or in the stash (no duplicates:
-        //   cards are tracked by name, so two copies would be scrapped, banned and checked as one)
-        let availableForMutation = CardLibrary.filter(
-          (modDef) =>
-            isCardInRun(modDef.id) &&
-            !isCardOwned(modDef.id) &&
-            modDef.category !== "ban_me" &&
-            modDef.id !== targetMod.id &&
-            (CardState.proposedCard ? modDef.id !== CardState.proposedCard.id : true)
-        );
+        let availableForMutation = getShufflePool(targetMod);
 
         if (availableForMutation.length > 0) {
           CardState.pendingMutation = {
@@ -17839,8 +17848,9 @@ function getHowToPlay() {
     endless: [
       `You can play Endless by finishing a Classic run and choosing "Keep Going" (which counts as Lap 1) or by choosing Endless, which starts from Lap ${menuLap}. A Lap is just Tiers 1 through ${TIERS_PER_LAP}, repeating.`,
       { lead: "Same rules as Classic, except the following:" },
-      `Starting Endless from the menu, you choose ${ENDLESS_START_CARD_PICKS} cards (out of ${ENDLESS_START_CARD_CHOICES}) for your empty hand`,
-      "Your hand (and how long each card has left), the New Card and your bonus slot carry on from Lap to Lap",
+      `At the start of each Lap, you choose ${LAP_HAND_PICKS} cards (out of ${LAP_HAND_CHOICES}) for your hand: the cards already in it (and a New Card you took), plus new ones to make ${LAP_HAND_CHOICES}. The rest are discarded`,
+      "A card you keep from your hand keeps the duration it had left, and new ones start at full duration. Starting Endless from the menu, all of them are new",
+      "Your bonus slot's card is discarded at the start of each Lap too, unless your bonus slot is The Vault",
       endlessSparesLine,
       `You start with $${ENDLESS_START.cash}`,
       `Each Lap raises every Tier's blue ball cap by ${signed(LAP_BLUE_CAP_STEP)}`,
@@ -22771,11 +22781,12 @@ function getCardChoiceDoneButton() {
 //   BALL"). The pick goes straight into the hand; no Ban Me cards (they'd do nothing there); the filters don't apply.
 // - "tier_reward": the "A card for your hand" tier pick (see TIER PICKS). Like the 8 ball's: the pick goes straight
 //   into the hand at full duration, no Ban Me cards, no filters.
-// - "lap_card": the cards for Endless's empty hand when it's started from the menu, ENDLESS_START_CARD_PICKS of
-//   ENDLESS_START_CARD_CHOICES (see THE STARTING HAND). Like the tier pick's, and the next-card filters don't apply
-//   either (any card at random). (v46-v82: 1 of 5 for the emptied hand at every new lap.)
-// picks: how many to pick (only the starting hand picks more than 1). With more than one, a tap picks a card or takes
-// it back, and Done (enabled once they're all picked) puts them all in the hand at once.
+// - "lap_card": the lap's hand (see THE LAP'S HAND): handCards (the hand as the lap starts) first, as they are, then new
+//   cards to make up choiceCount, like the tier pick's (full duration, no Ban Me cards, any card at random). The hand
+//   cards not kept leave when Done is pressed (see discardLapHand). (v46-v82: 1 of 5 new cards for the emptied hand at
+//   every new lap; v83-v85: 2 of 6 new cards only at the start of Endless from the menu, the hand kept at every lap.)
+// picks: how many to pick (only the lap's hand picks more than 1). With more than one, a tap picks a card or takes it
+// back, and Done (enabled once they're all picked) puts them all in the hand at once.
 // - "dev": testing only (DEV_HOOKS_ENABLED); lists every card the rules above allow.
 function openCardMenu(
   context = "dev",
@@ -22783,7 +22794,8 @@ function openCardMenu(
   outgoingFilterMod = null,
   choiceCount = 0,
   applyNewColorFilter = false,
-  picks = 1
+  picks = 1,
+  handCards = []
 ) {
   if (!devMenu) return;
   AudioSys.playSFX("popup");
@@ -22840,20 +22852,28 @@ function openCardMenu(
     ];
   }
 
+  // (the lap's hand: the cards in the hand come first, as they are; new ones make up the rest)
+  const handOffers = context === "lap_card" ? handCards.filter((card) => CardLibrary.some((m) => m.id === card.id)) : [];
   if (context === "choose_next_mod" || isHandPick) {
     if (devCloseBtn) devCloseBtn.style.display = "none";
-    availableCards = availableCards.slice(0, choiceCount);
+    availableCards = availableCards.slice(0, Math.max(0, choiceCount - handOffers.length));
+    const offerCount = handOffers.length + availableCards.length;
     // (nothing left to offer, which a run can't really reach: no menu, as if it had been picked)
-    if (availableCards.length === 0 && context === "lap_card") {
+    if (offerCount === 0 && context === "lap_card") {
       if (onCloseCallback) onCloseCallback();
       return;
     }
-    picks = Math.max(1, Math.min(picks, availableCards.length));
+    picks = Math.max(1, Math.min(picks, offerCount));
     devMenuHeader.innerText =
       context === "lap_card"
-        ? `Starting hand: choose ${picks} of ${availableCards.length}`
-        : `Choose 1 of ${availableCards.length}`;
-    if (context === "lap_card") PlayLog.event("lap_cards", availableCards.map((m) => m.id).join("+"));
+        ? handOffers.length > 0
+          ? `New lap: choose ${picks} of ${offerCount} for your hand`
+          : `Starting hand: choose ${picks} of ${offerCount}`
+        : `Choose 1 of ${offerCount}`;
+    if (context === "lap_card") {
+      // (a card from the hand has a * after it)
+      PlayLog.event("lap_cards", [...handOffers.map((c) => c.id + "*"), ...availableCards.map((m) => m.id)].join("+"));
+    }
   } else {
     if (devCloseBtn) devCloseBtn.style.display = "block";
     devMenuHeader.innerText = `Select Card (${availableCards.length})`;
@@ -22880,6 +22900,30 @@ function openCardMenu(
     doneBtn.disabled = !full;
     doneBtn.innerText = full ? "Done" : picked.length === 0 ? `Pick ${picks}` : `Pick ${picks - picked.length} more`;
   };
+
+  // A card in the hand already (the lap's hand): shown as it is (its duration left, its colour, its value), with a
+  // note; kept, it simply stays
+  handOffers.forEach((handCard) => {
+    const modDef = CardLibrary.find((m) => m.id === handCard.id);
+    const btn = document.createElement("button");
+    btn.className = "card-choice";
+    btn.appendChild(createCardDOM(handCard, "proposed"));
+    let tip = document.createElement("div");
+    tip.className = "card-choice-tip";
+    // (a New Card taken on the lap's last table joins the hand as the table starts)
+    const where = handCard === CardState.proposedCard ? "Taken New Card." : "In your hand.";
+    tip.innerHTML = `<b>${where}</b> ` + parseCardTextHTML(modDef.description || "", handCard);
+    btn.appendChild(tip);
+    const commit = () => PlayLog.event("pick", context + ":" + handCard.id + "*");
+    btn.onclick = () => {
+      let at = picked.findIndex((p) => p.btn === btn);
+      if (at >= 0) picked.splice(at, 1);
+      else if (picked.length < picks) picked.push({ btn, commit, handCard });
+      AudioSys.buttonPress();
+      refreshPicks();
+    };
+    devModList.appendChild(btn);
+  });
 
   availableCards.forEach((modDef) => {
     const btn = document.createElement("button");
@@ -22955,17 +22999,11 @@ function openCardMenu(
         };
       }
     };
-    const finish = () => {
-      renderUI();
-      devMenu.style.display = "none";
-      doneBtn.style.display = "none";
-      if (onCloseCallback) onCloseCallback();
-    };
     if (isMultiPick) {
       btn.onclick = () => {
         let at = picked.findIndex((p) => p.btn === btn);
         if (at >= 0) picked.splice(at, 1);
-        else if (picked.length < picks) picked.push({ btn, commit, finish });
+        else if (picked.length < picks) picked.push({ btn, commit });
         AudioSys.buttonPress();
         refreshPicks();
       };
@@ -22978,12 +23016,20 @@ function openCardMenu(
 
     devModList.appendChild(btn);
   });
+  function finish() {
+    renderUI();
+    devMenu.style.display = "none";
+    doneBtn.style.display = "none";
+    if (onCloseCallback) onCloseCallback();
+  }
   if (isMultiPick) {
     refreshPicks();
     doneBtn.onclick = () => {
       if (picked.length < picks) return;
+      // (the lap's hand: the hand cards not kept leave first, then the new ones picked join)
+      discardLapHand(handOffers.filter((card) => !picked.some((p) => p.handCard === card)));
       picked.forEach((p) => p.commit());
-      picked[0].finish();
+      finish();
     };
   }
 
@@ -23470,9 +23516,10 @@ function showTierPickOnScreen(offer, section, btn) {
 //   gone. Keep going's Lap 2 options look like the start screen's, with the run's ability in both (see getLapOffers).
 //   (v40-v49 had drawbacks instead of hazards: shop prices doubled, more blue balls, an extra hazard each tier (picked),
 //   half the spare shots lost, the duration cap halved, a hand slot lost, the bonus slot disabled.)
-// - Endless from the menu starts with an empty hand: after its start screen, it picks ENDLESS_START_CARD_PICKS cards of
-//   ENDLESS_START_CARD_CHOICES for it (THE STARTING HAND). No other lap has a card pick: the hand carries on. (v46-v82:
-//   every new lap picked 1 of 5 cards for the emptied hand.)
+// - Every new lap, after the lap screen, keeps LAP_HAND_PICKS of LAP_HAND_CHOICES cards for the hand: the cards in it,
+//   and new ones to make up the number; the rest are discarded (THE LAP'S HAND). Endless from the menu, whose hand starts
+//   empty, picks from new cards only. (v46-v82: the hand was emptied, and 1 of 5 new cards picked for it; v83-v85: the
+//   hand was kept whole, and only Endless from the menu picked, 2 of 6 new cards.)
 // - The lap screen comes before the next table is saved, like a tier screen, so reopening the game there moves on from
 //   the lap's last table again (see resumePendingWin), and the offers (seeded by the table, see getStableRandom) are the
 //   same.
@@ -23583,8 +23630,9 @@ function getLapOffers() {
   return lapOptionsGroup(drawLapOptions(random, Object.keys(LAP_PERKS)));
 }
 // A new lap starts (see generateStage): this lap's hazards start a new list (see getRolledHazardList), and The Sponge's
-// claim on a tier is let go. The hand, the New Card and the bonus slot carry on as at any other table (v83: until then
-// they were emptied here, their cards leaving as if they ran out). (Done once per lap start.)
+// claim on a tier is let go. The hand is picked from after the lap screen (see THE LAP'S HAND); the New Card and the
+// bonus slot carry on as at any other table. (v38-v82 emptied the hand, the New Card and the bonus slot here.) (Done
+// once per lap start.)
 function startNewLap() {
   if (RuleState.lapStartedAt === RuleState.currentStage) return;
   RuleState.lapStartedAt = RuleState.currentStage;
@@ -23652,16 +23700,62 @@ function openResurrectPick(done) {
     logEvent: "lap_resurrect_offers"
   });
 }
-// ---- THE STARTING HAND: Endless started from the menu (not a Classic run kept going, which has its own hand) starts
-// with an empty hand, and fills it with ENDLESS_START_CARD_PICKS of ENDLESS_START_CARD_CHOICES cards drawn at random
-// from the cards the run could get (no Ban Me cards), straight into the hand at full duration (openCardMenu's
-// "lap_card"). It comes after the start screen, which gives Tier 1 its hazards, so the cards can answer them. Seeded by
-// the run, like the start screen: reopening the game offers the same cards. (v46-v82: every new lap emptied the hand and
-// picked 1 of 5 cards for it.)
-function openEndlessStartCardPick(done) {
-  let room = getHandSize() - getHandSlotsUsed();
-  if (room <= 0) return done();
-  openCardMenu("lap_card", done, null, ENDLESS_START_CARD_CHOICES, false, Math.min(ENDLESS_START_CARD_PICKS, room));
+// ---- THE LAP'S HAND (v86): every new lap of Endless (Lap 2 on: from the menu, kept going from Classic, or played into)
+// keeps LAP_HAND_PICKS cards for the hand, picked from LAP_HAND_CHOICES (openCardMenu's "lap_card"): first the cards in
+// the hand (cards waiting to join it, and a New Card taken on the lap's last table, too: v87), as they are, then new
+// ones to make up the number, drawn at random from the cards the run could get (no Ban Me cards), at full duration. A
+// card kept from the hand keeps everything, its duration left included; the hand cards not kept are discarded (see
+// discardLapHand). So a lap keeps a little of the hand's synergy and leaves room for new cards. Endless from the menu
+// starts with an empty hand, so all its cards are new. (A hand of LAP_HAND_CHOICES or more cards is all offered, with
+// nothing new.) It comes after the lap screen, which gives Tier 1 its hazards (and may revive cards with Resurrect,
+// which can then be among the new ones), so the picks can answer them. Seeded by the table, like the lap screen:
+// reopening the game offers the same cards. Then the bonus slot's card leaves too, unless it's in The Vault, which
+// keeps its card all run (v87; see leaveLapBonusSlot). A New Card that wasn't taken goes, as at any table's end.
+// (v46-v82: the hand and the bonus slot were emptied, and 1 of 5 new cards picked for the hand; v83-v85: the hand and
+// the bonus slot were kept whole, and only Endless from the menu picked, 2 of 6 new cards; v86: as now, but the bonus
+// slot's card stayed, and a New Card taken on the lap's last table joined the hand on top of the 2 picked.)
+function openLapHandPick(done) {
+  const takenNewCard = CardState.proposedCard && CardState.proposedCard.isKept ? CardState.proposedCard : null;
+  const hand = [
+    ...CardState.activeCards.filter((c) => !c.queuedForRemoval),
+    ...CardState.pendingCards,
+    ...(takenNewCard ? [takenNewCard] : [])
+  ];
+  const finish = () => {
+    leaveLapBonusSlot();
+    done();
+  };
+  const picks = Math.min(LAP_HAND_PICKS, getHandSize());
+  if (picks <= 0) return finish();
+  openCardMenu("lap_card", finish, null, Math.max(LAP_HAND_CHOICES, hand.length), false, picks, hand);
+}
+// (cards leaving at a new lap go quietly, as if they ran out: an Investment pays out, as it would. They don't count as
+// removed for the next New Card's draw, which avoids a card just removed)
+function removeCardsQuietly(cards) {
+  const lastRemoved = RuleState.lastRemovedModId;
+  const scrapped = RuleState.modsScrappedThisStage ? [...RuleState.modsScrappedThisStage] : RuleState.modsScrappedThisStage;
+  cards.forEach((card) => handleCardRemoval(card, false, true));
+  RuleState.lastRemovedModId = lastRemoved;
+  RuleState.modsScrappedThisStage = scrapped;
+}
+// The hand cards not kept at a new lap leave (see THE LAP'S HAND): a taken New Card not kept is no longer taken
+function discardLapHand(cards) {
+  if (cards.length === 0) return;
+  removeCardsQuietly(cards);
+  CardState.activeCards = CardState.activeCards.filter((c) => !cards.includes(c));
+  CardState.pendingCards = CardState.pendingCards.filter((c) => !cards.includes(c));
+  if (CardState.proposedCard && cards.includes(CardState.proposedCard)) CardState.proposedCard = null;
+  if (CardState.pendingMutation && cards.includes(CardState.pendingMutation.targetMod)) CardState.pendingMutation = null;
+}
+// After the lap's hand is picked, the bonus slot's card leaves (v87), quietly, as if it ran out: unless the slot is The
+// Vault, whose card is there for the rest of the run
+function leaveLapBonusSlot() {
+  const card = CardState.heldCard;
+  if (!card || getStashAbility() === "vault") return;
+  removeCardsQuietly([card]);
+  CardState.heldCard = null;
+  PlayLog.event("lap_bonus_left", card.id);
+  renderUI();
 }
 // A banned or destroyed card back: out of the run's banned and destroyed lists (a ban slot frees up), so it's in the pool
 // of available cards again (see CARD POOLS): the New Card, the shop and the card picks can offer it
