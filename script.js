@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 84;
+const GAME_VERSION = 85;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -194,7 +194,8 @@ const GAME_CHANGELOG = [
   "v81: Fire sequins grow in from nothing as they light (in v80 they flipped on from edge-on, which looked like a sideways flip), and shrink away to nothing under No more fire. Fire is now part of the felt: the table text (tips, labels, the shop's prices and so on) reads over the lit sequins and their flames, and pockets, aim lines and everything else on the table go over fire too (it was drawn over all of them, just under the balls). Looks only: no gameplay change.",
   "v82: Fine aim takes twice as long to settle in (FINE_AIM_RAMP_MS 1200, was 600; it still starts after 0.5s held still). Card category shapes: Meta (red) is now a circle, Utility (yellow) a square, Money (green) a diamond, Destructive (blue) a triangle; Ban Me keeps its cross. Fire sequins are 1.5 times bigger and twice as far apart (24 units). Gameplay: a sequin now stands for 4 times the area, so fire's edges are coarser, but its reach is about the same on average; flames per area are unchanged; a bullet trail keeps at most 250 sequins (as long as v80-v81's 500); fire carries over in blocks of 2 by 2 sequins (about the same size as before). Fire saved by v80-v81 moves onto the new grid.",
   "v83: Endless keeps your hand from lap to lap: the hand (each card with the duration it has left), the New Card and the bonus slot's card carry on into the next lap, and there's no card pick at a new lap (until now every new lap emptied them and offered 1 of 5 cards for the empty hand). Keep going from a Classic win keeps its hand too. Endless started from the menu, whose hand starts empty, picks 2 of 6 cards for it after the start screen (was 1 of 5): tap to pick or take back, then Done. Play log: lap_cards (6 cards) and two pick=lap_card only at T51 of Endless from the menu.",
-  "v84: Endless from the menu starts with half (rounded down) the most spare shots you've ever had left after winning a Classic run, instead of always 5: a best of 20 starts Endless with 10, a best of 0 or 1 with none. A Classic win that raises it says so. Lifetime stats keep this best for Classic wins only (classicBestSpares); stats from before v84 take it from the most spares after any win, or, if a Vault Mode win is on record, from the play log's Classic wins. Keep going still keeps the Classic run's own spares. The end screen's graph of a Keep going run now starts at Classic's starting spares (it showed Endless's)."
+  "v84: Endless from the menu starts with half (rounded down) the most spare shots you've ever had left after winning a Classic run, instead of always 5: a best of 20 starts Endless with 10, a best of 0 or 1 with none. A Classic win that raises it says so. Lifetime stats keep this best for Classic wins only (classicBestSpares); stats from before v84 take it from the most spares after any win, or, if a Vault Mode win is on record, from the play log's Classic wins. Keep going still keeps the Classic run's own spares. The end screen's graph of a Keep going run now starts at Classic's starting spares (it showed Endless's).",
+  "v85: Records can be reset one at a time: in Lifetime stats, hold a record under Bests down for 1.5 seconds and confirm (Best Classic score, Furthest table in Endless, Most spare shots after a Classic win, Most blues destroyed, Most cash earned, Largest crystal sold). Lifetime stats' 'Most spare shots after a win' now counts Classic wins only (it's what Endless's starting spares come from), with a new row, 'Endless starts with'. The Endless best can still be held down in the main menu's rail."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -18463,7 +18464,7 @@ function escHudText(t) {
 }
 // One number in the top bar: its label, its value (the rails' own classes: hud-big, hud-tier, hud-cash...), and any
 // small tags under it
-// (attrs: any more attributes for it, like the Endless best's data-dev-hold)
+// (attrs: any more attributes for it, like the Endless best's data-hold-reset)
 function hudBarStat(label, valueHtml, tags = [], attrs = "") {
   return (
     `<div class="ht-stat"${attrs ? " " + attrs : ""}><div class="hud-label">${label}</div><div class="ht-value">${valueHtml}</div>` +
@@ -18588,7 +18589,7 @@ function renderHudBarMenu() {
       "Best endless",
       `<span class="hud-big">${GlobalStats.endlessBest > 0 ? GlobalStats.endlessBest : "—"}</span>`,
       GlobalStats.endlessBest > 0 ? ["tables"] : [],
-      'data-dev-hold="endless-best"' // (see RESETTING THE ENDLESS BEST)
+      'data-hold-reset="endless_best"' // (see RESETTING A RECORD)
     )
   ].join("");
   setHudStrip(strip, "is-lists", hudStripListButton("howto", "How to play") + hudStripListButton("stats", "Lifetime stats"));
@@ -18997,8 +18998,8 @@ function getMainMenuRails() {
       label("Vault runs") +
       `<div class="hud-big">${countVaultCardsBeaten(vaultCards)}</div>` +
       label(`of ${vaultCards.length}`) +
-      // (held down, it offers to reset the best: see RESETTING THE ENDLESS BEST)
-      `<div data-dev-hold="endless-best" style="display: flex; flex-direction: column; align-items: center">` +
+      // (held down, it offers to reset the best: see RESETTING A RECORD)
+      `<div data-hold-reset="endless_best" style="display: flex; flex-direction: column; align-items: center">` +
       label("Best endless") +
       `<div class="hud-big">${GlobalStats.endlessBest > 0 ? GlobalStats.endlessBest : "—"}</div>` +
       label("tables") +
@@ -19100,9 +19101,56 @@ function howToPlayShapeSvg(shape) {
   return `<svg class="howto-shape" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">${body}</svg>`;
 }
 
+// The records that can be reset (see RESETTING A RECORD): each one's name, whether it's set, what it is now, a note
+// for the box that asks, and what resetting it does
+const RECORD_RESET_HOLD_MS = 1500;
+const RECORD_RESETS = {
+  classic_best: {
+    name: "Best Classic score",
+    has: () => GlobalStats.classicBest > 0,
+    was: () => String(GlobalStats.classicBest),
+    reset: () => (GlobalStats.classicBest = 0)
+  },
+  endless_best: {
+    name: "Endless best",
+    has: () => GlobalStats.endlessBest > 0,
+    was: () => `Table ${GlobalStats.endlessBest} (Lap ${GlobalStats.endlessBestLap || getLapOfTable(GlobalStats.endlessBest)})`,
+    reset: () => {
+      GlobalStats.endlessBest = 0;
+      GlobalStats.endlessBestLap = 0;
+    }
+  },
+  classic_spares: {
+    name: "Most spare shots after a Classic win",
+    has: () => GlobalStats.classicBestSpares > 0,
+    was: () => String(GlobalStats.classicBestSpares),
+    // (see ENDLESS START SPARES)
+    note: "Endless from the menu starts with 0 spare shots until a Classic win sets it again.",
+    reset: () => (GlobalStats.classicBestSpares = 0)
+  },
+  blues_one_table: {
+    name: "Most blues destroyed (1 table)",
+    has: () => GlobalStats.maxBluesDestroyedOneTable > 0,
+    was: () => String(GlobalStats.maxBluesDestroyedOneTable),
+    reset: () => (GlobalStats.maxBluesDestroyedOneTable = 0)
+  },
+  cash_one_run: {
+    name: "Most cash earned (1 run)",
+    has: () => GlobalStats.maxCurrencyEarnedOneRun > 0,
+    was: () => `$${GlobalStats.maxCurrencyEarnedOneRun}`,
+    reset: () => (GlobalStats.maxCurrencyEarnedOneRun = 0)
+  },
+  crystal_sold: {
+    name: "Largest crystal sold",
+    has: () => GlobalStats.maxCrystalSold > 0,
+    was: () => `$${GlobalStats.maxCrystalSold}`,
+    reset: () => (GlobalStats.maxCrystalSold = 0)
+  }
+};
 // ---- LIFETIME STATS (the main menu's right rail): every lifetime stat the game keeps (GlobalStats), in the same box as
 // How to play, as rows of a name and its value under a few headings. (Most of these were once on the retired "Show
-// stats" card's table text.)
+// stats" card's table text.) A row's third entry, if any, is the record it shows, which can be held down to reset it
+// (see RESETTING A RECORD); a section's hint goes under its heading.
 function getLifetimeStatSections() {
   const G = GlobalStats;
   const dash = "—";
@@ -19113,6 +19161,7 @@ function getLifetimeStatSections() {
   };
   const vaultScores = Object.values(G.vaultBest || {});
   const vaultCards = getVaultModeCards();
+  const endlessSpares = getEndlessStartSpares(); // (see ENDLESS START SPARES)
   const picks = CardLibrary.filter((d) => d.category !== "ban_me")
     .map((d) => ({ id: d.id, count: G.globalModPicks[d.id] || 0 }))
     .sort((a, b) => b.count - a.count);
@@ -19139,18 +19188,22 @@ function getLifetimeStatSections() {
     {
       heading: "Bests",
       rows: [
-        ["Best Classic score", G.classicBest > 0 ? G.classicBest : dash],
+        ["Best Classic score", G.classicBest > 0 ? G.classicBest : dash, "classic_best"],
         ["Best Vault Mode score", vaultScores.length ? Math.max(...vaultScores) : dash],
         ["Vault Mode cards beaten", `${countVaultCardsBeaten(vaultCards)} of ${vaultCards.length}`],
         [
           "Furthest table in Endless",
-          G.endlessBest > 0 ? `${G.endlessBest} (Lap ${G.endlessBestLap || getLapOfTable(G.endlessBest)})` : dash
+          G.endlessBest > 0 ? `${G.endlessBest} (Lap ${G.endlessBestLap || getLapOfTable(G.endlessBest)})` : dash,
+          "endless_best"
         ],
-        ["Most spare shots after a win", G.runsWon > 0 ? G.maxSpareShots : dash],
-        ["Most blues destroyed (1 table)", G.maxBluesDestroyedOneTable],
-        ["Most cash earned (1 run)", `$${G.maxCurrencyEarnedOneRun}`],
-        ["Largest crystal sold", `$${G.maxCrystalSold}`]
-      ]
+        // (v85: Classic wins only, as it sets Endless's starting spares; it counted every mode's wins)
+        ["Most spare shots after a Classic win", G.classicBestSpares > 0 ? G.classicBestSpares : dash, "classic_spares"],
+        ["Endless starts with", `${endlessSpares} spare shot${endlessSpares === 1 ? "" : "s"}`],
+        ["Most blues destroyed (1 table)", G.maxBluesDestroyedOneTable, "blues_one_table"],
+        ["Most cash earned (1 run)", `$${G.maxCurrencyEarnedOneRun}`, "cash_one_run"],
+        ["Largest crystal sold", `$${G.maxCrystalSold}`, "crystal_sold"]
+      ],
+      hint: "Hold a record down to reset it" // (see RESETTING A RECORD)
     },
     {
       // (every Monty Hall game is a switch or a stay: the stays are what's left of the games and the wins)
@@ -19181,6 +19234,8 @@ function showLifetimeStats() {
   if (!modal || !content) return;
   modal.querySelector("h3").textContent = "Lifetime stats";
   modal.querySelector(".dev-menu-header").style.background = THEME.ink;
+  const scroll = content.scrollTop;
+  const isOpen = modal.style.display !== "none";
   content.innerHTML = "";
   getLifetimeStatSections().forEach((section, i) => {
     const head = document.createElement("div");
@@ -19188,9 +19243,16 @@ function showLifetimeStats() {
     if (i) head.style.marginTop = "14px";
     head.textContent = section.heading;
     content.appendChild(head);
-    section.rows.forEach(([name, value]) => {
+    if (section.hint) {
+      const hint = document.createElement("div");
+      hint.className = "stats-hint";
+      hint.textContent = section.hint;
+      content.appendChild(hint);
+    }
+    section.rows.forEach(([name, value, record]) => {
       const row = document.createElement("div");
       row.className = "stats-row" + (section.stacked ? " is-stacked" : "");
+      if (record && RECORD_RESETS[record] && RECORD_RESETS[record].has()) row.setAttribute("data-hold-reset", record);
       const n = document.createElement("span");
       n.className = "stats-name";
       n.textContent = name;
@@ -19202,7 +19264,7 @@ function showLifetimeStats() {
       content.appendChild(row);
     });
   });
-  content.scrollTop = 0;
+  content.scrollTop = isOpen ? scroll : 0; // (shown again after a record's reset: where it was, see RESETTING A RECORD)
   modalOverlay.style.display = "block";
   modal.style.display = "flex";
 }
@@ -22601,49 +22663,66 @@ if (shuffleBtn) {
   });
 }
 
-// ---- RESETTING THE ENDLESS BEST (hidden, for testing): at the main menu, hold the Endless best down for 1.5 seconds
-// (in the rail, or in the top bar with the hand minimized) and a box asks whether to reset it. Yes clears the best and
-// the lap it was in from the lifetime stats, as if Endless had never been played that far. Nothing else changes.
-const ENDLESS_BEST_HOLD_MS = 1500;
-let endlessBestHold = null; // ({ timer, x, y }: the hold under way)
-function cancelEndlessBestHold() {
-  if (endlessBestHold) clearTimeout(endlessBestHold.timer);
-  endlessBestHold = null;
+// ---- RESETTING A RECORD (v85): in Lifetime stats, hold one of the Bests down for RECORD_RESET_HOLD_MS (it shades
+// while held) and a box asks whether to reset it. Yes wipes that record alone from the lifetime stats, as if it had
+// never been set, so it can be built up again; nothing else changes. The Endless best can also be held down in the main
+// menu's rail (as since v53, when it was the only one). Only records that are one best can be reset: not the Vault Mode
+// scores (one per card, which are also the cards beaten), and not counts, rates or card lists.
+// (the records that can be reset, RECORD_RESETS, are with LIFETIME STATS, which shows them)
+let recordHold = null; // ({ timer, x, y, el }: the hold under way)
+function cancelRecordHold() {
+  if (recordHold) {
+    clearTimeout(recordHold.timer);
+    recordHold.el.classList.remove("is-holding");
+  }
+  recordHold = null;
+}
+function askToResetRecord(id) {
+  const rec = RECORD_RESETS[id];
+  if (!rec || !rec.has()) return;
+  const was = rec.was();
+  showConfirmBox(
+    {
+      title: `Reset ${rec.name}?`,
+      body:
+        `Your record, ${was}, will be wiped from your lifetime stats, so it starts again from nothing.` +
+        (rec.note ? " " + rec.note : "") +
+        " This can't be undone.",
+      yes: "Reset it"
+    },
+    () => {
+      rec.reset();
+      saveGlobalStats();
+      hudRailsKey = null;
+      addNotification(`${rec.name} reset (it was ${was})`);
+      // (the stats box, if it's what's open, shows the stats again, updated)
+      const modal = document.getElementById("tip-modal");
+      const title = modal && modal.querySelector("h3");
+      if (modal.style.display !== "none" && title && title.textContent === "Lifetime stats") showLifetimeStats();
+    }
+  );
 }
 document.addEventListener("pointerdown", (e) => {
-  const el = e.target.closest && e.target.closest('[data-dev-hold="endless-best"]');
-  if (!el || !UIState.isMainMenu || !(GlobalStats.endlessBest > 0)) return;
-  cancelEndlessBestHold();
-  endlessBestHold = {
+  const el = e.target.closest && e.target.closest("[data-hold-reset]");
+  if (!el || !UIState.isMainMenu) return;
+  const id = el.getAttribute("data-hold-reset");
+  if (!RECORD_RESETS[id] || !RECORD_RESETS[id].has()) return;
+  cancelRecordHold();
+  el.classList.add("is-holding");
+  recordHold = {
     x: e.clientX,
     y: e.clientY,
+    el,
     timer: setTimeout(() => {
-      endlessBestHold = null;
-      const was = GlobalStats.endlessBest;
-      const lap = GlobalStats.endlessBestLap || getLapOfTable(was);
-      showConfirmBox(
-        {
-          title: "Reset your Endless best?",
-          body: `Your best, Table ${was} (Lap ${lap}), will be wiped from your lifetime stats. This can't be undone.`,
-          yes: "Reset it"
-        },
-        () => {
-          GlobalStats.endlessBest = 0;
-          GlobalStats.endlessBestLap = 0;
-          saveGlobalStats();
-          hudRailsKey = null;
-          addNotification(`Endless best reset (it was Table ${was})`);
-        }
-      );
-    }, ENDLESS_BEST_HOLD_MS)
+      cancelRecordHold();
+      askToResetRecord(id);
+    }, RECORD_RESET_HOLD_MS)
   };
 });
 document.addEventListener("pointermove", (e) => {
-  if (endlessBestHold && Math.hypot(e.clientX - endlessBestHold.x, e.clientY - endlessBestHold.y) > 12) {
-    cancelEndlessBestHold();
-  }
+  if (recordHold && Math.hypot(e.clientX - recordHold.x, e.clientY - recordHold.y) > 12) cancelRecordHold();
 });
-["pointerup", "pointercancel"].forEach((type) => document.addEventListener(type, cancelEndlessBestHold));
+["pointerup", "pointercancel"].forEach((type) => document.addEventListener(type, cancelRecordHold));
 
 // The minimized hand's button (Hide / Show, in the bottom right corner either way), and its strip of icons, which
 // shows the hand when tapped (see THE MINIMIZED HAND). The saved setting is applied now, before the first frame.
