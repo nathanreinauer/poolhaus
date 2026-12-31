@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 94;
+const GAME_VERSION = 95;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -204,7 +204,8 @@ const GAME_CHANGELOG = [
   "v91: With the hand hidden, the cash cap (/99) sits under the green cash box in the top bar, as it does in the rail (v88-v90 put it inside the box there).",
   "v92: Placing balls: tighter gaps on every table (half a ball's width between balls, was more than a ball's; closer to the cushions), and with pockets that attract, balls are kept just outside each pocket's pull (they were kept far past it, so big attracting pockets left almost no room). No ball is ever put on a spot that breaks the rules any more (on a crowded table the last random try was used anyway: a blue could start inside a pull). The deal goes cue ball and red, then the cue ball's starting spots under 'Choose where the cue ball starts' (kept free, so you get all 3), then blues, then the 8 ball, then mines; whatever finds no room isn't dealt, with a note ('No room on the table for 2 blue balls'). Reshuffles, doubled blues' clones and blues added by misses place the same way.",
   "v93: Under 'Non-cue balls are heavy', the heavy balls' outline is twice as thick, growing inwards (the ball looks no bigger than it is). Aim fixes: the aim line's ghost ball outline is drawn inside its edge, so it's exactly the cue ball's size (it was a little bigger, overlapping the ball it touches); 'Red ball shows lines to pockets while aiming' marks the exact spot for the cue ball's centre (it was 3 units too close to the red, so lining the aim's ghost ball up on it sent the red slightly off its line), and its lines are cast as wide as the red's body; its marks by the blues are at the true touching distance too.",
-  "v94: The table grows by itself: 5% wider and taller every tier, counted from the run's first tier and never reset, up to 250% (Classic ends at 120%, Lap 2 starts at 125% (Endless from the menu too), Lap 3 at 150%, fully grown at Lap 7). The balls and pockets stay their size. The tier and lap screens show the table's size. The 'The table is larger' hazard is gone (a saved run that had it drops it). Trick shots' long-distance rule (Rule 1) is now a share of the table's height as it is, so it grows with the table. The aim lines and their dashes (Advanced aim's, the bullet's, and the red's hint lines too) keep their size on the screen however large the table is, as the power ring already did; the ghost ball and the marks by the balls stay the balls' size."
+  "v94: The table grows by itself: 5% wider and taller every tier, counted from the run's first tier and never reset, up to 250% (Classic ends at 120%, Lap 2 starts at 125% (Endless from the menu too), Lap 3 at 150%, fully grown at Lap 7). The balls and pockets stay their size. The tier and lap screens show the table's size. The 'The table is larger' hazard is gone (a saved run that had it drops it). Trick shots' long-distance rule (Rule 1) is now a share of the table's height as it is, so it grows with the table. The aim lines and their dashes (Advanced aim's, the bullet's, and the red's hint lines too) keep their size on the screen however large the table is, as the power ring already did; the ghost ball and the marks by the balls stay the balls' size.",
+  "v95: Endless's hazards, simpler: every lap keeps Classic's schedule (none in Tier 1, a new one in each of Tiers 2-4, two of those three at a time in Tier 5), and each lap after the first adds a PERMANENT hazard, on every table for the rest of the run, in dark red with a lock. It can't be banned, shuffled or soaked up by The Sponge, and it's never one of a lap's own hazards. It's picked on the lap screen with the perk (each option is a perk and a permanent hazard, with what it does); from Lap 5 on, with the $50, out of 3 on their own. The tier and lap screens list them. (It replaces the extra hazards, one per lap after the first, drawn at random for each tier: a run in progress keeps its tier's extras as its permanent ones.)"
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -240,7 +241,8 @@ const PLAYLOG_LEGENDS = {
     "KEEP GOING (v39+) = a won Classic run carried on into Endless from its end screen: the same entry goes on (mode=classic>endless), its END line comes at the Endless run's real end; the tables after it are Lap 2 on, with everything the Classic run had.",
     "(capped) after a run means it hit the size limit and later tables were logged as end lines only; '(N more table(s) not logged)' means even those stopped. (v39+: an Endless run's limit is about three times Classic's.)",
     "No spare shots after Lap 1 (Endless, v39+): the shop's spare pocket is out of stock, the 8 ball and The Hourglass offer none, and ban_for_shots / scrap_for_shots pay nothing; a table put back to its start still refunds the spares lost on it.",
-    "Table size (v94+): not logged, it follows the table number: 100% on tables 1-10, then +5% each tier of the run (T11-20 105%, T51 125%, T101 150%), up to 250% from T301. Long-distance trick shots (Long) are measured against the table's height as it is. Before v94, a hz of table_larger meant that table was 150%, and Long was measured against the usual table's height."
+    "Table size (v94+): not logged, it follows the table number: 100% on tables 1-10, then +5% each tier of the run (T11-20 105%, T51 125%, T101 150%), up to 250% from T301. Long-distance trick shots (Long) are measured against the table's height as it is. Before v94, a hz of table_larger meant that table was 150%, and Long was measured against the usual table's height.",
+    "PERMANENT HAZARDS (Endless, v95+): each lap after the first adds one, on every table for the rest of the run, so hz= has them after the table's own (Lap 2: 1, Lap 3: 2...). perm_hazard=<hazard> = one added (at a lap's first table, from the lap screen). lap_offers=lap:<perk>+<hazard> (and start_offers / Keep going's Lap 2: start:<ability>+<perk>+<hazard>): each option's hazard is the permanent one it adds. From Lap 5 on: lap_late=$50, then lap_offers=perm:<hazard>+perm:<hazard>+perm:<hazard> and tier_pick=perm:<hazard>. They can't be banned (hzban= never names one), shuffled or soaked up. v50-v94 instead: every tier of a lap after the first had one extra hazard per lap after the first, drawn at random at the tier's start (Tier 1's from the lap screen: lap:<perk>+<hazard>&<hazard>..., or lap_late=<hazards>), for that tier only, in hz= after its own. A run that crossed into v95 kept the tier's extras as its permanent ones."
   ]
 };
 // ---- DORMANT CODE (an index): the retired cards below are out of the game (never offered, and tidyLoadedCards takes
@@ -1003,6 +1005,7 @@ const THEME = {
   grey: "#6b665e", // small text
   stone: "#d9d2c3", // disabled things
   redDark: "#b52e22", // a pressed red button
+  redDeep: "#6e1a14", // Endless's permanent hazards (see PERMANENT HAZARDS)
   blueDark: "#183f99", // a pressed blue button
   inkSoft: "#333333", // a pressed black button
   tierFelts: ["#f2c12e", "#d9d2c3", "#b5d3ae", "#b3cdea", "#cfc2e6"], // one table color per tier
@@ -1024,7 +1027,9 @@ const HAZARD_STATE_ICONS = {
   },
   ignored: { label: "Ignored", svg: '<circle cx="6" cy="6" r="4.4"></circle><path d="M2.9 9.1 9.1 2.9"></path>' },
   banned: { label: "Banned", svg: '<path d="M2 2 10 10M10 2 2 10"></path>' },
-  soaked: { label: "Soaked up", svg: '<path d="M6 1 9.2 6.2A3.6 3.6 0 1 1 2.8 6.2Z" fill="currentColor" stroke="none"></path>' }
+  soaked: { label: "Soaked up", svg: '<path d="M6 1 9.2 6.2A3.6 3.6 0 1 1 2.8 6.2Z" fill="currentColor" stroke="none"></path>' },
+  // (not a state: Endless's permanent hazards, a lock, see PERMANENT HAZARDS)
+  permanent: { label: "Permanent", svg: '<rect x="2.5" y="5.5" width="7" height="5.5"></rect><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5"></path>' }
 };
 function hazardStateIcon(state) {
   const icon = HAZARD_STATE_ICONS[state];
@@ -1059,13 +1064,13 @@ function withAlpha(hex, a) {
 // The page uses THEME too: style.css has no colors of its own, only these variables (--ink, --red-dark, --ink-rgb...)
 (function applyThemeToPage() {
   const root = document.documentElement.style;
-  ["ink", "paper", "white", "red", "blue", "yellow", "green", "grey", "stone", "redDark", "blueDark", "inkSoft"].forEach(
+  ["ink", "paper", "white", "red", "blue", "yellow", "green", "grey", "stone", "redDark", "redDeep", "blueDark", "inkSoft"].forEach(
     (key) => root.setProperty("--" + key.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase()), THEME[key])
   );
   root.setProperty("--ink-rgb", rgbOf(THEME.ink));
 })();
 function themeTextOn(color) {
-  return [THEME.ink, THEME.red, THEME.blue].includes(color) ? THEME.white : THEME.ink;
+  return [THEME.ink, THEME.red, THEME.blue, THEME.redDeep].includes(color) ? THEME.white : THEME.ink;
 }
 // The color for lines and text drawn straight onto a felt of any color ("#rrggbb" or "rgb(r, g, b)"): ink or white,
 // whichever stands out more against it (by contrast ratio), so ink on the light tier felts and white on the shop's blue
@@ -1307,9 +1312,9 @@ function isDeadSpareCard(id) {
 // - LAP_CHOICE_LAPS: how many lap screens offer a choice (1 of 2 options, each a perk with Tier 1's hazards): the ends of
 //   laps 1-3 (tables 50, 100, 150). From the end of lap 4 on, each lap screen gives LAP_LATE_CASH, and Tier 1's hazards
 //   are drawn at random.
-// - Each lap after the first is harder (see ENDLESS'S CLIMB): every tier gets LAP_HAZARD_STEP more hazards and
-//   LAP_BLUE_CAP_STEP more blue balls (one each) than the lap before, and the shop's prices go up LAP_SHOP_PRICE_STEP of
-//   the normal price (+50%) each lap. The table also keeps growing every tier, across laps (see THE TABLE GROWS).
+// - Each lap after the first is harder (see ENDLESS'S CLIMB): it adds a permanent hazard, picked on its lap screen, on
+//   every table for the rest of the run (see PERMANENT HAZARDS), every tier gets LAP_BLUE_CAP_STEP more blue balls than
+//   the lap before, and the shop's prices go up LAP_SHOP_PRICE_STEP of the normal price (+50%) each lap. The table also keeps growing every tier, across laps (see THE TABLE GROWS).
 // - LAP_HAND_CHOICES, LAP_HAND_PICKS: every new lap (Endless's start too) keeps this many cards of this many for the
 //   hand: the cards in it, and new ones to make up the number (see THE LAP'S HAND).
 // - ENDLESS_MAX_HAND_SLOTS: the most hand slots (Classic's 5, and a 6th from a lap perk: the hand's rows hold 3 and 3)
@@ -1327,7 +1332,6 @@ const LAP_HAND_CHOICES = 6;
 const LAP_HAND_PICKS = 2;
 const LAP_SHOP_PRICE_STEP = 0.5;
 const LAP_BLUE_CAP_STEP = 1;
-const LAP_HAZARD_STEP = 1;
 const ENDLESS_START_SPARES_SHARE = 0.5;
 const ENDLESS_START = {
   table: TABLES_PER_LAP + 1,
@@ -2706,7 +2710,7 @@ function getSpongeLockText() {
 // by the table, so it stays the same all table, through a reload).
 function getSpongeSoakedHazard(hazards) {
   if (!isSpongeSoaking()) return null;
-  let inEffect = hazards.filter(Boolean);
+  let inEffect = hazards.filter((h) => h && !isPermanentHazard(h)); // (never a permanent hazard: see PERMANENT HAZARDS)
   if (inEffect.length <= 1) return inEffect[0] || null;
   let localRandom = createPRNG(RuleState.runSeed + RuleState.currentStage * 3331);
   return inEffect[Math.floor(localRandom() * inEffect.length)];
@@ -3863,8 +3867,11 @@ const RuleState = {
   // did, already counted in the lifetime stats (see keepGoingIntoEndless)
   endlessFromClassic: SaveStore.get("billiards_endless_from_classic") === "true",
   keepGoingPlayMs: parseInt(SaveStore.get("billiards_keep_going_ms"), 10) || 0,
-  // Endless: this tier's extra hazards, on every table of it (see EXTRA HAZARDS)
-  tierExtraHazards: safeParse("billiards_tier_extra_hazards", []),
+  // Endless: the run's permanent hazards, oldest first, on every table (see PERMANENT HAZARDS). Null until worked out for
+  // a save from before them (see migratePermanentHazards).
+  permanentHazards: safeParse("billiards_permanent_hazards", null),
+  // (v50-v94's per-tier extra hazards: only read, to turn them into permanent ones, see migratePermanentHazards)
+  tierExtraHazards: safeParse("billiards_tier_extra_hazards", null),
   // Locked pockets: they're open on this attempt at the table (its first shot is over, see the hazard)
   pocketsUnlocked: SaveStore.get("billiards_pockets_unlocked") === "true",
   // Ball in hand card: the cue ball has been placed on one of the spots this table (see isCuePlacementPending)
@@ -5267,6 +5274,7 @@ const HazardLibrary = [
   {
     id: "previous_tier_caps",
     title: "Your duration cap is 2 lower this tier",
+    permanentTitle: "Your duration cap is 2 lower", // (as a permanent hazard: see hazardTitle)
     description: "Cards can't last as long: new cards, recharges and anything else that uses your duration cap use one 2 lower.",
     execute: () => {}
   },
@@ -5282,7 +5290,7 @@ const HazardLibrary = [
 function dropUnknownSavedHazards() {
   const isKnown = (id) => !id || HazardLibrary.some((h) => h.id === id);
   RuleState.tableHazards = padTableHazards(RuleState.tableHazards.map((h) => (isKnown(h) ? h : null)));
-  ["runHazards", "bannedHazards", "rolledHazards", "tierExtraHazards", "previewedNextHazards", "lastActiveHazardIds"].forEach(
+  ["runHazards", "bannedHazards", "rolledHazards", "permanentHazards", "previewedNextHazards", "lastActiveHazardIds"].forEach(
     (key) => {
       if (Array.isArray(RuleState[key])) RuleState[key] = RuleState[key].filter(isKnown);
     }
@@ -5290,6 +5298,7 @@ function dropUnknownSavedHazards() {
   if (!isKnown(RuleState.previewedNextHazard)) RuleState.previewedNextHazard = null;
 }
 dropUnknownSavedHazards();
+migratePermanentHazards();
 
 function resetTransientState() {
   // Missiles, queued shots and pocket zones are all cleared below, so nothing is coming for any ball any more
@@ -6080,7 +6089,7 @@ function saveProgress(force = false) {
     put("billiards_endless_best_start", String(RuleState.endlessBestAtStart || 0));
     put("billiards_endless_from_classic", String(!!RuleState.endlessFromClassic));
     put("billiards_keep_going_ms", String(RuleState.keepGoingPlayMs || 0));
-    put("billiards_tier_extra_hazards", JSON.stringify(RuleState.tierExtraHazards || []));
+    put("billiards_permanent_hazards", JSON.stringify(RuleState.permanentHazards || []));
     put("billiards_pockets_unlocked", String(!!PhysicsState.isTargetUnlocked));
     put(
       "billiards_extra_ban_slots",
@@ -8270,7 +8279,6 @@ function prepareNextTableHazards() {
   let tier = getTierOf(RuleState.currentStage);
 
   if (isTierStart(RuleState.currentStage)) {
-    RuleState.tierExtraHazards = []; // (a new tier draws its own below: see EXTRA HAZARDS)
     let pre = RuleState.previewedNextHazard;
     if (pre === "Assorted" || pre === "None") {
       RuleState.previewedNextHazard = null;
@@ -8330,19 +8338,16 @@ function prepareNextTableHazards() {
       (h) => h && RuleState.bannedHazards.includes(h)
     );
   }
-  // (Endless: a tier's extra hazards, drawn at its start once its own are rolled, so they're never the same ones. A
-  // lap's Tier 1 with options gets them from the option picked instead: see EXTRA HAZARDS.)
-  if (isTierStart(RuleState.currentStage) && !isLapStartWithOptions()) {
-    RuleState.tierExtraHazards = drawExtraHazards(getExtraHazardCount(), getStableRandom("tierExtraHazards"));
-  }
-  applyExtraTableHazards();
+  // (Endless: the run's permanent hazards, on every table after its own: see PERMANENT HAZARDS)
+  applyPermanentTableHazards();
 }
 // ---- A tier's hazard, rolled (Classic's Tiers 2-4, and the same tiers of each Endless lap): one the run hasn't had and
 // isn't banned, seeded by the run, the tier and the lap, so the preview card's early roll (see handleCardRemoval) and
 // the tier's own come out the same. A long Endless run can have every hazard: then it's one from an earlier lap (never
-// one already in this lap). (Classic's rolls are what they always were: its lap is 0.)
+// one already in this lap). Never one of Endless's permanent hazards (see PERMANENT HAZARDS). (Classic's rolls are
+// what they always were: its lap is 0.)
 function rollTierHazard(tier) {
-  let notBanned = (h) => !RuleState.bannedHazards.includes(h.id);
+  let notBanned = (h) => !RuleState.bannedHazards.includes(h.id) && !isPermanentHazard(h.id);
   let pool = HazardLibrary.filter((h) => notBanned(h) && !RuleState.runHazards.includes(h.id));
   if (pool.length === 0 && isEndlessRun()) {
     let thisLap = getRolledHazardList();
@@ -8352,44 +8357,93 @@ function rollTierHazard(tier) {
   let localRandom = createPRNG(RuleState.runSeed + tier * 1234 + getLapOf(RuleState.currentStage) * 99991);
   return pool[Math.floor(localRandom() * pool.length)];
 }
-// ---- EXTRA HAZARDS: each Endless lap after the first adds one hazard to every tier (see ENDLESS'S CLIMB): Lap 2's
-// tiers have 1, 2, 2, 2 and 2 + 1 (the final tier's two assorted, then the extra), Lap 3's 2, 3, 3, 3 and 2 + 2... A
-// tier's extra hazards are drawn at its start and are on every table of it, after the table's own hazards: they never
-// shuffle with the final tier's assorted pair. They're hazards that aren't this lap's own (the tier rolls), the
-// table's, or banned, seeded by the tier's first table (reloading draws the same ones). A lap's Tier 1 (no hazards of
-// its own) gets them from its lap screen: with options, each option has a set of them, and the one picked is the tier's
-// (see applyLapOption); without, they're drawn at random like any tier's. They aren't the run's hazards: the tier rolls
-// and the final tier's pairs never use them, and the preview card doesn't show them. (v39-v49: they came from the "An
-// extra hazard each tier" drawback, picked out of offers at each tier's start; before v39 drawn for every table.)
-function getExtraHazardCount() {
-  return isEndlessRun() ? getLapOf(RuleState.currentStage) * LAP_HAZARD_STEP : 0;
+// ---- PERMANENT HAZARDS (Endless, v95): every lap after the first adds one hazard for good, on every table for the rest
+// of the run (every tier of every lap), on top of the lap's own hazards, which keep Classic's schedule (none in Tier 1,
+// a new one in each of Tiers 2-4, then two of those three on each table of Tier 5, assorted). Lap 2 has 1, Lap 3 has 2,
+// Lap 4 has 3... It's picked on the lap screen with the lap's perk (1 of 2 options, each a perk and a hazard; Endless's
+// start screen from the menu, and Keep going's Lap 2: an ability, a perk and a hazard); from lap LAP_CHOICE_LAPS + 2
+// on, whose lap screen gives LAP_LATE_CASH instead of a perk, out of PERMANENT_HAZARD_LATE_OFFERS hazards on their own
+// ("perm:<id>"). The offers are hazards that aren't permanent already or banned (or on the table). A permanent hazard
+// can't be banned (getBannableHazardSlots), shuffled away or swapped (getHazardShuffle) or soaked up by The Sponge
+// (getSpongeSoakedHazard); it's never rolled as one of a lap's own hazards (rollTierHazard), so it's never in Tier 5's
+// assorted pairs; and it's drawn in dark red (THEME.redDeep), with a lock, in the rails, the hazard strip, its info
+// box and the tier and lap screens. RuleState.permanentHazards: their ids, oldest first. The table has them after its
+// own hazard slots (applyPermanentTableHazards), so everything that reads the table's hazards (getActiveHazards, the
+// play log's hz=...) has them too. (v50-v94 had "extra hazards" instead: as many as the laps after the first, drawn at
+// random at each tier's start for that tier only, Tier 1's from the lap screen's option. A run from then keeps its
+// tier's extras as its permanent ones: see migratePermanentHazards.)
+const PERMANENT_HAZARD_LATE_OFFERS = 3;
+function isPermanentHazard(id) {
+  return !!id && isEndlessRun() && Array.isArray(RuleState.permanentHazards) && RuleState.permanentHazards.includes(id);
 }
-// A lap's Tier 1 whose lap screen has options (its hazards come from the one picked: see getLapOffers)
+// A lap's Tier 1 whose lap screen has options (a perk with a permanent hazard: see getLapOffers)
 function isLapStartWithOptions() {
   let lap = getLapOf(RuleState.currentStage);
   return isEndlessRun() && lap >= 1 && lap <= LAP_CHOICE_LAPS && isLapStart(RuleState.currentStage);
 }
-// count hazards drawn for the tier (fewer if not enough are left): not this lap's own, the table's, banned, or in
-// exclude
-function drawExtraHazards(count, random, exclude = []) {
+// count hazards to offer as a permanent one (fewer if not enough are left): not permanent already, banned, on this
+// table, or in exclude
+function drawPermanentHazardOffers(count, random, exclude = []) {
   if (count <= 0) return [];
-  let used = new Set([...getRolledHazards(), ...getRolledHazardList(), ...exclude]);
+  let used = new Set([...(RuleState.permanentHazards || []), ...getRolledHazards(), ...exclude]);
   let pool = HazardLibrary.map((h) => h.id).filter((h) => !used.has(h) && !RuleState.bannedHazards.includes(h));
   return shuffledWith(random, pool).slice(0, count);
 }
-// The table's hazards: its own (the first TABLE_HAZARD_SLOTS slots), then the tier's extra hazards (running this
-// again for the same table replaces them, it never piles them up)
-function applyExtraTableHazards() {
+// A permanent hazard picked: the run's for good, and on this table now
+function addPermanentHazard(id) {
+  if (!id || !HazardLibrary.some((h) => h.id === id) || isPermanentHazard(id)) return;
+  RuleState.permanentHazards = [...(RuleState.permanentHazards || []), id];
+  PlayLog.event("perm_hazard", id);
+  applyPermanentTableHazards();
+}
+// The table's hazards: its own (the first TABLE_HAZARD_SLOTS slots), then the run's permanent ones (running this again
+// for the same table replaces them, it never piles them up)
+function applyPermanentTableHazards() {
   let slots = getRolledHazards();
   let own = slots.slice(0, TABLE_HAZARD_SLOTS);
-  let extras = isEndlessRun()
-    ? (RuleState.tierExtraHazards || []).filter((h) => !own.includes(h) && !RuleState.bannedHazards.includes(h))
-    : [];
-  if (extras.length === 0) {
+  let perm = isEndlessRun() ? (RuleState.permanentHazards || []).filter((h) => !own.includes(h)) : [];
+  if (perm.length === 0) {
     if (slots.length > TABLE_HAZARD_SLOTS) setTableHazards(own);
     return;
   }
-  setTableHazards([...own, ...extras]);
+  setTableHazards([...own, ...perm]);
+}
+// A saved run from before PERMANENT HAZARDS (v94 and before) had extra hazards instead, as many as the laps after the
+// first, for the tier it was on: they become its permanent ones, so it has as many as its lap should. (A save made as a
+// lap's last table was won is still that lap's: the lap screen to come adds the next lap's.) Any missing (one that was
+// banned, say) are drawn, seeded by the run, from hazards that aren't this lap's own. Then the old saved value is
+// tidied away. Done once, as the save loads.
+function migratePermanentHazards() {
+  if (Array.isArray(RuleState.permanentHazards)) return;
+  let old = Array.isArray(RuleState.tierExtraHazards) ? RuleState.tierExtraHazards : [];
+  delete RuleState.tierExtraHazards;
+  try {
+    if (SaveStore.data) delete SaveStore.data["billiards_tier_extra_hazards"];
+    localStorage.removeItem("billiards_tier_extra_hazards");
+  } catch (err) {}
+  RuleState.permanentHazards = [];
+  if (!isEndlessRun() || RuleState.runEnded) return;
+  let want = getLapOf(Math.max(1, RuleState.currentStage));
+  let usable = (id) => HazardLibrary.some((h) => h.id === id) && !RuleState.bannedHazards.includes(id);
+  let perm = old.filter((h, i) => usable(h) && old.indexOf(h) === i).slice(0, want);
+  if (perm.length < want) {
+    let lapOwn = getRolledHazardList();
+    let pool = HazardLibrary.map((h) => h.id).filter((h) => usable(h) && !perm.includes(h) && !lapOwn.includes(h));
+    perm.push(...shuffledWith(createPRNG((RuleState.runSeed || 0) + 95), pool).slice(0, want - perm.length));
+  }
+  RuleState.permanentHazards = perm;
+  applyPermanentTableHazards();
+}
+// The tier and lap screens' list of the permanent hazards (Endless), under the hazards of the tier: their names only
+// (the strip and its info box have what each does). Nothing when there are none.
+function permanentHazardsBlockHtml(head) {
+  let perm = isEndlessRun() ? RuleState.permanentHazards || [] : [];
+  if (!perm.length) return "";
+  return (
+    `<div class="tier-hazard is-permanent"><div class="tier-hazard-head">${head} (${perm.length})</div>` +
+    perm.map((h) => `<div class="tier-hazard-body"><div class="tier-hazard-name">${hazardTitle(h)}</div></div>`).join("") +
+    `</div>`
+  );
 }
 
 // The shop: its cards for sale, its prices and its pockets (see generateStage)
@@ -8948,7 +9002,7 @@ function clearRunState() {
   RuleState.endlessBestAtStart = 0;
   RuleState.endlessFromClassic = false;
   RuleState.keepGoingPlayMs = 0;
-  RuleState.tierExtraHazards = [];
+  RuleState.permanentHazards = [];
   RuleState.pocketsUnlocked = false;
   RuleState.winType = null;
   RuleState.modUsageTracker = {};
@@ -13893,12 +13947,13 @@ function showConfirmBox(words, onYes) {
 // a choice of more than one, pressing Ban first asks which, in the confirm box: a button for each hazard (its name, and
 // what it does), and Cancel, which bans nothing. The pick rides on the New Card (hazardBanSlot) into the ban.
 // The slots of this table whose hazard the card could ban: those in effect (after the shuffle card, and not the one
-// The Sponge soaked up), or, with none in effect, any hazard the table rolled
+// The Sponge soaked up), or, with none in effect, any hazard the table rolled. Never a permanent hazard (see PERMANENT
+// HAZARDS): a table with only those has nothing to ban.
 function getBannableHazardSlots() {
   let rolled = getRolledHazards();
   let now = RuleState.isHazardShuffled ? getHazardShuffle() : rolled;
   let soaked = getSpongeSoakedHazard(now);
-  let slots = rolled.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
+  let slots = rolled.map((h, i) => (h && !isPermanentHazard(h) ? i : -1)).filter((i) => i >= 0);
   let inEffect = slots.filter((i) => now[i] && now[i] !== soaked);
   return inEffect.length ? inEffect : slots;
 }
@@ -14105,7 +14160,8 @@ function getHazardShuffle() {
   let localRandom = createPRNG(RuleState.runSeed + RuleState.currentStage * 7777);
   let last = getLastHazards();
   let picks = [...rolled]; // (one per slot: the ones it doesn't take keep their hazard)
-  let filled = rolled.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
+  // (never a permanent hazard: see PERMANENT HAZARDS)
+  let filled = rolled.map((h, i) => (h && !isPermanentHazard(h) ? i : -1)).filter((i) => i >= 0);
   // (which one: only rolled for when there's a choice, so a one-hazard table shuffles as it always did)
   let slot = filled.length > 1 ? filled[Math.floor(localRandom() * filled.length)] : filled.length ? filled[0] : -1;
   if (slot >= 0) {
@@ -14113,7 +14169,7 @@ function getHazardShuffle() {
       picks[slot] = null; // ignored
     } else {
       let available = HazardLibrary.map((x) => x.id).filter(
-        (id) => !rolled.includes(id) && !last.includes(id) && !RuleState.bannedHazards.includes(id)
+        (id) => !rolled.includes(id) && !last.includes(id) && !RuleState.bannedHazards.includes(id) && !isPermanentHazard(id)
       );
       picks[slot] = available.length ? available[Math.floor(localRandom() * available.length)] : null;
     }
@@ -14136,7 +14192,8 @@ function getLastHazards() {
 }
 function hazardTitle(id) {
   let d = HazardLibrary.find((h) => h.id === id);
-  return d ? d.title : id;
+  if (!d) return id;
+  return d.permanentTitle && isPermanentHazard(id) ? d.permanentTitle : d.title; // (see PERMANENT HAZARDS)
 }
 // ---- A won table's rewards are credited at the win. Save then, marked "won, waiting to move on", so closing the game
 // during the post-win playout keeps the win: the next load moves straight on instead of replaying the table.
@@ -18028,9 +18085,10 @@ function getHowToPlay() {
       `You start with $${ENDLESS_START.cash}`,
       `Each Lap raises every Tier's blue ball cap by ${signed(LAP_BLUE_CAP_STEP)}`,
       `Each Lap raises the Shop prices (and the Ban and Take costs) by ${Math.round(LAP_SHOP_PRICE_STEP * 100)}%`,
-      `Each Lap adds ${signed(LAP_HAZARD_STEP)} ${LAP_HAZARD_STEP === 1 ? "hazard" : "hazards"} to every Tier`,
+      "Every Lap has Classic's hazards: none in Tier 1, a new one in each of Tiers 2 to 4, then two of those three at a time in Tier 5",
+      "Each Lap also adds a permanent hazard, which you choose: it's on every table for the rest of the run, and can't be banned, shuffled or soaked up",
       `The table keeps growing every Tier, across Laps: Lap ${menuLap} starts at ${tableGrowthPercent(ENDLESS_START.table)} of its first size, and it stops at ${Math.round(TABLE_GROWTH_MAX * 100)}%`,
-      `Each Lap you choose a helpful Perk and your starting Hazards (from Lap ${lastChoiceLap + 1} on, you get +$${LAP_LATE_CASH} instead, and the hazards are random)`,
+      `Each Lap you choose a helpful Perk together with its permanent hazard (from Lap ${lastChoiceLap + 1} on, you get +$${LAP_LATE_CASH} instead of a Perk, and pick the hazard out of ${PERMANENT_HAZARD_LATE_OFFERS})`,
       { tip: `If you start with Classic and choose "Keep Going", you begin Lap ${menuLap} with all your spares, cash and cards` }
     ]
   };
@@ -18234,14 +18292,15 @@ function getHazardDescription(id) {
   }
   return tip;
 }
-function showHazardInfo(id, state, from) {
+function showHazardInfo(id, state, from, isPermanent = false) {
   const modal = document.getElementById("tip-modal");
   const content = document.getElementById("tip-modal-content");
   if (!modal || !content) return;
   const def = HazardLibrary.find((h) => h.id === id);
   let tip = getHazardDescription(id);
-  modal.querySelector("h3").textContent = "Hazard";
-  modal.querySelector(".dev-menu-header").style.background = state === "active" ? THEME.red : THEME.grey;
+  modal.querySelector("h3").textContent = isPermanent ? "Permanent hazard" : "Hazard";
+  modal.querySelector(".dev-menu-header").style.background =
+    state === "active" ? (isPermanent ? THEME.redDeep : THEME.red) : THEME.grey;
   content.innerHTML = "";
   const name = document.createElement("div");
   name.style.cssText = "font-size: 18px; font-weight: 900; line-height: 1.2;";
@@ -18257,6 +18316,12 @@ function showHazardInfo(id, state, from) {
     const st = document.createElement("div");
     st.style.cssText = "margin-top: 10px; font-weight: 900;";
     st.textContent = `Shuffled in for this table, in place of: ${hazardTitle(from)}.`;
+    content.appendChild(st);
+  }
+  if (isPermanent) {
+    const st = document.createElement("div");
+    st.style.cssText = "margin-top: 10px; font-weight: 900;";
+    st.textContent = "Permanent: it's on every table for the rest of the run, and can't be banned, shuffled or soaked up.";
     content.appendChild(st);
   }
   if (state !== "active") {
@@ -18275,7 +18340,7 @@ function showHazardInfo(id, state, from) {
 }
 document.addEventListener("click", (e) => {
   const strip = e.target.closest && e.target.closest("#hud-left .hud-hazard, #hud-strip .strip-hazard");
-  if (strip) showHazardInfo(strip.dataset.hazard, strip.dataset.state, strip.dataset.from);
+  if (strip) showHazardInfo(strip.dataset.hazard, strip.dataset.state, strip.dataset.from, strip.dataset.perm === "1");
   const listBtn = e.target.closest && e.target.closest(".hud-list-btn");
   if (listBtn) {
     if (listBtn.dataset.list === "howto") showHowToPlay(); // (the main menu's, see THE MAIN MENU)
@@ -18474,7 +18539,13 @@ function updateHudRails() {
     let soaked = getSpongeSoakedHazard(now);
     rolled.forEach((id, i) => {
       // (a hazard the shuffle swapped in says so, with the shuffle icon before its name: see hazardStateIcon)
-      if (now[i]) hazards.push({ id: now[i], state: now[i] === soaked ? "soaked" : "active", from: now[i] !== id ? id : null });
+      if (now[i])
+        hazards.push({
+          id: now[i],
+          state: now[i] === soaked ? "soaked" : "active",
+          from: now[i] !== id ? id : null,
+          perm: isPermanentHazard(now[i]) // (dark red, with a lock: see PERMANENT HAZARDS)
+        });
       else if (id) hazards.push({ id, state: "ignored" });
     });
     (RuleState.bannedHazardSlots || []).forEach((id) => {
@@ -18552,11 +18623,12 @@ function updateHudRails() {
         hazards
           .map(
             (h) =>
-              `<button type="button" class="hud-hazard is-${h.state}" data-hazard="${h.id}" data-state="${h.state}" ` +
+              `<button type="button" class="hud-hazard is-${h.state}${h.perm ? " is-permanent" : ""}" data-hazard="${h.id}" data-state="${h.state}" ` +
               (h.from ? `data-from="${h.from}" ` : "") +
-              `aria-label="Hazard: ${h.from ? "shuffled: " : ""}${esc(hazardTitle(h.id))} (${h.state === "active" ? "tap to read" : h.state})">` +
+              (h.perm ? `data-perm="1" ` : "") +
+              `aria-label="${h.perm ? "Permanent hazard" : "Hazard"}: ${h.from ? "shuffled: " : ""}${esc(hazardTitle(h.id))} (${h.state === "active" ? "tap to read" : h.state})">` +
               (h.state === "active"
-                ? `<span>${esc(hazardTitle(h.id))}</span>` + (h.from ? hazardStateIcon("shuffled") : "")
+                ? `<span>${esc(hazardTitle(h.id))}</span>` + (h.from ? hazardStateIcon("shuffled") : h.perm ? hazardStateIcon("permanent") : "")
                 : `<span><s>${esc(hazardTitle(h.id))}</s></span>` + hazardStateIcon(h.state)) +
               `</button>`
           )
@@ -18669,15 +18741,15 @@ function hudStripListButton(list, text, label = text) {
 // hazard, which says "Hazard" before its name.
 function hudStripHazard(h, only) {
   const title = escHudText(hazardTitle(h.id));
-  const aria = `Hazard: ${h.from ? "shuffled: " : ""}${title} (${h.state === "active" ? "tap to read" : h.state})`;
+  const aria = `${h.perm ? "Permanent hazard" : "Hazard"}: ${h.from ? "shuffled: " : ""}${title} (${h.state === "active" ? "tap to read" : h.state})`;
   let inner =
     h.state === "active"
-      ? (h.from ? hazardStateIcon("shuffled") : "") + `<span class="strip-name">${title}</span>`
+      ? (h.from ? hazardStateIcon("shuffled") : h.perm ? hazardStateIcon("permanent") : "") + `<span class="strip-name">${title}</span>`
       : hazardStateIcon(h.state) + `<span class="strip-name"><s>${title}</s></span>`;
   if (only) inner = `<span class="strip-kicker">Hazard</span><span class="strip-dot"></span>` + inner;
   return (
-    `<button type="button" class="strip-hazard is-${h.state}${only ? " is-only" : ""}" data-hazard="${h.id}" ` +
-    `data-state="${h.state}" ${h.from ? `data-from="${h.from}" ` : ""}aria-label="${aria}">${inner}</button>`
+    `<button type="button" class="strip-hazard is-${h.state}${only ? " is-only" : ""}${h.perm ? " is-permanent" : ""}" data-hazard="${h.id}" ` +
+    `data-state="${h.state}" ${h.from ? `data-from="${h.from}" ` : ""}${h.perm ? 'data-perm="1" ' : ""}aria-label="${aria}">${inner}</button>`
   );
 }
 function setHudStrip(strip, kind, html) {
@@ -23310,6 +23382,12 @@ const TIER_OFFER_DEFS = {
     tip: (id) => getHazardDescription(id),
     color: THEME.red
   },
+  perm: {
+    // (Endless's late lap screens: the permanent hazard, picked on its own, "perm:<id>": see PERMANENT HAZARDS)
+    label: (id) => hazardTitle(id),
+    tip: (id) => getHazardDescription(id),
+    color: THEME.redDeep
+  },
   // (the cards Endless's "Resurrect" perk can bring back, "revive:<id>": see ENDLESS)
   // (the card's title and description with their values filled in from the run, "Ban this to gain $15...": v53, they
   // showed placeholders, "$ban_val")
@@ -23348,6 +23426,7 @@ const TIER_OFFER_KIND_NAMES = {
   card: "Card",
   ability: "Slot ability",
   hazard: "Hazard",
+  perm: "Permanent hazard",
   revive: "Bring back",
   extra: "Extra hazard"
   // (Endless's options, lap: and start:, are headed "Option 1" and "Option 2" instead: see tierOfferInnerHtml)
@@ -23363,9 +23442,8 @@ function getTierOfferDef(offer) {
   };
 }
 // An Endless option's parts, each { kind, color, name, tip }: the bonus slot ability (the start screen's only), the
-// perk, then Tier 1's hazards, one each, by name only (hazards: their ids joined by "&", see getLapOptionHazards). A
-// hazard's name says what it does well enough, and with what each does, Lap 4's options (three hazards each) were too
-// tall for a phone; the tier screen and the hazard strip show the whole description.
+// perk, then the permanent hazard, with what it does (it's for good: see PERMANENT HAZARDS). (v50-v94's options had
+// Tier 1's hazards, by name only: Lap 4's three each were too tall for a phone with what each does.)
 function getLapOptionParts(ability, perk, hazards) {
   let parts = [];
   if (ability && STASH_ABILITY_DEFS[ability]) {
@@ -23374,7 +23452,7 @@ function getLapOptionParts(ability, perk, hazards) {
   }
   if (LAP_PERKS[perk]) parts.push({ kind: "Perk", color: THEME.green, name: LAP_PERKS[perk].label(), tip: LAP_PERKS[perk].tip() });
   splitLapHazards(hazards).forEach((h) => {
-    parts.push({ kind: "Hazard", color: THEME.red, name: hazardTitle(h), tip: "" });
+    parts.push({ kind: "Permanent", color: THEME.redDeep, name: hazardTitle(h), tip: getHazardDescription(h) });
   });
   return parts;
 }
@@ -23556,6 +23634,8 @@ function applyTierOffer(offer, done) {
     // (a card already in the slot stays, and follows the new ability's rules from now on)
     RuleState.stashAbility = offer.split(":")[1];
     addNotification(`Your bonus slot is now: ${STASH_ABILITY_DEFS[RuleState.stashAbility].name}`);
+  } else if (offer.startsWith("perm:")) {
+    addPermanentHazard(offer.split(":")[1]); // (Endless's late lap screens: see PERMANENT HAZARDS)
   } else if (offer.startsWith("hazard:")) {
     // (Vault Mode: a hazard picked for this tier, see VAULT MODE'S HAZARD PICKS. The first fills the table's first
     // hazard slot, a second one the other.)
@@ -23610,16 +23690,11 @@ function buildTierAnnounceHtml() {
       ? "Every table uses two of this lap's hazards at once."
       : "Every table uses two of your previous hazards at once.";
   }
-  // (Endless: the tier's extra hazards, on every table of it, under its own: see EXTRA HAZARDS. Each was drawn at random,
-  // so each shuffles in.)
   let entries = [];
   if (hazardHtml === null) {
-    let extras = isEndlessRun() ? RuleState.tierExtraHazards || [] : [];
-    if (!(tier === 0 && extras.length)) entries.push({ name: hazardName, tip: hazardTip, drawn: hazardDrawn });
-    extras.forEach((h) => entries.push({ name: hazardTitle(h), tip: getHazardDescription(h), drawn: true }));
-    let count = entries.filter((e) => e.name !== "None").length;
+    entries.push({ name: hazardName, tip: hazardTip, drawn: hazardDrawn });
     hazardHtml =
-      `<div class="tier-hazard"><div class="tier-hazard-head">${count > 1 ? `Hazards (${count})` : "Hazard"}</div>` +
+      `<div class="tier-hazard"><div class="tier-hazard-head">Hazard</div>` +
       entries
         .map(
           (e) =>
@@ -23638,7 +23713,7 @@ function buildTierAnnounceHtml() {
   else if (spareReward > 0) spareLine = line(`Spare shots increased by +${spareReward}`, "spares");
   else if (lap > 0) spareLine = line(`Spare shots: ${Math.max(0, RuleState.shotsRemaining)} (no more free ones)`, "spares");
 
-  let capNote = isPreviousTierCapsActive() ? " (2 lower this tier)" : "";
+  let capNote = isPreviousTierCapsActive() ? (isPermanentHazard("previous_tier_caps") ? " (2 lower)" : " (2 lower this tier)") : "";
   let handAndCap =
     RuleState.progression === "legacy" && !vault
       ? line(`Duration cap: ${getCurrentMaxTtl()}`, "cap")
@@ -23658,7 +23733,8 @@ function buildTierAnnounceHtml() {
       ${spareLine}
       ${handAndCap}
     </div>
-    ${hazardHtml}`;
+    ${hazardHtml}
+    ${permanentHazardsBlockHtml("Permanent hazards")}`;
 }
 // ---- A tier pick shows itself before the tier screen closes: the news line it changes is updated, with a green "+N"
 // floating off it (for cash, off the picked offer), and the screen stays up TIER_PICK_SHOW_MS so the player sees it.
@@ -23677,7 +23753,9 @@ function showTierPickOnScreen(offer, section, btn) {
   if (offer === "duration_cap") {
     let el = news("cap");
     if (!el) return false;
-    el.textContent = `Duration cap: ${getCurrentMaxTtl()}${isPreviousTierCapsActive() ? " (2 lower this tier)" : ""}`;
+    el.textContent = `Duration cap: ${getCurrentMaxTtl()}${
+      isPreviousTierCapsActive() ? (isPermanentHazard("previous_tier_caps") ? " (2 lower)" : " (2 lower this tier)") : ""
+    }`;
     pop(el, `+${getDurationCapPick()}`);
   } else if (offer === "hand_slot") {
     let el = news("hand");
@@ -23719,11 +23797,11 @@ function showTierPickOnScreen(offer, section, btn) {
 //   lap). Started over: the blue ball cap (it follows each lap's tiers) and the lap's hazard list (see startNewLap).
 // - After Lap 1: no tier picks (getTierOffers), and no spare shots from anything (NO MORE SPARE SHOTS): the spares
 //   the run has are all it gets.
-// - Each lap after the first is harder than the one before (ENDLESS'S CLIMB): a hazard and a blue ball more in every
-//   tier, and higher shop prices.
+// - Each lap after the first is harder than the one before (ENDLESS'S CLIMB): a permanent hazard more, a blue ball more
+//   in every tier, and higher shop prices.
 // - The lap screen: at the ends of laps 1 to LAP_CHOICE_LAPS, 1 of 2 options, each a perk (for the rest of the run) with
-//   Tier 1's hazards (one per lap after the first: see EXTRA HAZARDS). Later lap screens give LAP_LATE_CASH, and Tier
-//   1's hazards are drawn at random. Perks can come up again (the 6th hand slot only while there's room for it,
+//   a permanent hazard (see PERMANENT HAZARDS). Later lap screens give LAP_LATE_CASH, and the permanent hazard is picked
+//   on its own, 1 of PERMANENT_HAZARD_LATE_OFFERS. Perks can come up again (the 6th hand slot only while there's room for it,
 //   Resurrect only while there are LAP_RESURRECT_COUNT cards to bring back), and
 //   the two options never have the same perk or a hazard in common. The bonus slot's ability is only picked once, at the
 //   start (Classic's Tier 3, or Endless's start screen from the menu): v38-v45's "A new bonus slot ability" perk is
@@ -23778,11 +23856,12 @@ const LAP_PERKS = {
     // (nothing to apply: the cash cap counts these picks, see RUN RULES)
   }
 };
-// ---- ENDLESS'S CLIMB: each lap after the first, counted from Lap 1 (getLapOf: Lap 2 is 1), adds to every tier
-// LAP_HAZARD_STEP hazards (EXTRA HAZARDS) and LAP_BLUE_CAP_STEP blue balls (the blue cap: see RUN RULES), one each, and
-// LAP_SHOP_PRICE_STEP of the normal price to the shop's prices (getShopPricing), and the Ban and Take buttons' (see
-// getClimbPrice). Lap 2's Tier 1 has 1 hazard and a blue cap of 3; Lap 3's, 2 and 4. (How to play's Endless tab is
-// written from these: see getHowToPlay.)
+// ---- ENDLESS'S CLIMB: each lap after the first, counted from Lap 1 (getLapOf: Lap 2 is 1), adds a permanent hazard (on
+// every table for the rest of the run: see PERMANENT HAZARDS), LAP_BLUE_CAP_STEP blue balls to every tier's cap (see RUN
+// RULES), and LAP_SHOP_PRICE_STEP of the normal price to the shop's prices (getShopPricing), and the Ban and Take
+// buttons' (see getClimbPrice). Lap 2's Tier 1 has 1 hazard (its permanent one) and a blue cap of 3; Lap 3's, 2 and 4.
+// (How to play's Endless tab is written from these: see getHowToPlay.) The table grows too, every tier (see THE TABLE
+// GROWS).
 function getLapShopPriceMult() {
   return isEndlessRun() ? 1 + LAP_SHOP_PRICE_STEP * getLapOf(RuleState.currentStage) : 1;
 }
@@ -23806,16 +23885,16 @@ function getResurrectableCards() {
   let ids = [...RuleState.bannedCards, ...RuleState.deletedMods];
   return ids.filter((id, i) => ids.indexOf(id) === i && CardLibrary.some((d) => d.id === id) && !isCardOwned(id));
 }
-// Two options to pick 1 of (see ENDLESS), each a perk with Tier 1's hazards: two different perks from perkPool, and for
-// each, getExtraHazardCount hazards, drawn as a tier's extra hazards are (see EXTRA HAZARDS), none in both. With
-// abilities (the start screen's two different ones, or Keep going's Lap 2, the run's own ability twice), each option
-// starts with one of them: "start:<ability>+<perk>+<hazard>&<hazard>..."; otherwise "lap:<perk>+<hazard>&...".
+// Two options to pick 1 of (see ENDLESS), each a perk with a permanent hazard: two different perks from perkPool, and
+// for each, a hazard to make permanent (see PERMANENT HAZARDS), a different one in each. With abilities (the start
+// screen's two different ones, or Keep going's Lap 2, the run's own ability twice), each option starts with one of them:
+// "start:<ability>+<perk>+<hazard>"; otherwise "lap:<perk>+<hazard>". (v50-v94: Tier 1's extra hazards, one per lap
+// after the first, joined by "&": an old play log has them.)
 function drawLapOptions(random, perkPool, abilities = null) {
   let perks = shuffledWith(random, perkPool.filter((id) => LAP_PERKS[id] && canLapPick(LAP_PERKS[id]))).slice(0, 2);
-  let count = getExtraHazardCount();
   let taken = [];
   return perks.map((perk, i) => {
-    let hazards = drawExtraHazards(count, random, taken);
+    let hazards = drawPermanentHazardOffers(1, random, taken);
     taken.push(...hazards);
     let tail = `${perk}+${hazards.join("&")}`;
     return abilities ? `start:${abilities[i]}+${tail}` : `lap:${tail}`;
@@ -23831,10 +23910,15 @@ function lapOptionsGroup(options) {
   return { groups: [{ heading: "Pick one:", offers: options, stacked: true }], offers: options };
 }
 // The lap screen's offers: { groups (the two options, see drawLapOptions), offers, late }. From the end of lap
-// LAP_CHOICE_LAPS + 1 on, no groups: late (true) says the lap gives LAP_LATE_CASH, Tier 1's hazards already drawn.
+// LAP_CHOICE_LAPS + 1 on, late (true) says the lap gives LAP_LATE_CASH, and its one group is the permanent hazard to pick
+// on its own, 1 of PERMANENT_HAZARD_LATE_OFFERS ("perm:<id>", see PERMANENT HAZARDS; none left to offer: no group).
 function getLapOffers() {
   const random = getStableRandom("lapOffers"); // (see getStableRandom: no rerolling by reloading)
-  if (!isLapStartWithOptions()) return { groups: [], offers: [], late: true };
+  if (!isLapStartWithOptions()) {
+    let offers = drawPermanentHazardOffers(PERMANENT_HAZARD_LATE_OFFERS, random).map((h) => "perm:" + h);
+    let groups = offers.length ? [{ heading: "Pick a permanent hazard:", offers, stacked: true }] : [];
+    return { groups, offers, late: true };
+  }
   // (Keep going's first lap, Lap 2: the options look like Endless's start screen from the menu, an ability, a perk and
   // Tier 1's hazard, but the ability is the one the Classic run already has, the same in both. See KEEP GOING.)
   let ability = getStashAbility();
@@ -23858,9 +23942,9 @@ function startNewLap() {
   PlayLog.event("lap", String(getLapOf(RuleState.currentStage) + 1));
 }
 // An option picked (see applyTierOffer): the ability ("start:" options: Endless's start screen, and Keep going's Lap 2,
-// whose ability is the one the run has, so nothing changes or is announced), then Tier 1's hazards (on this table now,
-// and every table of the tier: see EXTRA HAZARDS), then the perk, last, since its own pick carries on from there (see
-// openResurrectPick).
+// whose ability is the one the run has, so nothing changes or is announced), then the permanent hazard (on this table
+// now, and every table after it: see PERMANENT HAZARDS), then the perk, last, since its own pick carries on from there
+// (see openResurrectPick).
 function getLapOptionPerk(offer) {
   let parts = offer.split(":")[1].split("+");
   return offer.startsWith("start:") ? parts[1] : parts[0];
@@ -23874,8 +23958,7 @@ function applyLapOption(offer, done) {
     RuleState.stashAbility = ability;
     addNotification(`Your bonus slot is now: ${STASH_ABILITY_DEFS[ability].name}`);
   }
-  RuleState.tierExtraHazards = getLapOptionHazards(offer);
-  applyExtraTableHazards();
+  getLapOptionHazards(offer).forEach(addPermanentHazard);
   applyLapPerk(perk, done);
 }
 // A perk picked on the lap screen. Each pick is kept in the run's list, which is what the cash cap counts.
@@ -24012,14 +24095,14 @@ function openEndlessStartScreen(onDone) {
   openTierScreen(onDone, { announceHtml: html, drawn: getEndlessStartOffers(), logEvent: "start_offers" });
 }
 // The lap screen (see ENDLESS): the lap's news, then its options (or, from lap LAP_CHOICE_LAPS + 2 on, the cash it
-// gives, already added, and Tier 1's hazards, already drawn). It's the tier screen with other contents: see
+// gives, already added, and the permanent hazard to pick on its own). It's the tier screen with other contents: see
 // openTierScreen. (Endless's first screen from the menu is the start screen instead: see ENDLESS FROM THE MENU.)
 function openLapScreen(onDone) {
   if (isEndlessFreshStart()) return openEndlessStartScreen(onDone);
   let drawn = getLapOffers();
   let late = !!drawn.late;
   if (late) {
-    PlayLog.event("lap_late", (RuleState.tierExtraHazards || []).join("+") || "-");
+    PlayLog.event("lap_late", `$${LAP_LATE_CASH}`);
     let added = addCash(LAP_LATE_CASH);
     if (added > 0) spawnCurrencyFlyer(WIDTH / 2, HEIGHT / 2, added);
   }
@@ -24031,7 +24114,7 @@ function getLapClimbLine() {
   let lap = getLapOf(RuleState.currentStage);
   let n = (k, what) => `+${k} ${what}${k === 1 ? "" : "s"}`;
   let mult = Math.round(getLapShopPriceMult() * 100) / 100;
-  return `Every tier: ${n(lap * LAP_HAZARD_STEP, "hazard")}, ${n(lap * LAP_BLUE_CAP_STEP, "blue ball")} · Prices x${mult}`;
+  return `Every tier: ${n(lap * LAP_BLUE_CAP_STEP, "blue ball")} · Prices x${mult}`;
 }
 // A lap's news, on the start screen and every lap screen (v54; they had more lines: the hand and bonus slot emptied, the
 // blue balls starting over, the laps with a choice left, the card pick next): spare shots (none come after Lap 1), cash,
@@ -24054,11 +24137,10 @@ function getEndlessSparesNote() {
     ? `half the ${best} left after your best Classic win; `
     : "win Classic with spares left to start with some; ";
 }
-// The lap screen's top: the lap's number in a black square, then its news (buildLapNewsHtml), and the late laps' cash
-// and Tier 1 hazards.
+// The lap screen's top: the lap's number in a black square, then its news (buildLapNewsHtml), the late laps' cash, and
+// the permanent hazards so far (the one to add is picked below: see PERMANENT HAZARDS).
 function buildLapAnnounceHtml(late) {
   let lap = getLapOf(RuleState.currentStage); // (the lap starting, counted from 0)
-  let hazards = late ? RuleState.tierExtraHazards || [] : [];
   let entry = (name, tip, drawn) =>
     `<div class="tier-hazard-body"${drawn ? ' data-drawn="1"' : ""}><div class="tier-hazard-name">${name}</div>` +
     (tip ? `<div class="tier-hazard-tip">${tip}</div>` : "") +
@@ -24072,15 +24154,7 @@ function buildLapAnnounceHtml(late) {
     </div>
     ${buildLapNewsHtml()}
     ${late ? block("Lap reward", THEME.green, entry(`+$${LAP_LATE_CASH}`, `Up to your cash cap ($${getCashCap()}).`, false)) : ""}
-    ${
-      late && hazards.length
-        ? block(
-            hazards.length > 1 ? `Tier 1's hazards (${hazards.length})` : "Tier 1's hazard",
-            THEME.red,
-            hazards.map((h) => entry(hazardTitle(h), getHazardDescription(h), true)).join("")
-          )
-        : ""
-    }`;
+    ${permanentHazardsBlockHtml("Permanent hazards so far")}`;
 }
 // The top of a perk's own pick (cards to bring back): its name and a line about it
 function buildLapStepHtml(title, text) {
@@ -24271,7 +24345,7 @@ function openTierScreen(onDone, opts = {}) {
 }
 
 // ---- HAZARDS SHUFFLE IN: on the tier screen, each hazard that was drawn at random (Classic's tier hazard, Endless's
-// extra hazards (and a late lap screen's Tier 1 ones), Vault Mode's
+// late lap screens' permanent hazard offers, Vault Mode's
 // hazard offers) flicks through other hazards' names for a moment before it lands on its own, the way a New Card's
 // duration does (see startTtlShuffleAnimation), to show it's a random draw. A name keeps the size of the one it lands
 // on, so nothing jumps; its description shows once it lands; each lands a little after the one above it. Vault Mode's
@@ -24282,14 +24356,14 @@ const HAZARD_SHUFFLE_TICKS = 18; // (the first lands after this many ticks, each
 const HAZARD_SHUFFLE_STAGGER = 5;
 function shuffleTierHazards(section, list) {
   const targets = [];
-  // (the tier screen's drawn hazards: its own, and in Endless its extra ones, see EXTRA HAZARDS)
+  // (the tier screen's drawn hazard, see the tier's own)
   if (section) {
     section.querySelectorAll('.tier-hazard [data-drawn="1"]').forEach((box) => {
       targets.push({ name: box.querySelector(".tier-hazard-name"), tip: box.querySelector(".tier-hazard-tip"), btn: null });
     });
   }
   if (list) {
-    list.querySelectorAll('.tier-offer[data-offer^="hazard:"]').forEach((btn) => {
+    list.querySelectorAll('.tier-offer[data-offer^="hazard:"], .tier-offer[data-offer^="perm:"]').forEach((btn) => {
       targets.push({ name: btn.querySelector(".tier-offer-name"), tip: btn.querySelector(".tier-offer-tip"), btn });
     });
   }
