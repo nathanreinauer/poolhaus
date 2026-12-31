@@ -315,6 +315,10 @@ canvas {
 .hud-hazard.is-soaked .hud-hazard-icon {
   color: var(--ink);
 }
+/* (Endless's permanent hazards: dark red, with a lock under the name. See PERMANENT HAZARDS in script.js) */
+.hud-hazard.is-permanent {
+  background: var(--red-deep);
+}
 /* (a hazard ignored on this table, banned, or soaked up by The Sponge: grey, its icon, then its name struck through) */
 .hud-hazard.is-ignored,
 .hud-hazard.is-banned,
@@ -1508,9 +1512,20 @@ body.card-zoom-open #ui-container {
 .tier-hazard-body {
   padding: 8px 10px;
 }
-/* (a block with several hazards, Endless's extra ones under the tier's own: a line between them) */
+/* (a block with several hazards, Endless's permanent ones: a line between them) */
 .tier-hazard-body + .tier-hazard-body {
   border-top: 1px dashed var(--grey);
+}
+/* (Endless's permanent hazards, under the tier's own: a dark red head, and their names close together, since a long
+   run has many. See PERMANENT HAZARDS in script.js) */
+.tier-hazard.is-permanent .tier-hazard-head {
+  background: var(--red-deep);
+}
+.tier-hazard.is-permanent .tier-hazard-body {
+  padding: 4px 10px;
+}
+.tier-hazard.is-permanent .tier-hazard-name {
+  font-size: 12.5px;
 }
 .tier-hazard-name {
   font-size: 14px;
@@ -2271,6 +2286,11 @@ body.hand-min #hud-strip.has-items {
 }
 #hud-strip .strip-hazard:active {
   background: var(--red-dark);
+}
+/* (Endless's permanent hazards: dark red, with a lock before the name) */
+#hud-strip .strip-hazard.is-permanent,
+#hud-strip .strip-hazard.is-permanent:active {
+  background: var(--red-deep);
 }
 #hud-strip .strip-name {
   min-width: 0;
