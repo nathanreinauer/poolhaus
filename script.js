@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 97;
+const GAME_VERSION = 98;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -207,7 +207,8 @@ const GAME_CHANGELOG = [
   "v94: The table grows by itself: 5% wider and taller every tier, counted from the run's first tier and never reset, up to 250% (Classic ends at 120%, Lap 2 starts at 125% (Endless from the menu too), Lap 3 at 150%, fully grown at Lap 7). The balls and pockets stay their size. The tier and lap screens show the table's size. The 'The table is larger' hazard is gone (a saved run that had it drops it). Trick shots' long-distance rule (Rule 1) is now a share of the table's height as it is, so it grows with the table. The aim lines and their dashes (Advanced aim's, the bullet's, and the red's hint lines too) keep their size on the screen however large the table is, as the power ring already did; the ghost ball and the marks by the balls stay the balls' size.",
   "v95: Endless's hazards, simpler: every lap keeps Classic's schedule (none in Tier 1, a new one in each of Tiers 2-4, two of those three at a time in Tier 5), and each lap after the first adds a PERMANENT hazard, on every table for the rest of the run, in dark red with a lock. It can't be banned, shuffled or soaked up by The Sponge, and it's never one of a lap's own hazards. It's picked on the lap screen with the perk (each option is a perk and a permanent hazard, with what it does); from Lap 5 on, with the $50, out of 3 on their own. The tier and lap screens list them. (It replaces the extra hazards, one per lap after the first, drawn at random for each tier: a run in progress keeps its tier's extras as its permanent ones.)",
   "v96: Permanent hazards say \"Hazard\" like any other (the lap screen's options and picks, their info box, and the tier and lap screens' list): the dark red is what says they're permanent, and How to play says so. Fix: with no cards left to pick from (a long Endless run with \"Skipped cards are destroyed\" for good can get there), the 8 ball no longer offers \"Choose 1 of 3 Cards\" (it opened an empty choice with no way out), nor a tier its card reward; with fewer than 3 left it says how many.",
-  "v97: \"Skipped cards are destroyed\" is never offered as a permanent hazard (for good, it destroyed a card every table you didn't Take or Ban, until the run had almost none). It still comes up as a tier's hazard. A run that had made it permanent loses it."
+  "v97: \"Skipped cards are destroyed\" is never offered as a permanent hazard (for good, it destroyed a card every table you didn't Take or Ban, until the run had almost none). It still comes up as a tier's hazard. A run that had made it permanent loses it.",
+  "v98: In Endless, only the shop's prices go up each lap: the Ban button and the Take button (under \"The Take button costs cash\") cost the same in every lap, as in Lap 1. The lap screens say \"Shop prices x2\", and How to play says so."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -1311,12 +1312,14 @@ function isDeadSpareCard(id) {
   return SPARE_SHOT_CARDS.includes(id) && areSparesClosed();
 }
 // Endless's numbers (see ENDLESS):
-// - LAP_CHOICE_LAPS: how many lap screens offer a choice (1 of 2 options, each a perk with Tier 1's hazards): the ends of
-//   laps 1-3 (tables 50, 100, 150). From the end of lap 4 on, each lap screen gives LAP_LATE_CASH, and Tier 1's hazards
-//   are drawn at random.
+// - LAP_CHOICE_LAPS: how many lap screens offer a choice (1 of 2 options, each a perk with a permanent hazard): the ends
+//   of laps 1-3 (tables 50, 100, 150). From the end of lap 4 on, each lap screen gives LAP_LATE_CASH, and the permanent
+//   hazard is picked on its own (see PERMANENT HAZARDS).
 // - Each lap after the first is harder (see ENDLESS'S CLIMB): it adds a permanent hazard, picked on its lap screen, on
 //   every table for the rest of the run (see PERMANENT HAZARDS), every tier gets LAP_BLUE_CAP_STEP more blue balls than
-//   the lap before, and the shop's prices go up LAP_SHOP_PRICE_STEP of the normal price (+50%) each lap. The table also keeps growing every tier, across laps (see THE TABLE GROWS).
+//   the lap before, and the shop's prices go up LAP_SHOP_PRICE_STEP of the normal price (+50%) each lap (only the
+//   shop's: the Ban and Take buttons cost the same every lap, v98). The table also keeps growing every tier, across
+//   laps (see THE TABLE GROWS).
 // - LAP_HAND_CHOICES, LAP_HAND_PICKS: every new lap (Endless's start too) keeps this many cards of this many for the
 //   hand: the cards in it, and new ones to make up the number (see THE LAP'S HAND).
 // - ENDLESS_MAX_HAND_SLOTS: the most hand slots (Classic's 5, and a 6th from a lap perk: the hand's rows hold 3 and 3)
@@ -4222,15 +4225,15 @@ const DerivedState = {
     return val;
   },
 
-  // (the Ban button's price, and the Take button's under "The Take button costs cash": both go up with Endless's laps
-  // like the shop's, v53, and half off halves them: see getClimbPrice)
+  // (the Ban button's price, and the Take button's under "The Take button costs cash": the same every lap, v98 (v53-v97
+  // they went up with Endless's laps like the shop's); half off halves them: see getPlayPrice)
   getBanCost: function () {
-    return getClimbPrice(getRunRules().banCost(), this.isHalfOffActive()); // (see RUN RULES)
+    return getPlayPrice(getRunRules().banCost(), this.isHalfOffActive()); // (see RUN RULES)
   },
 
   getKeepCost: function () {
     const tier = getTierOf(Math.max(1, RuleState.currentStage)) + 1;
-    return getClimbPrice(getRunRules().keepCost(tier), this.isHalfOffActive()); // (see RUN RULES: $1 per tier)
+    return getPlayPrice(getRunRules().keepCost(tier), this.isHalfOffActive()); // (see RUN RULES: $1 per tier)
   },
 
   getActiveShooters: function () {
@@ -18107,7 +18110,7 @@ function getHowToPlay() {
       endlessSparesLine,
       `You start with $${ENDLESS_START.cash}`,
       `Each Lap raises every Tier's blue ball cap by ${signed(LAP_BLUE_CAP_STEP)}`,
-      `Each Lap raises the Shop prices (and the Ban and Take costs) by ${Math.round(LAP_SHOP_PRICE_STEP * 100)}%`,
+      `Each Lap raises the Shop's prices by ${Math.round(LAP_SHOP_PRICE_STEP * 100)}% (the Ban and Take buttons cost the same every Lap)`,
       "Every Lap has Classic's hazards: none in Tier 1, a new one in each of Tiers 2 to 4, then two of those three at a time in Tier 5",
       "Each Lap also adds a permanent hazard (shown in dark red), which you choose: it's on every table for the rest of the run, and can't be banned, shuffled or soaked up",
       `The table keeps growing every Tier, across Laps: Lap ${menuLap} starts at ${tableGrowthPercent(ENDLESS_START.table)} of its first size, and it stops at ${Math.round(TABLE_GROWTH_MAX * 100)}%`,
@@ -23897,23 +23900,29 @@ const LAP_PERKS = {
 };
 // ---- ENDLESS'S CLIMB: each lap after the first, counted from Lap 1 (getLapOf: Lap 2 is 1), adds a permanent hazard (on
 // every table for the rest of the run: see PERMANENT HAZARDS), LAP_BLUE_CAP_STEP blue balls to every tier's cap (see RUN
-// RULES), and LAP_SHOP_PRICE_STEP of the normal price to the shop's prices (getShopPricing), and the Ban and Take
-// buttons' (see getClimbPrice). Lap 2's Tier 1 has 1 hazard (its permanent one) and a blue cap of 3; Lap 3's, 2 and 4.
+// RULES), and LAP_SHOP_PRICE_STEP of the normal price to the shop's prices (getShopPricing, getClimbPrice; only the
+// shop's: the Ban and Take buttons cost the same every lap, v98, see getPlayPrice). Lap 2's Tier 1 has 1 hazard (its
+// permanent one) and a blue cap of 3; Lap 3's, 2 and 4.
 // (How to play's Endless tab is written from these: see getHowToPlay.) The table grows too, every tier (see THE TABLE
 // GROWS).
 function getLapShopPriceMult() {
   return isEndlessRun() ? 1 + LAP_SHOP_PRICE_STEP * getLapOf(RuleState.currentStage) : 1;
 }
-// A price that climbs with the laps: the shop's (getShopPricing), the Ban button's and the Take button's (getBanCost,
-// getKeepCost). The base price times getLapShopPriceMult (Lap 2 x1.5, Lap 3 x2...), rounded to the nearest dollar; then
-// half off halves it, a half dollar rounded down, in the player's favor ($75 half off is $37: v53, it halved first and
-// rounded to the nearest, $38). After Lap 1 a price never goes past the cash cap, so everything stays affordable.
-// Classic and Vault Mode: the base price, halved (rounded down) with half off, as before.
+// A price that climbs with the laps: the shop's (getShopPricing). The base price times getLapShopPriceMult (Lap 2 x1.5,
+// Lap 3 x2...), rounded to the nearest dollar; then half off halves it, a half dollar rounded down, in the player's
+// favor ($75 half off is $37: v53, it halved first and rounded to the nearest, $38). After Lap 1 a price never goes past
+// the cash cap, so everything stays affordable. Classic and Vault Mode: the base price, halved (rounded down) with half
+// off, as before. (v53-v97 the Ban and Take buttons climbed too: now see getPlayPrice.)
 function getClimbPrice(base, halfOff) {
   let mult = getLapShopPriceMult();
   let p = Math.round(base * mult);
   if (halfOff) p = Math.floor(p / 2);
   return mult > 1 ? Math.min(getCashCap(), p) : p;
+}
+// A price during play, the Ban button's and the Take button's (getBanCost, getKeepCost): the same in every lap (v98),
+// halved (a half dollar rounded down, in the player's favor) with half off
+function getPlayPrice(base, halfOff) {
+  return halfOff ? Math.floor(base / 2) : base;
 }
 function countLapPerks(id) {
   return (RuleState.lapPerks || []).filter((p) => p === id).length;
@@ -24153,7 +24162,7 @@ function getLapClimbLine() {
   let lap = getLapOf(RuleState.currentStage);
   let n = (k, what) => `+${k} ${what}${k === 1 ? "" : "s"}`;
   let mult = Math.round(getLapShopPriceMult() * 100) / 100;
-  return `Every tier: ${n(lap * LAP_BLUE_CAP_STEP, "blue ball")} · Prices x${mult}`;
+  return `Every tier: ${n(lap * LAP_BLUE_CAP_STEP, "blue ball")} · Shop prices x${mult}`;
 }
 // A lap's news, on the start screen and every lap screen (v54; they had more lines: the hand and bonus slot emptied, the
 // blue balls starting over, the laps with a choice left, the card pick next): spare shots (none come after Lap 1), cash,
