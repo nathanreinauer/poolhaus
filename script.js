@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 93;
+const GAME_VERSION = 94;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -203,7 +203,8 @@ const GAME_CHANGELOG = [
   "v90: Card names: 'White ball can't be pocketed' is now 'Pockets block white balls', and 'Blue balls can't be pocketed' is 'Pockets block blue balls' (the old names read like rules to obey). Fixed: the shop's music kept playing after leaving the shop, over the next tier's screen and table setup, until the table was dealt; the new tier's music now fades in as you leave.",
   "v91: With the hand hidden, the cash cap (/99) sits under the green cash box in the top bar, as it does in the rail (v88-v90 put it inside the box there).",
   "v92: Placing balls: tighter gaps on every table (half a ball's width between balls, was more than a ball's; closer to the cushions), and with pockets that attract, balls are kept just outside each pocket's pull (they were kept far past it, so big attracting pockets left almost no room). No ball is ever put on a spot that breaks the rules any more (on a crowded table the last random try was used anyway: a blue could start inside a pull). The deal goes cue ball and red, then the cue ball's starting spots under 'Choose where the cue ball starts' (kept free, so you get all 3), then blues, then the 8 ball, then mines; whatever finds no room isn't dealt, with a note ('No room on the table for 2 blue balls'). Reshuffles, doubled blues' clones and blues added by misses place the same way.",
-  "v93: Under 'Non-cue balls are heavy', the heavy balls' outline is twice as thick, growing inwards (the ball looks no bigger than it is). Aim fixes: the aim line's ghost ball outline is drawn inside its edge, so it's exactly the cue ball's size (it was a little bigger, overlapping the ball it touches); 'Red ball shows lines to pockets while aiming' marks the exact spot for the cue ball's centre (it was 3 units too close to the red, so lining the aim's ghost ball up on it sent the red slightly off its line), and its lines are cast as wide as the red's body; its marks by the blues are at the true touching distance too."
+  "v93: Under 'Non-cue balls are heavy', the heavy balls' outline is twice as thick, growing inwards (the ball looks no bigger than it is). Aim fixes: the aim line's ghost ball outline is drawn inside its edge, so it's exactly the cue ball's size (it was a little bigger, overlapping the ball it touches); 'Red ball shows lines to pockets while aiming' marks the exact spot for the cue ball's centre (it was 3 units too close to the red, so lining the aim's ghost ball up on it sent the red slightly off its line), and its lines are cast as wide as the red's body; its marks by the blues are at the true touching distance too.",
+  "v94: The table grows by itself: 5% wider and taller every tier, counted from the run's first tier and never reset, up to 250% (Classic ends at 120%, Lap 2 starts at 125% (Endless from the menu too), Lap 3 at 150%, fully grown at Lap 7). The balls and pockets stay their size. The tier and lap screens show the table's size. The 'The table is larger' hazard is gone (a saved run that had it drops it). Trick shots' long-distance rule (Rule 1) is now a share of the table's height as it is, so it grows with the table. The aim lines and their dashes (Advanced aim's, the bullet's, and the red's hint lines too) keep their size on the screen however large the table is, as the power ring already did; the ghost ball and the marks by the balls stay the balls' size."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -238,7 +239,8 @@ const PLAYLOG_LEGENDS = {
     "END = how the run ended: won, lost@T<table>, or abandoned@T<table> (the run was reset), final cash, run time in minutes. ERR = game errors seen during the run (first line only, xN = times).",
     "KEEP GOING (v39+) = a won Classic run carried on into Endless from its end screen: the same entry goes on (mode=classic>endless), its END line comes at the Endless run's real end; the tables after it are Lap 2 on, with everything the Classic run had.",
     "(capped) after a run means it hit the size limit and later tables were logged as end lines only; '(N more table(s) not logged)' means even those stopped. (v39+: an Endless run's limit is about three times Classic's.)",
-    "No spare shots after Lap 1 (Endless, v39+): the shop's spare pocket is out of stock, the 8 ball and The Hourglass offer none, and ban_for_shots / scrap_for_shots pay nothing; a table put back to its start still refunds the spares lost on it."
+    "No spare shots after Lap 1 (Endless, v39+): the shop's spare pocket is out of stock, the 8 ball and The Hourglass offer none, and ban_for_shots / scrap_for_shots pay nothing; a table put back to its start still refunds the spares lost on it.",
+    "Table size (v94+): not logged, it follows the table number: 100% on tables 1-10, then +5% each tier of the run (T11-20 105%, T51 125%, T101 150%), up to 250% from T301. Long-distance trick shots (Long) are measured against the table's height as it is. Before v94, a hz of table_larger meant that table was 150%, and Long was measured against the usual table's height."
   ]
 };
 // ---- DORMANT CODE (an index): the retired cards below are out of the game (never offered, and tidyLoadedCards takes
@@ -1106,8 +1108,9 @@ const BaseConfig = {
   TABLE_COLOR: THEME.yellow, // (the table before the first deal; each tier has its own color, see THEME.tierFelts)
   MAX_MOD_DURATION: 9, // (only for runs from before tier picks, whose duration cap still rises by itself up to this)
   COMBO_BONUS: 1,
-  // Trick shots: a target ball pocketed farther than this share of the base table's height from where the cue ball was
-  // shot counts as a long-distance trick shot (Rule 1, see isLongDistanceShot)
+  // Trick shots: a target ball pocketed farther than this share of the table's height from where the cue ball was shot
+  // counts as a long-distance trick shot (Rule 1, see isLongDistanceShot). The table's height as it is now: it grows
+  // each tier (v94, see THE TABLE GROWS; it was the usual table's height, even on a larger table)
   LONG_SHOT_DISTANCE: 0.66,
   // The Hourglass's cash prize (see STASH ABILITIES). Kept modest: a short card can run out quickly, and often.
   HOURGLASS_PRIZE_CASH: 10,
@@ -1257,6 +1260,28 @@ function getLapOfTable(stage) {
 function getLapOf(stage) {
   return isEndlessRun() ? Math.floor((Math.max(1, stage) - 1) / TABLES_PER_LAP) : 0;
 }
+// ---- THE TABLE GROWS (v94): every tier the table is TABLE_GROWTH_PER_TIER (5% of its first size) wider and taller than
+// the tier before, up to TABLE_GROWTH_MAX (250%). It counts every tier from the run's first, and never goes back down:
+// Classic's Tier 5 is 120%, Lap 2 starts at 125% (Endless from the menu too, which starts there), Lap 3 at 150%, and the
+// table stops growing at Lap 7 Tier 1 (the 31st tier). Vault Mode's 3 tiers are 100%, 105% and 110%. The balls and the
+// pockets stay their size, so on the screen they get smaller, the shots longer and the pockets harder to hit. The
+// table's text and notifications grow with it (PhysicsState.zoomScale), so they look the same size, and a drag is
+// measured on the screen as always (getDragVector). The shop and the main menu's table stay at the usual size. Applied
+// with each table's effects (applyCardEffects), from the table number alone, so a reopened game gets it back as it was.
+// It replaces the "The table is larger" hazard (150%, v93 and before), which is gone: a saved run that had rolled it
+// drops it (dropUnknownSavedHazards). Trick shots' long-distance rule (Rule 1) is a share of the table's height as it
+// is now, so it grows with the table (see isLongDistanceShot).
+const TABLE_GROWTH_PER_TIER = 0.05;
+const TABLE_GROWTH_MAX = 2.5;
+// (how many times its first size the table is on this table number: 1 is the usual size)
+function getTableGrowth(stage) {
+  const tiersBefore = Math.floor((Math.max(1, stage) - 1) / TABLES_PER_TIER); // (the whole run's, not within a lap)
+  return Math.min(TABLE_GROWTH_MAX, Math.round((1 + tiersBefore * TABLE_GROWTH_PER_TIER) * 100) / 100);
+}
+// (as a percentage, for the player: "125%")
+function tableGrowthPercent(stage) {
+  return `${Math.round(getTableGrowth(stage) * 100)}%`;
+}
 // The first table of a lap after the first (the lap screen comes before it) and a lap's last table (no shop after it)
 function isLapStart(stage) {
   return isEndlessRun() && stage > TABLES_PER_LAP && stage % TABLES_PER_LAP === 1;
@@ -1284,7 +1309,7 @@ function isDeadSpareCard(id) {
 //   are drawn at random.
 // - Each lap after the first is harder (see ENDLESS'S CLIMB): every tier gets LAP_HAZARD_STEP more hazards and
 //   LAP_BLUE_CAP_STEP more blue balls (one each) than the lap before, and the shop's prices go up LAP_SHOP_PRICE_STEP of
-//   the normal price (+50%) each lap.
+//   the normal price (+50%) each lap. The table also keeps growing every tier, across laps (see THE TABLE GROWS).
 // - LAP_HAND_CHOICES, LAP_HAND_PICKS: every new lap (Endless's start too) keeps this many cards of this many for the
 //   hand: the cards in it, and new ones to make up the number (see THE LAP'S HAND).
 // - ENDLESS_MAX_HAND_SLOTS: the most hand slots (Classic's 5, and a 6th from a lap perk: the hand's rows hold 3 and 3)
@@ -1558,7 +1583,8 @@ const SHOP_LAYOUT = {
   ],
   cardScale: 140 / 115 // (a card on the table is 140 units wide: see SHOP CARDS)
 };
-// A distance in the shop's layout units, on the table as it is now (it's larger with "The table is larger")
+// A distance in the shop's layout units, on the table as it is now (the shop stays at the usual size, but this follows
+// the table if that ever changes: see THE TABLE GROWS)
 function shopUnit(v) {
   return (v * WIDTH) / BaseConfig.BASE_WIDTH;
 }
@@ -5151,16 +5177,8 @@ const HazardLibrary = [
     description: "If you don't Take or Ban the new card, it's destroyed: gone from the run for good. Like banning, but with no extra benefits.",
     execute: () => {}
   },
-  {
-    id: "table_larger",
-    title: "The table is larger",
-    description: "Its size is more than before. I don't know how else to say it",
-    execute: () => {
-      PhysicsState.zoomScale = BaseConfig.BASE_ZOOM * 1.5;
-      WIDTH = BaseConfig.BASE_WIDTH * 1.5;
-      HEIGHT = BaseConfig.BASE_HEIGHT * 1.5;
-    }
-  },
+  // (REMOVED in v94: "The table is larger", 150% for a tier. The table now grows by itself every tier instead: see THE
+  // TABLE GROWS. A saved run that had rolled it drops it, see dropUnknownSavedHazards.)
   {
     // INTENTIONAL LOOPHOLE, don't "fix" it: only the Take button costs cash, so the Replace card (which swaps a hand
     // card for the New Card) gets around it. Giving clever players another way to deal with this hazard is deliberate.
@@ -5350,6 +5368,12 @@ function applyCardEffects() {
     renderUI();
     return;
   }
+
+  // (the table's size for its tier, before anything that's laid out from it: see THE TABLE GROWS)
+  const growth = getTableGrowth(RuleState.currentStage);
+  WIDTH = BaseConfig.BASE_WIDTH * growth;
+  HEIGHT = BaseConfig.BASE_HEIGHT * growth;
+  PhysicsState.zoomScale = BaseConfig.BASE_ZOOM * growth;
 
   let currentTableInTier = getTableInTier(RuleState.currentStage);
   if (currentTableInTier === RuleState.eightBallTableForTier) {
@@ -12582,7 +12606,8 @@ function evaluateWinLossState(
  *
  * TRICK SHOT CONDITIONS (Requires at least one):
  * 1. Long Distance: The total distance from the cue ball's starting origin to the
- *    pocketed hole exceeds [percentage defined in base config] of the base table height.
+ *    pocketed hole exceeds [percentage defined in base config] of the table's height (as it is now: the table grows
+ *    each tier, see THE TABLE GROWS; v93 and before, the base table's height).
  * 2. Force / Indirect Contact: The target ball is pocketed without the cue ball
  *    making physical contact with the kinetic chain (e.g., pushed via Repulsive or Explosive modifiers).
  * 3. Bank Shot: The cue ball or the target ball collides with a table wall or blue wall before
@@ -12836,7 +12861,7 @@ function isLongDistanceShot(winningTargetBody, winningPocket) {
       winningPocket.x - PhysicsState.shotOrigin.x,
       winningPocket.y - PhysicsState.shotOrigin.y
     );
-    if (dist > BaseConfig.BASE_HEIGHT * BaseConfig.LONG_SHOT_DISTANCE) {
+    if (dist > HEIGHT * BaseConfig.LONG_SHOT_DISTANCE) {
       isLongDistance = true;
       PhysicsState.impactLog.push({
         id: Date.now() + Math.random(),
@@ -17980,6 +18005,7 @@ function getHowToPlay() {
       "Each card has a random duration, which is the number of tables it will stay in your hand before it leaves.",
       "Lots of cards can destroy blue balls, which will earn cash to be spent in the shop.",
       "If you take a shot that doesn't pocket a target ball or destroy a blue ball, it will consume one of your Spare Shots. If you run out, game over.",
+      `The table grows ${Math.round(TABLE_GROWTH_PER_TIER * 100)}% larger every Tier (the balls and pockets don't), so shots get longer and pockets harder to hit.`,
       `Win by beating Table ${BaseConfig.FINAL_STAGE}.`
     ],
     vault: [
@@ -18003,6 +18029,7 @@ function getHowToPlay() {
       `Each Lap raises every Tier's blue ball cap by ${signed(LAP_BLUE_CAP_STEP)}`,
       `Each Lap raises the Shop prices (and the Ban and Take costs) by ${Math.round(LAP_SHOP_PRICE_STEP * 100)}%`,
       `Each Lap adds ${signed(LAP_HAZARD_STEP)} ${LAP_HAZARD_STEP === 1 ? "hazard" : "hazards"} to every Tier`,
+      `The table keeps growing every Tier, across Laps: Lap ${menuLap} starts at ${tableGrowthPercent(ENDLESS_START.table)} of its first size, and it stops at ${Math.round(TABLE_GROWTH_MAX * 100)}%`,
       `Each Lap you choose a helpful Perk and your starting Hazards (from Lap ${lastChoiceLap + 1} on, you get +$${LAP_LATE_CASH} instead, and the hazards are random)`,
       { tip: `If you start with Classic and choose "Keep Going", you begin Lap ${menuLap} with all your spares, cash and cards` }
     ]
@@ -20820,11 +20847,12 @@ function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
   if (areBulletsGhosts()) return;
   let hit = getBulletLineHit(player, dirX, dirY);
   let b = hit.body;
+  const u = getAimDrawScale(); // (lines and dashes look the same on the screen on any size of table)
   ctx.save();
   if (hit.distance > lineFrom + 1) {
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = 3.5 * u;
     ctx.strokeStyle = withAlpha(aimInk, 0.5);
-    ctx.setLineDash([8, 6]);
+    ctx.setLineDash([8 * u, 6 * u]);
     ctx.beginPath();
     ctx.moveTo(player.position.x + dirX * lineFrom, player.position.y + dirY * lineFrom);
     ctx.lineTo(hit.x, hit.y);
@@ -20832,10 +20860,10 @@ function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
   }
 
   if (RuleState.isThickAim) {
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 4 * u;
     ctx.lineCap = "round";
     ctx.strokeStyle = withAlpha(aimInk, 0.6);
-    ctx.setLineDash([0.1, 9]);
+    ctx.setLineDash([0.1, 9 * u]);
     const dotted = (x1, y1, x2, y2) => {
       ctx.beginPath();
       ctx.moveTo(x1, y1);
@@ -20866,7 +20894,7 @@ function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
   ctx.setLineDash([]);
   ctx.fillStyle = aimInk;
   ctx.beginPath();
-  ctx.arc(hit.x, hit.y, 6, 0, Math.PI * 2);
+  ctx.arc(hit.x, hit.y, 6, 0, Math.PI * 2); // (the dot stays the table's size, like the balls it marks)
   ctx.fill();
   ctx.fillStyle = isMagic ? THEME.yellow : THEME.white;
   ctx.beginPath();
@@ -20875,6 +20903,13 @@ function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
   ctx.restore();
 }
 
+// (how much thicker and longer than usual, in table units, the aim lines and their dashes are drawn, so they look the same
+// on the screen however large the table is (v94, see THE TABLE GROWS); the power ring and the pull line do the same, see
+// drawDragVector. What sits at a ball stays the table's size, like the balls: the ghost ball, the red's hint marks, the
+// bullet's dot.)
+function getAimDrawScale() {
+  return WIDTH / BaseConfig.BASE_WIDTH;
+}
 // ---- AIM LINE DASHES (v73, v74): the cue ball's aim line shows how fine the aim is (see AIM INPUT: FINE AIM). Its dashes
 // keep the same length all along the line, however long it is (as every aim line's do), but that length depends on how
 // fine the aim is: long dashes (AIM_DASH_NORMAL) at normal aim, shrinking to the short dashes the other aim lines have
@@ -20903,6 +20938,7 @@ function drawAimLines(shooters, dirX, dirY, aimInk) {
       return;
     }
     let rayThickness = player.customRadius + 1.5;
+    const u = getAimDrawScale(); // (lines and dashes look the same on the screen on any size of table)
 
     let ignoredBodies = [player];
     if (player.stuckTo) {
@@ -20931,10 +20967,10 @@ function drawAimLines(shooters, dirX, dirY, aimInk) {
     let rim = player.customRadius + BALL_BORDER_PADDING;
     let lineLength = hitDist - rim * 2;
     ctx.save();
-    ctx.lineWidth = 3.5; // (the aim lines: thick enough to notice)
+    ctx.lineWidth = 3.5 * u; // (the aim lines: thick enough to notice)
     ctx.strokeStyle = withAlpha(aimInk, 0.7);
     if (lineLength > 1) {
-      ctx.setLineDash(getAimLineDash(AimInput.fineness));
+      ctx.setLineDash(getAimLineDash(AimInput.fineness).map((d) => d * u));
       ctx.beginPath();
       ctx.moveTo(startX + dirX * rim, startY + dirY * rim);
       ctx.lineTo(endX - dirX * rim, endY - dirY * rim);
@@ -20975,9 +21011,9 @@ function drawAimLines(shooters, dirX, dirY, aimInk) {
         let trajLength = 2000;
 
         ctx.save();
-        ctx.lineWidth = 3.5; // (the aim lines: thick enough to notice)
+        ctx.lineWidth = 3.5 * u; // (the aim lines: thick enough to notice)
         ctx.strokeStyle = withAlpha(aimInk, 0.5);
-        ctx.setLineDash([8, 6]);
+        ctx.setLineDash([8 * u, 6 * u]);
         ctx.beginPath();
         ctx.moveTo(hitBody.position.x, hitBody.position.y);
         ctx.lineTo(
@@ -20998,15 +21034,15 @@ function drawAimLines(shooters, dirX, dirY, aimInk) {
         );
         if (cuePath) {
           ctx.save();
-          ctx.lineWidth = 5;
+          ctx.lineWidth = 5 * u;
           ctx.lineCap = "round";
           ctx.strokeStyle = withAlpha(THEME.blue, 0.9);
-          ctx.setLineDash([0.1, 10]);
+          ctx.setLineDash([0.1, 10 * u]);
           ctx.beginPath();
           ctx.moveTo(centerEndX, centerEndY);
           ctx.lineTo(
-            centerEndX + cuePath.dirX * cuePath.length,
-            centerEndY + cuePath.dirY * cuePath.length
+            centerEndX + cuePath.dirX * cuePath.length * u,
+            centerEndY + cuePath.dirY * cuePath.length * u
           );
           ctx.stroke();
           ctx.restore();
@@ -21025,9 +21061,9 @@ function drawAimLines(shooters, dirX, dirY, aimInk) {
       let trajLength = 2000;
 
       ctx.save();
-      ctx.lineWidth = 3.5; // (the aim lines: thick enough to notice)
+      ctx.lineWidth = 3.5 * u; // (the aim lines: thick enough to notice)
       ctx.strokeStyle = withAlpha(aimInk, 0.5);
-      ctx.setLineDash([8, 6]);
+      ctx.setLineDash([8 * u, 6 * u]);
       ctx.beginPath();
       ctx.moveTo(centerEndX, centerEndY);
       ctx.lineTo(
@@ -21144,7 +21180,7 @@ const AimAfterglow = {
       return line.reached > 0;
     });
     if (!wiped.length) return;
-    let half = AIM_AFTERGLOW_WIPE_WIDTH / 2;
+    let half = (AIM_AFTERGLOW_WIPE_WIDTH * getAimDrawScale()) / 2; // (as wide on the screen on any size of table)
     ctx.beginPath();
     ctx.rect(-WIDTH, -HEIGHT, WIDTH * 3, HEIGHT * 3);
     wiped.forEach((line) => {
@@ -21252,8 +21288,9 @@ function drawRedHints() {
 
   if (whiteAlpha <= 0) return;
 
+  const u = getAimDrawScale(); // (lines and dashes look the same on the screen on any size of table)
   ctx.save();
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2 * u;
 
   let reds = PhysicsState.balls.filter((b) => b.label === "red");
   let blues = PhysicsState.balls.filter((b) => b.label === "blue");
@@ -21268,7 +21305,7 @@ function drawRedHints() {
       );
 
   ctx.strokeStyle = withAlpha(THEME.ink, whiteAlpha);
-  ctx.setLineDash([6, 6]);
+  ctx.setLineDash([6 * u, 6 * u]);
 
   for (let b of reds) {
     for (let p of PhysicsState.activePockets) {
@@ -21333,7 +21370,7 @@ function drawRedHints() {
 
         ctx.fillStyle = withAlpha(THEME.ink, whiteAlpha);
         ctx.beginPath();
-        ctx.arc(backX, backY, 6, 0, Math.PI * 2);
+        ctx.arc(backX, backY, 6, 0, Math.PI * 2); // (marks stay the table's size, like the balls they sit by)
         ctx.fill();
 
         ctx.strokeStyle = withAlpha(THEME.red, whiteAlpha);
@@ -21351,7 +21388,7 @@ function drawRedHints() {
   }
 
   ctx.strokeStyle = withAlpha(THEME.blue, blueAlpha);
-  ctx.setLineDash([3, 8]);
+  ctx.setLineDash([3 * u, 8 * u]);
   ctx.lineCap = "round";
 
   for (let b of reds) {
@@ -23532,6 +23569,15 @@ function applyTierOffer(offer, done) {
   done();
 }
 // The tier's news: blue balls, spare shots, hand slots, duration cap and the hazard
+// The tier and lap screens' line for the table's size this tier, with how much it grew since the tier before floating
+// off it (not on Endless's start screen: that run never played the tier before). See THE TABLE GROWS.
+function getTableSizeNewsText() {
+  const stage = RuleState.currentStage;
+  const now = getTableGrowth(stage);
+  const up = Math.round((now - getTableGrowth(stage - TABLES_PER_TIER)) * 100);
+  const popup = up > 0 && !isEndlessFreshStart() ? `<span class="combo-popup">+${up}%</span>` : "";
+  return `Table size: ${tableGrowthPercent(stage)}${now >= TABLE_GROWTH_MAX ? " (fully grown)" : ""}${popup}`;
+}
 function buildTierAnnounceHtml() {
   let tier = getTierOf(RuleState.currentStage);
   // (lines a pick changes are keyed, so the pick can update them: see showTierPickOnScreen)
@@ -23608,6 +23654,7 @@ function buildTierAnnounceHtml() {
     </div>
     <div class="tier-news">
       ${line(`Maximum blue balls: ${blueCap}${vaultUp(VAULT_MODE_TIERS.blueCaps)}`)}
+      ${line(getTableSizeNewsText(), "size")}
       ${spareLine}
       ${handAndCap}
     </div>
@@ -23996,6 +24043,7 @@ function buildLapNewsHtml() {
       ${line(`Spare shots: ${Math.max(0, RuleState.shotsRemaining)} (${getEndlessSparesNote()}no more for the rest of the run)`)}
       ${line(`Cash: $${RuleState.blueCurrency} · Hand slots: ${getHandSize()} · Duration cap: ${getCurrentMaxTtl()}`)}
       ${line(getLapClimbLine())}
+      ${line(getTableSizeNewsText())}
     </div>`;
 }
 // (the start screen's: where its spare shots came from, see ENDLESS START SPARES)
