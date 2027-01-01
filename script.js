@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 100;
+const GAME_VERSION = 101;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -210,7 +210,8 @@ const GAME_CHANGELOG = [
   "v97: \"Skipped cards are destroyed\" is never offered as a permanent hazard (for good, it destroyed a card every table you didn't Take or Ban, until the run had almost none). It still comes up as a tier's hazard. A run that had made it permanent loses it.",
   "v98: In Endless, only the shop's prices go up each lap: the Ban button and the Take button (under \"The Take button costs cash\") cost the same in every lap, as in Lap 1. The lap screens say \"Shop prices x2\", and How to play says so.",
   "v99: With \"Call your shots\" and \"Choose where the cue ball starts\" on the same table, you tap the cue ball's spot first, then the pocket (the pocket came first).",
-  "v100: Endless tables need more targets: Lap 2's tables need 2 target balls sunk, Lap 3's 3, and so on (no cap), with that many reds dealt. Any target ball counts (a red, a baby split off one, the 8 ball, a blue that's a target), and \"Targets 1/3\" shows on the felt. Sunk targets stay sunk: a scratch or penalty costs the spare and resets the rest of the table (the targets of that shot come back). A shot that sinks a target is never a miss. Trick shots are judged on every shot that sinks a target, rewarded once a table. Trivia: every target answers until one's right (it pays at once, then the trivia goes). Monty Hall: the first target settles it, then every pocket opens again. Call your shots: a new call after each target. The 8 ball's reward comes with the win. Cards: \"Destroying all blue balls counts as sinking a target ball\" (once a table; it was \"Can also win by destroying all blue balls\"), \"Blue balls also act as target balls for the first shot\" (they're penalty balls after it). Fix: a target ball destroyed by an explosion no longer counts as sunk."
+  "v100: Endless tables need more targets: Lap 2's tables need 2 target balls sunk, Lap 3's 3, and so on (no cap), with that many reds dealt. Any target ball counts (a red, a baby split off one, the 8 ball, a blue that's a target), and \"Targets 1/3\" shows on the felt. Sunk targets stay sunk: a scratch or penalty costs the spare and resets the rest of the table (the targets of that shot come back). A shot that sinks a target is never a miss. Trick shots are judged on every shot that sinks a target, rewarded once a table. Trivia: every target answers until one's right (it pays at once, then the trivia goes). Monty Hall: the first target settles it, then every pocket opens again. Call your shots: a new call after each target. The 8 ball's reward comes with the win. Cards: \"Destroying all blue balls counts as sinking a target ball\" (once a table; it was \"Can also win by destroying all blue balls\"), \"Blue balls also act as target balls for the first shot\" (they're penalty balls after it). Fix: a target ball destroyed by an explosion no longer counts as sunk. A table keeps the number it was dealt for (one saved before v100 needs its one red), and a table with no target balls left is won by the shot that sank the last one.",
+  "v101: New hazard: \"Must destroy 10 blues this tier or cash is halved\". Blue balls destroyed on any table of the tier add up (a table's count joins once it's won; a reset table's blues don't count), the hazard's name counts down (\"Must destroy 4 blues this tier...\"), and if the tier ends short, half your cash goes."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -247,6 +248,7 @@ const PLAYLOG_LEGENDS = {
     "(capped) after a run means it hit the size limit and later tables were logged as end lines only; '(N more table(s) not logged)' means even those stopped. (v39+: an Endless run's limit is about three times Classic's.)",
     "No spare shots after Lap 1 (Endless, v39+): the shop's spare pocket is out of stock, the 8 ball and The Hourglass offer none, and ban_for_shots / scrap_for_shots pay nothing; a table put back to its start still refunds the spares lost on it.",
     "Table size (v94+): not logged, it follows the table number: 100% on tables 1-10, then +5% each tier of the run (T11-20 105%, T51 125%, T101 150%), up to 250% from T301. Long-distance trick shots (Long) are measured against the table's height as it is. Before v94, a hz of table_larger meant that table was 150%, and Long was measured against the usual table's height.",
+    "blue_quota=<destroyed>/<quota> (v101+): at the end of a tier with \"Must destroy 10 blues this tier or cash is halved\" in effect, the tier's blue balls destroyed (won tables only); under the quota, half the cash went.",
     "TARGETS PER TABLE (Endless, v100+): Lap N's tables need N target balls (Lap 1, Classic, Vault: 1). tgt=<sunk>/<needed> = a shot that sank targets short of the number counted (they stay sunk through resets); the shot that reaches it is the win (w=...). A penalty shot's targets don't count. tr / Multi flags can come on any shot that sank a target, at most once a table. Extra reds are dealt as red_2, red_3...",
     "PERMANENT HAZARDS (Endless, v95+): each lap after the first adds one, on every table for the rest of the run, so hz= has them after the table's own (Lap 2: 1, Lap 3: 2...). perm_hazard=<hazard> = one added (at a lap's first table, from the lap screen). lap_offers=lap:<perk>+<hazard> (and start_offers / Keep going's Lap 2: start:<ability>+<perk>+<hazard>): each option's hazard is the permanent one it adds. From Lap 5 on: lap_late=$50, then lap_offers=perm:<hazard>+perm:<hazard>+perm:<hazard> and tier_pick=perm:<hazard>. They can't be banned (hzban= never names one), shuffled or soaked up. v50-v94 instead: every tier of a lap after the first had one extra hazard per lap after the first, drawn at random at the tier's start (Tier 1's from the lap screen: lap:<perk>+<hazard>&<hazard>..., or lap_late=<hazards>), for that tier only, in hz= after its own. A run that crossed into v95 kept the tier's extras as its permanent ones."
   ]
@@ -3907,6 +3909,7 @@ const RuleState = {
   calledPocket: safeParse("billiards_called_pocket", null),
   // (this table's targets sunk so far, and what's been settled: see TARGETS PER TABLE)
   targetsSunk: parseInt(SaveStore.get("billiards_targets_sunk"), 10) || 0,
+  tierBluesDestroyed: parseInt(SaveStore.get("billiards_tier_blues"), 10) || 0, // (see BLUE BALL QUOTA)
   tableTargets: safeParse("billiards_table_targets", null), // ({ stage, needed }: see TARGETS PER TABLE)
   altWinCountedThisTable: SaveStore.get("billiards_alt_win_counted") === "true",
   eightBallSunkThisTable: SaveStore.get("billiards_eight_sunk") === "true",
@@ -5143,12 +5146,43 @@ const CardLibrary = [
   }
 ];
 
+// ---- BLUE BALL QUOTA (the "Must destroy 10 blues this tier or cash is halved" hazard, v101): the blue balls destroyed
+// in the tier (by anything: bullets, fire, explosions, a bad pocket eating one...; not one sunk as a target ball) count
+// toward BLUE_QUOTA_PER_TIER. A table's count joins the tier's once the table is won, like its cash (a penalty reset
+// loses it, so the same blues can't count twice), but the hazard's name counts down as they go: "Must destroy 7 blues
+// this tier...". At the end of the tier (its last table won, with the hazard in effect there, as "Must have a ... card"
+// does), if fewer were destroyed, half the cash goes. RuleState.tierBluesDestroyed: the tier's count so far, saved, and
+// started again at each tier's first table.
+const BLUE_QUOTA_PER_TIER = 10;
+function getBlueQuotaLeft() {
+  let done = (RuleState.tierBluesDestroyed || 0) + (RuleState.stageBluesDestroyed || 0);
+  return Math.max(0, BLUE_QUOTA_PER_TIER - done);
+}
+// (the count shown: what's left while the hazard is in effect; anywhere else, a preview of a tier to come say, the
+// whole quota)
+function getBlueQuotaShown() {
+  return DerivedState.isHazardActive("blue_quota") ? getBlueQuotaLeft() : BLUE_QUOTA_PER_TIER;
+}
 const HazardLibrary = [
   {
     id: "hungry_pockets",
     title: "Half the pockets are bad",
     description: "Half of the pockets will destroy any ball that enters, and the other half will be safe.",
     execute: () => (PhysicsState.isHungryPockets = true)
+  },
+  {
+    id: "blue_quota",
+    // (see BLUE BALL QUOTA)
+    get title() {
+      let n = getBlueQuotaShown();
+      return n > 0
+        ? `Must destroy ${n} blue${n === 1 ? "" : "s"} this tier or cash is halved`
+        : "Enough blues destroyed this tier: cash is safe";
+    },
+    get description() {
+      return `At the end of the tier, half your cash is removed unless you destroyed ${BLUE_QUOTA_PER_TIER} blue balls in it, on any of its tables. The number counts down as you go. Blue balls destroyed on a table that gets reset don't count.`;
+    },
+    execute: () => {}
   },
   {
     id: "color_tax",
@@ -6095,6 +6129,7 @@ function saveProgress(force = false) {
     put("billiards_orbit_lanes_used", JSON.stringify(RuleState.orbitLanesUsed || []));
     put("billiards_cue_placed", (!!RuleState.cueBallPlacedThisStage).toString());
     put("billiards_targets_sunk", String(RuleState.targetsSunk || 0)); // (see TARGETS PER TABLE)
+    put("billiards_tier_blues", String(RuleState.tierBluesDestroyed || 0)); // (see BLUE BALL QUOTA)
     put("billiards_table_targets", JSON.stringify(RuleState.tableTargets || null));
     put("billiards_alt_win_counted", (!!RuleState.altWinCountedThisTable).toString());
     put("billiards_eight_sunk", (!!RuleState.eightBallSunkThisTable).toString());
@@ -8213,6 +8248,8 @@ function generateStage() {
     RuleState.magicBulletFired = false;
     RuleState.orbitLanesUsed = [];
     clearTableTargets(); // (see TARGETS PER TABLE)
+    // (a new tier: its blue balls destroyed start from none, see BLUE BALL QUOTA)
+    if (!RuleState.isShopActive && isTierStart(RuleState.currentStage)) RuleState.tierBluesDestroyed = 0;
   }
   RuleState.redIsCueConsumed = false;
 
@@ -9158,6 +9195,7 @@ function clearRunState() {
   UIState.isCallingShot = false;
   RuleState.slotTaxAppliedThisStage = false;
   clearTableTargets(); // (see TARGETS PER TABLE)
+  RuleState.tierBluesDestroyed = 0; // (see BLUE BALL QUOTA)
 
   RuleState.isCrystalGrowing = false;
   RuleState.crystalValue = 0;
@@ -11324,6 +11362,17 @@ function processStageAdvancement(isDevWin = false) {
     }
 
     if (isTierEnd(RuleState.currentStage)) {
+      // "Must destroy 10 blues this tier or cash is halved" (see BLUE BALL QUOTA)
+      if (DerivedState.isHazardActive("blue_quota")) {
+        let left = getBlueQuotaLeft();
+        PlayLog.event("blue_quota", `${BLUE_QUOTA_PER_TIER - left}/${BLUE_QUOTA_PER_TIER}`);
+        if (left > 0 && RuleState.blueCurrency > 0) {
+          // (half, rounded in the player's favor, as "Must have a ... card" does)
+          let loss = Math.floor(RuleState.blueCurrency / 2);
+          RuleState.blueCurrency -= loss;
+          setTimeout(() => addNotification(`Hazard: ${left} blue${left === 1 ? "" : "s"} short, $${loss} removed`, "bad"), 500);
+        }
+      }
       if (DerivedState.isHazardActive("color_tax")) {
         let requiredCat = "";
         if (RuleState.colorTaxHazardColor === "red") requiredCat = "meta";
@@ -13271,6 +13320,7 @@ function resolveWinningShot(winningPocket, altWinAchieved, redTrickShot, blueTri
   PhysicsState.bluesDestroyedAtWin = RuleState.stageBluesDestroyed;
   if (RuleState.stageBluesDestroyed > 0) {
     RuleState.totalBluesSunk += RuleState.stageBluesDestroyed;
+    if (!RuleState.isShopActive) RuleState.tierBluesDestroyed = (RuleState.tierBluesDestroyed || 0) + RuleState.stageBluesDestroyed; // (see BLUE BALL QUOTA)
     if (
       RuleState.stageBluesDestroyed > GlobalStats.maxBluesDestroyedOneTable
     ) {
@@ -13456,6 +13506,7 @@ function debugForceWin() {
 
   if (RuleState.stageBluesDestroyed > 0) {
     RuleState.totalBluesSunk += RuleState.stageBluesDestroyed;
+    RuleState.tierBluesDestroyed = (RuleState.tierBluesDestroyed || 0) + RuleState.stageBluesDestroyed; // (see BLUE BALL QUOTA)
     if (RuleState.stageBluesDestroyed > GlobalStats.maxBluesDestroyedOneTable) {
       GlobalStats.maxBluesDestroyedOneTable = RuleState.stageBluesDestroyed;
       saveGlobalStats();
@@ -14770,6 +14821,8 @@ function payOutPostWinCash() {
   }
   if (RuleState.stageBluesDestroyed > 0) {
     RuleState.totalBluesSunk += RuleState.stageBluesDestroyed;
+    // (blues destroyed while the won table played out count too: see BLUE BALL QUOTA)
+    if (!RuleState.isShopActive) RuleState.tierBluesDestroyed = (RuleState.tierBluesDestroyed || 0) + RuleState.stageBluesDestroyed;
     let tableTotal =
       (PhysicsState.bluesDestroyedAtWin || 0) + RuleState.stageBluesDestroyed;
     if (tableTotal > GlobalStats.maxBluesDestroyedOneTable) {
