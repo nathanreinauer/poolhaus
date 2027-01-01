@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 102;
+const GAME_VERSION = 104;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -212,7 +212,9 @@ const GAME_CHANGELOG = [
   "v99: With \"Call your shots\" and \"Choose where the cue ball starts\" on the same table, you tap the cue ball's spot first, then the pocket (the pocket came first).",
   "v100: Endless tables need more targets: Lap 2's tables need 2 target balls sunk, Lap 3's 3, and so on (no cap), with that many reds dealt. Any target ball counts (a red, a baby split off one, the 8 ball, a blue that's a target), and \"Targets 1/3\" shows on the felt. Sunk targets stay sunk: a scratch or penalty costs the spare and resets the rest of the table (the targets of that shot come back). A shot that sinks a target is never a miss. Trick shots are judged on every shot that sinks a target, rewarded once a table. Trivia: every target answers until one's right (it pays at once, then the trivia goes). Monty Hall: the first target settles it, then every pocket opens again. Call your shots: a new call after each target. The 8 ball's reward comes with the win. Cards: \"Destroying all blue balls counts as sinking a target ball\" (once a table; it was \"Can also win by destroying all blue balls\"), \"Blue balls also act as target balls for the first shot\" (they're penalty balls after it). Fix: a target ball destroyed by an explosion no longer counts as sunk. A table keeps the number it was dealt for (one saved before v100 needs its one red), and a table with no target balls left is won by the shot that sank the last one.",
   "v101: New hazard: \"Must destroy 10 blues this tier or cash is halved\". Blue balls destroyed on any table of the tier add up (a table's count joins once it's won; a reset table's blues don't count), the hazard's name counts down (\"Must destroy 4 blues this tier...\"), and if the tier ends short, half your cash goes.",
-  "v102: Targets count the moment they drop, each with its own sound and rings (or the trick shot's, if it earns the table's): a shot that sinks a red and then scratches keeps the red and is a penalty, and the rest of the table resets. Only the target that wins the table lets what drops after it go. Multi-Ball is the second target of a shot. The Blues counter (for \"Destroying all blue balls counts as sinking a target ball\") goes once that's counted on the table."
+  "v102: Targets count the moment they drop, each with its own sound and rings (or the trick shot's, if it earns the table's): a shot that sinks a red and then scratches keeps the red and is a penalty, and the rest of the table resets. Only the target that wins the table lets what drops after it go. Multi-Ball is the second target of a shot. The Blues counter (for \"Destroying all blue balls counts as sinking a target ball\") goes once that's counted on the table.",
+  "v103: The trick-shot badge shows the moment the table's trick shot is made (its duration and cash already came then), not only once the table is won, and a table's trick shot stays once a table through a penalty, a ban or a reload. The 8 ball's prize comes the moment it counts: a card picked on a table still in play joins the hand at the next table, and a card sold leaves when the table ends.",
+  "v104: The 8 ball's prize is back at the win (v102's way). Multi-Ball is judged ball by ball: each target that goes in after the first of its shot is a trick shot the moment it drops (no more waiting after the win), with its own sound. Only a table's first trick shot pays, but every one gets the trick's sound and rings, and the badge names it."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -3816,8 +3818,10 @@ const RuleState = {
   // a turret", "Red ball is tied to a clothesline", "a red ball must touch a white ball") check b.label. On screen,
   // roles are the marks inside the balls (see drawRoleMark), never their color.
   penaltyRoles: ["blue"],
-  trickShotRewardedThisStage: false,
-  trickShotReasons: [], // (what made the winning shot a trick shot, named under the HUD's trick badge: see TRICK SHOT NAMES)
+  // (this table's trick shot has been rewarded: once a table, whatever resets it, saved with it. trickShotReasons: what
+  // made it one, named under the HUD's trick badge, see TRICK SHOT NAMES)
+  trickShotRewardedThisStage: SaveStore.get("billiards_trick_done") === "true",
+  trickShotReasons: safeParse("billiards_trick_why", []),
   winType: null,
   currentTip: null,
 
@@ -4051,7 +4055,6 @@ const PhysicsState = {
   altWinCountedThisShot: false, // (clearing the blues counted this shot: see TARGETS PER TABLE)
   movingReshotsUsed: 0, // shots taken this shot while the table was still moving (see canTakeShot)
   bluesDestroyedAtWin: 0,
-  multiBallPocket: null,
   cachedMontyEvents: null,
   isTargetUnlocked: false,
   lastMissileTriggerTime: 0,
@@ -6136,6 +6139,8 @@ function saveProgress(force = false) {
     put("billiards_alt_win_counted", (!!RuleState.altWinCountedThisTable).toString());
     put("billiards_eight_sunk", (!!RuleState.eightBallSunkThisTable).toString());
     put("billiards_trivia_done", (!!RuleState.triviaDoneThisTable).toString());
+    put("billiards_trick_done", (!!RuleState.trickShotRewardedThisStage).toString()); // (once a table: see TRICK SHOT)
+    put("billiards_trick_why", JSON.stringify(RuleState.trickShotReasons || []));
     put("billiards_monty_done", (!!RuleState.montyHallResolved).toString());
     put("billiards_progression", RuleState.progression);
     put("billiards_run_mode", RuleState.runMode || "classic");
@@ -8230,8 +8235,10 @@ function generateStage() {
     prepareNextTableHazards();
   }
 
-  RuleState.trickShotRewardedThisStage = false;
-  RuleState.trickShotReasons = [];
+  if (!CardState.isRestored) {
+    RuleState.trickShotRewardedThisStage = false; // (a new table: its trick shot is still to come)
+    RuleState.trickShotReasons = [];
+  }
   RuleState.winType = null;
   RuleState.bankedCurrency = 0;
   RuleState.stageBluesDestroyed = 0;
@@ -8448,8 +8455,9 @@ function rollTierHazard(tier) {
 //   and the rest of the table is reset, the targets sunk before it (this shot's too) staying sunk. A target that drops
 //   at the very same moment as the penalty doesn't count (the penalty wins the tie, as it always did), and nothing
 //   counts while the reset is coming. A shot that sinks a target is never a miss.
-// - Trick shots are judged on each target as it drops, and rewarded once a table (see EVALUATE TRICK SHOT); two or
-//   more targets in one shot is Multi-Ball. Trivia: each target answers, until one is right (it pays at once, then the
+// - Trick shots are judged on each target as it drops, and rewarded there and then, once a table, whatever resets it
+//   (see EVALUATE TRICK SHOT); the badge shows from then until the table ends; every target after the first of
+//   its shot is Multi-Ball, a trick shot of its own (see playTrickShot). Trivia: each target answers, until one is right (it pays at once, then the
 //   trivia goes). Monty Hall: the first target asks switch or stay and settles the prize; then every pocket opens
 //   again. Call your shots: after a shot that sank a target, the next pocket is called. The 8 ball's reward comes when
 //   the table is won, if it went in (see THE 8 BALL).
@@ -8517,36 +8525,35 @@ function countBluesCleared() {
   PhysicsState.altWinCountedThisShot = true;
   UIState.targetsPopAt = performance.now();
 }
-// Targets that counted just now, short of the table's number: the table's trick shot if this earned it (a trick, or a
-// second target in the same shot: Multi-Ball, Rule 5), with the trick's flood; otherwise each pot's sound and rings,
-// as a winning pot gets (see resolveWinningShot).
+// Targets that counted just now, short of the table's number: a trick shot (Multi-Ball included) gets the trick's sound
+// and rings (see playTrickShot); otherwise each pot gets the sound and rings a winning pot gets (see resolveWinningShot).
 function celebrateTargetPots(pockets, bluesCleared, trickShotResult) {
-  let cue = PhysicsState.balls.find((b) => RuleState.playerRoles.includes(b.label));
-  let pos = pockets[pockets.length - 1] || (cue ? { x: cue.position.x, y: cue.position.y } : { x: WIDTH / 2, y: HEIGHT / 2 });
   PlayLog.event("tgt", `${RuleState.targetsSunk}/${getTargetsNeeded()}`);
-  let isTrick = !!(trickShotResult && (trickShotResult.redTrickShot || trickShotResult.blueTrickShot));
-  let isMulti = PhysicsState.targetsSunkThisShot > 1;
-  if (!RuleState.trickShotRewardedThisStage && (isTrick || isMulti)) {
-    if (!isTrick) {
-      PhysicsState.impactLog.push({
-        id: Date.now() + Math.random(),
-        bodyA: null,
-        bodyB: null,
-        isAWall: false,
-        isBWall: false,
-        type: "multiball",
-        isRelevant: true,
-        alpha: 0
-      });
-    }
-    RuleState.trickShotReasons = isTrick ? trickShotResult.reasons || [] : ["Multi"]; // (see TRICK SHOT NAMES)
-    applyTrickShotRewards(pos);
-    spawnWinRingsForShot(pockets[pockets.length - 1] || null, bluesCleared, true);
+  if (trickShotResult.redTrickShot || trickShotResult.blueTrickShot) {
+    playTrickShot(trickShotResult.reasons || [], pockets[pockets.length - 1] || null, bluesCleared);
     return;
   }
   AudioSys.win();
   pockets.forEach((p) => spawnWinRings(p, false));
   if (bluesCleared && !pockets.length) spawnWinRingsForShot(null, true, false);
+}
+// ---- A trick shot, the moment it's made (see EVALUATE TRICK SHOT): the table's first pays, its duration and cash (see
+// applyTrickShotRewards), once a table; every one, paid or not, gets the trick's sound and its bigger rings, and the
+// HUD's badge names what made it one (see TRICK SHOT NAMES). pocket: where it went in (none: clearing the blues, at
+// the cue ball).
+function playTrickShot(reasons, pocket, altWin) {
+  let cue = PhysicsState.balls.find((b) => RuleState.playerRoles.includes(b.label));
+  let pos = pocket || (cue ? { x: cue.position.x, y: cue.position.y } : { x: WIDTH / 2, y: HEIGHT / 2 });
+  if (!RuleState.trickShotRewardedThisStage) {
+    RuleState.trickShotReasons = [...reasons];
+    applyTrickShotRewards(pos); // (its sound too)
+  } else {
+    // (already paid on this table: the badge adds what's new)
+    let names = RuleState.trickShotReasons || [];
+    RuleState.trickShotReasons = [...names, ...reasons.filter((r) => !names.includes(r))];
+    AudioSys.playSFX("trick_shot");
+  }
+  spawnWinRingsForShot(pocket, altWin, true);
 }
 // After a shot that sank a target (short of the win): under "Call your shots" the next pocket is called
 function callNextPocketIfDue() {
@@ -9140,9 +9147,7 @@ function resetStage(opts = {}) {
   CardState.activeCards.forEach((mod) => {
     mod.newlyLockedThisStage = false;
   });
-
-  RuleState.trickShotRewardedThisStage = false;
-  RuleState.trickShotReasons = [];
+  // (the table's trick shot, if it had one, stays had: once a table, v103)
 
   applyCardEffects();
   buildTableGeometry();
@@ -12431,7 +12436,8 @@ function processPocketedBallEffects(events) {
         winningTargetBody = b;
         PhysicsState.targetsSunkThisShot =
           (PhysicsState.targetsSunkThisShot || 0) + 1;
-        targetsIn.push({ body: b, pocket: pocketPos });
+        // (shotIndex: the first target of the shot, the second...: Multi-Ball, see playTrickShot)
+        targetsIn.push({ body: b, pocket: pocketPos, shotIndex: PhysicsState.targetsSunkThisShot });
         if (PhysicsState.isPocketSpray) {
           sprayBulletsFromPocket(pocketPos, p, b.strokeId);
         }
@@ -12882,15 +12888,20 @@ function evaluateWinLossState(
  *    the target ball is pocketed.
  * 4. Combo Shot: The kinetic chain involves an intermediary collision before pocketing
  *    (e.g., Cue -> Blue -> Target -> Pocket).
- * 5. Multi-Ball: Multiple target balls are successfully pocketed within a single shot duration.
+ * 5. Multi-Ball: a target ball that goes in after another one during the same shot: the second,
+ *    the third... each is a trick shot of its own, judged the moment it drops (before the table is
+ *    won, as the win, or in the win's playout). No timer. (Until v103: judged once, half a second
+ *    after the winning pot, and again when the table had settled.)
  * 6. Alt Win Multi-Kill: The shot that destroys the last blue balls ("Destroying all blue balls
  *    counts as sinking a target ball") destroys more than one of them. (Until v99: the alternate win
  *    condition, by destroying more than one blue ball during the final winning shot.)
  *
  * TABLES WITH MORE THAN ONE TARGET (Endless, v100: see TARGETS PER TABLE): each target ball is
  * judged by these rules as it goes in (and clearing the blues as it happens), not only the one that
- * wins the table, and a table rewards at most one trick shot, whichever target earned it. Multi-Ball
- * is the second target of the same shot.
+ * wins the table, and a table rewards at most one trick shot, whichever target earned it (a penalty
+ * or a ban resetting the table, or a reload, doesn't give it another: v103). Its duration and cash
+ * come the moment it's made, with its badge. Every trick shot after it, paid or not, still gets the
+ * trick's sound and rings, and the badge adds what made it one (v104).
  *
  * If any of these rules could be violated by a new feature or tweak anywhere in the script, you MUST inform me before making your changes
  */
@@ -13152,7 +13163,8 @@ function isLongDistanceShot(winningTargetBody, winningPocket) {
   return isLongDistance;
 }
 
-// ---- TRICK SHOT NAMES: the HUD names what made a winning shot a trick shot, under its trick badge (see updateHudRails):
+// ---- TRICK SHOT NAMES: the HUD names what made the table's trick shots trick shots, under its trick badge (see
+// updateHudRails):
 // every rule above that the shot met, in this order: Combo (an intermediary collision: another ball, a penalty ball
 // included, between the cue and the target), No touch (pushed in by a force, never touched: Force / Indirect Contact),
 // Bank (a wall), Long (Long Distance), Multi (Multi-Ball, or Alt Win Multi-Kill). Naming them never changes whether
@@ -13378,34 +13390,16 @@ function resolveWinningShot(winningPocket, altWinAchieved, redTrickShot, blueTri
       (RuleState.winType === "blue" && blueTrickShot);
   }
 
-  if (trickShotAchieved && !RuleState.trickShotRewardedThisStage) {
-    let rewardPos = winningPocket;
-    if (!rewardPos && altWinAchieved) {
-      let cueBall = PhysicsState.balls.find((b) =>
-        RuleState.playerRoles.includes(b.label)
-      );
-      if (cueBall)
-        rewardPos = { x: cueBall.position.x, y: cueBall.position.y };
-    }
-    if (!rewardPos) rewardPos = { x: WIDTH / 2, y: HEIGHT / 2 };
-
-    RuleState.trickShotReasons = trickReasons || []; // (named under the HUD's trick badge: see TRICK SHOT NAMES)
-    applyTrickShotRewards(rewardPos);
-    spawnWinRingsForShot(winningPocket, altWinAchieved, true); // (the trick shot's bigger flood: see WIN RINGS)
-
-    setTimeout(() => advanceWhenTableSettles(), 2500);
+  if (trickShotAchieved) {
+    // (the trick's sound and bigger flood, and its pay if it's the table's first: see playTrickShot)
+    playTrickShot(trickReasons || [], winningPocket, altWinAchieved);
   } else {
     AudioSys.win();
 
     // (not when leaving the shop: its exit isn't a won table)
     if (!RuleState.isShopActive) spawnWinRingsForShot(winningPocket, altWinAchieved, false);
-
-    PhysicsState.multiBallPocket = winningPocket;
-    setTimeout(() => {
-      awardMultiBallIfEarned();
-      setTimeout(() => advanceWhenTableSettles(), 2000);
-    }, 500);
   }
+  setTimeout(() => advanceWhenTableSettles(), 2500);
 }
 
 // ---- A target ball went in (no penalty): it answers the trivia, until one is right, and the first one after Monty
@@ -13567,13 +13561,30 @@ function processPocketingAndWinLoss(props, events) {
   }
 
   // (judged on each target as it goes in, not only a winning one: see EVALUATE TRICK SHOT)
-  const trickShotResult = evaluateTrickShot(
+  let trickShotResult = evaluateTrickShot(
     winLossState.potted || winLossState.targetSunk,
     winLossState.altWinAchieved,
     winLossState.winningTargetBody,
     winLossState.winningPocket
   );
-  // (short of the win: their sound and rings now, or the table's trick shot; a winning pot's come with the win)
+  // Multi-Ball (Rule 5): a target ball that isn't the first to go in during its shot is a trick shot, each one, the
+  // moment it drops: before the win (it counts), as the win, or after it, in the win's playout. No timer.
+  const inWinPlayout =
+    wasTableOver && RuleState.winType !== null && !UIState.isPenaltyPending && !RuleState.isShopActive;
+  if ((counts || inWinPlayout) && winLossState.targetsIn.some((t) => t.shotIndex > 1)) {
+    let reasons = trickShotResult.reasons || [];
+    trickShotResult = {
+      ...trickShotResult,
+      redTrickShot: true,
+      reasons: reasons.includes("Multi") ? reasons : [...reasons, "Multi"]
+    };
+    if (inWinPlayout) {
+      // (the table's already won: nothing counts, but a target rolling in is still a trick shot, see playTrickShot)
+      let last = winLossState.targetsIn[winLossState.targetsIn.length - 1];
+      playTrickShot(["Multi"], last.pocket, false);
+    }
+  }
+  // (short of the win: their sound and rings now, or the trick shot's; a winning pot's come with the win)
   if (counts && !winLossState.targetSunk) {
     celebrateTargetPots(
       winLossState.targetsIn.map((t) => t.pocket).filter(Boolean),
@@ -14698,31 +14709,6 @@ function resumePendingWin() {
   setTimeout(() => advanceWhenTableSettles(), 800);
   return true;
 }
-// ---- Multi-Ball trick shot: more than one target ball pocketed in the winning shot, including ones that roll in
-// during the post-win playout. Checked shortly after the win and again when the playout settles (never twice).
-function awardMultiBallIfEarned() {
-  if (
-    RuleState.isShopActive ||
-    !(PhysicsState.targetsSunkThisShot > 1) ||
-    RuleState.trickShotRewardedThisStage ||
-    RuleState.winType !== "red"
-  )
-    return;
-  PhysicsState.impactLog.push({
-    id: Date.now() + Math.random(),
-    bodyA: null,
-    bodyB: null,
-    isAWall: false,
-    isBWall: false,
-    type: "multiball",
-    isRelevant: true,
-    alpha: 0
-  });
-  let winningPocket = PhysicsState.multiBallPocket;
-  RuleState.trickShotReasons = ["Multi"]; // (see TRICK SHOT NAMES)
-  applyTrickShotRewards(winningPocket || { x: WIDTH / 2, y: HEIGHT / 2 });
-  if (winningPocket) spawnWinRings(winningPocket, true); // (a second, trick-shot flood, chasing the win's own)
-}
 // ---- Earthquake walls: the walls glow while the card is in play (it triggers on every bounce, see WALL CARDS)
 function isEarthquakeReady() {
   return !!PhysicsState.isEarthquakeWalls;
@@ -14887,7 +14873,6 @@ function advanceWhenTableSettles(deadline, lastCheck, timesForced = 0) {
     setTimeout(() => advanceWhenTableSettles(deadline, now, timesForced), 150);
     return;
   }
-  awardMultiBallIfEarned(); // target balls that rolled in during the playout count too
   PlayLog.notePlayout(timesForced > 0);
   UIState.isPostWinPlayout = false;
   UIState.isFastForwarding = false;
@@ -18877,8 +18862,10 @@ function updateHudRails() {
       RuleState.isAltWinBlue && !shop && !RuleState.altWinCountedThisTable
         ? PhysicsState.balls.filter((b) => b.configId && b.configId.startsWith("blue")).length
         : null,
-    trick: !!(UIState.isTransitioning && RuleState.trickShotRewardedThisStage),
-    trickWhy: UIState.isTransitioning && RuleState.trickShotRewardedThisStage ? RuleState.trickShotReasons || [] : [],
+    // (the table's trick shot: from the moment it's rewarded until the table ends, v103; until v102, only once the
+    // table was won)
+    trick: !shop && !!RuleState.trickShotRewardedThisStage,
+    trickWhy: !shop && RuleState.trickShotRewardedThisStage ? RuleState.trickShotReasons || [] : [],
     ff: isFastForwardActive(),
     lap: isEndlessRun() ? getLapOf(Math.max(1, RuleState.currentStage)) + 1 : 0, // (Endless: see ENDLESS)
     best: isEndlessRun() ? RuleState.endlessBestAtStart || 0 : 0,
@@ -18948,7 +18935,7 @@ function updateHudRails() {
     (state.mult > 1 ? `<div class="hud-tag">x${state.mult}</div>` : "") +
     (shop ? "" : label("Bans") + `<div class="hud-mid">${state.bans}/${state.maxBans}</div>`) +
     (state.bluesLeft !== null ? label("Blues") + `<div class="hud-mid">${state.bluesLeft}</div>` : "") +
-    // (the trick-shot badge appears only after a winning trick shot)
+    // (the trick-shot badge: the table's trick shot, from the moment it's rewarded)
     (state.trick
       ? label("Trick") +
         `<div class="hud-trick" title="Trick shot">` +
@@ -19115,8 +19102,8 @@ function renderHudBar(state) {
   top.className = items.length > 6 ? "is-crowded" : "";
   top.innerHTML = items.join("");
 
-  // (after a winning trick shot, while the table plays out: what made it one, as the rail's badge says, in a banner
-  // hung over the top edge of the table, #trick-banner, so nothing moves to make room for it. Until v45 it took the
+  // (the table's trick shot, from the moment it's rewarded until the table ends: what made it one, as the rail's badge
+  // says, in a banner hung over the top edge of the table, #trick-banner, so nothing moves to make room for it. Until v45 it took the
   // hazards' line, which pushed the table down when there were no hazards.)
   const banner = document.getElementById("trick-banner");
   if (banner) {
