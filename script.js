@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 106;
+const GAME_VERSION = 108;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -216,7 +216,9 @@ const GAME_CHANGELOG = [
   "v103: The trick-shot badge shows the moment the table's trick shot is made (its duration and cash already came then), not only once the table is won, and a table's trick shot stays once a table through a penalty, a ban or a reload. The 8 ball's prize comes the moment it counts: a card picked on a table still in play joins the hand at the next table, and a card sold leaves when the table ends.",
   "v104: The 8 ball's prize is back at the win (v102's way). Multi-Ball is judged ball by ball: each target that goes in after the first of its shot is a trick shot the moment it drops (no more waiting after the win), with its own sound. Only a table's first trick shot pays, but every one gets the trick's sound and rings, and the badge names it.",
   "v105: Bullets no longer set off \"Cue ball explodes on impact\": every bullet counted as the cue ball for it, so each one blew up on its first touch (every 3 seconds after), and the bullets circling the red blew up over every cushion they crossed. Only the cue ball itself explodes now. Bullets still count as the cue's for lightning, pocket missiles, unlocking locked pockets and the ban bounty.",
-  "v106: Bullets count as the cue ball's for one thing only, unlocking locked pockets when they touch a red: no longer lightning, pocket missiles or the ban bounty. The shop's Hazards list has Endless's permanent hazards, in their dark red block under the others, and its button's count includes them."
+  "v106: Bullets count as the cue ball's for one thing only, unlocking locked pockets when they touch a red: no longer lightning, pocket missiles or the ban bounty. The shop's Hazards list has Endless's permanent hazards, in their dark red block under the others, and its button's count includes them.",
+  "v107: Endless's Hazards list in the shop is two plain lists, \"Hazards this lap\" (the lap's own, banned ones marked) and \"Permanent hazards\" (once there are any), and the button counts both. Classic and Vault Mode keep their one list of the run's hazards.",
+  "v108: Endless's Hazards list in the shop: \"Permanent hazards\" first, then each lap's own hazards under its own heading (\"Lap 1 hazards\", \"Lap 2 hazards\"...). A run saved before this has its laps' hazards rebuilt, three to a lap, or listed as \"Earlier laps\" if they don't add up."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -3793,6 +3795,9 @@ const RuleState = {
   // draws from it, so each of its slots keeps its hazard after a ban and shows as "(banned)". (Older saves: rebuilt
   // from the run's hazards plus the banned ones.)
   rolledHazards: safeParse("billiards_rolled_hazards", null),
+  // Each lap's own hazards, as they were rolled: { [lap number]: [ids] } (Classic and Vault Mode: all Lap 1's), for the
+  // shop's Hazards list in Endless (see THE RUN'S LISTS). v108; older saves: rebuilt, see migrateLapHazardLog.
+  lapHazardLog: safeParse("billiards_lap_hazard_log", null),
   // This table's holes ("Blue balls become holes"): [{ x, y, radius, isSquare }]. Made when the table is dealt, kept
   // for the rest of the table (resets included), saved with the table. See BLUE HOLES.
   tableHoles: safeParse("billiards_table_holes", []),
@@ -5355,11 +5360,14 @@ function dropUnknownSavedHazards() {
       if (Array.isArray(RuleState[key])) RuleState[key] = RuleState[key].filter(isKnown);
     }
   );
+  let log = RuleState.lapHazardLog;
+  if (log) Object.keys(log).forEach((lap) => { if (Array.isArray(log[lap])) log[lap] = log[lap].filter(isKnown); });
   if (!isKnown(RuleState.previewedNextHazard)) RuleState.previewedNextHazard = null;
 }
 dropUnknownSavedHazards();
 migratePermanentHazards();
 migrateTableTargets();
+migrateLapHazardLog();
 
 function resetTransientState() {
   // Missiles, queued shots and pocket zones are all cleared below, so nothing is coming for any ball any more
@@ -6111,6 +6119,7 @@ function saveProgress(force = false) {
     };
     put("billiards_banned_card_values", JSON.stringify(RuleState.bannedCardValues || {}));
     put("billiards_rolled_hazards", JSON.stringify(RuleState.rolledHazards || null));
+    put("billiards_lap_hazard_log", JSON.stringify(RuleState.lapHazardLog || null));
     put("billiards_table_holes", JSON.stringify(RuleState.tableHoles || []));
     put("billiards_banned_hazard_slots", JSON.stringify(RuleState.bannedHazardSlots || []));
 
@@ -9244,6 +9253,7 @@ function clearRunState() {
   RuleState.runHazards = [];
   RuleState.bannedHazards = [];
   RuleState.rolledHazards = [];
+  RuleState.lapHazardLog = {};
   RuleState.bannedHazardSlots = [];
   RuleState.tableHoles = [];
   RuleState.progression = "picks";
@@ -14378,7 +14388,36 @@ function redealAfterBan() {
 // draws from that lap's three, and a hazard from an earlier lap can be rolled again once the run has had them all.)
 function noteRolledHazard(id) {
   if (!RuleState.rolledHazards) RuleState.rolledHazards = getRolledHazardList();
-  if (!getRolledHazardList().includes(id)) RuleState.rolledHazards.push(id);
+  if (!getRolledHazardList().includes(id)) {
+    RuleState.rolledHazards.push(id);
+    // (and in its lap's list, for the shop's Hazards list: see THE RUN'S LISTS)
+    let lap = getLapOf(Math.max(1, RuleState.currentStage)) + 1;
+    if (!RuleState.lapHazardLog) RuleState.lapHazardLog = {};
+    if (!RuleState.lapHazardLog[lap]) RuleState.lapHazardLog[lap] = [];
+    RuleState.lapHazardLog[lap].push(id);
+  }
+}
+// A save from before v108 has no lap list: it's rebuilt from the run's list of rolled hazards. This lap's are known (from
+// RuleState.lapHazardStart); the earlier ones are split three to a lap (a lap rolls one hazard in each of its tiers 2-4)
+// when that adds up exactly, or else listed together as "Earlier laps".
+function migrateLapHazardLog() {
+  if (RuleState.lapHazardLog) return;
+  // (a save older still, with no list of rolled hazards: the run's hazards, as getRolledHazardList reads it)
+  let rolled = RuleState.rolledHazards || [...RuleState.runHazards, ...RuleState.bannedHazards];
+  let stage = Math.max(1, RuleState.currentStage);
+  let lap = getLapOf(stage) + 1;
+  if (isLapStart(stage) && RuleState.lapStartedAt !== stage) lap -= 1; // (its lap hasn't started yet: see startNewLap)
+  let start = isEndlessRun() ? Math.min(RuleState.lapHazardStart || 0, rolled.length) : 0;
+  let log = { [lap]: rolled.slice(start) };
+  let earlier = rolled.slice(0, start);
+  let firstLap = getLapOf(getRunFirstTable()) + 1;
+  let laps = lap - firstLap;
+  if (laps > 0 && earlier.length === laps * 3) {
+    for (let i = 0; i < laps; i++) log[firstLap + i] = earlier.slice(i * 3, i * 3 + 3);
+  } else if (earlier.length) {
+    log.earlier = earlier;
+  }
+  RuleState.lapHazardLog = log;
 }
 function getRolledHazardList() {
   let list = RuleState.rolledHazards || [...RuleState.runHazards, ...RuleState.bannedHazards];
@@ -18640,20 +18679,41 @@ document.addEventListener("click", (e) => {
 // ---- THE RUN'S LISTS: the hazards seen so far this run (banned ones stay on it, marked "(banned)"), the cards banned,
 // and the cards destroyed (by "Skipped cards are destroyed", The Shredder, The Breaker...). In the shop they're buttons
 // in the rails beside the table, "Hazards so far", "Destroyed cards" (once a card has been destroyed) and "Banned
-// cards" (see updateHudRails), each opening its list in the same box as a hazard's. Endless's permanent hazards (see
-// PERMANENT HAZARDS) are listed on their own, under the others, in their dark red block as on the tier and lap screens
-// (and not in the list above it, even one that was a lap's own hazard before it became permanent); the button's count
-// has them too (getRunHazardCount). (v106; until v105 the list left them out.)
+// cards" (see updateHudRails), each opening its list in the same box as a hazard's. Endless's hazards are several
+// lists instead, each under its heading: "Permanent hazards" first (once there are any: see PERMANENT HAZARDS), then
+// each lap's own, "Lap 1 hazards", "Lap 2 hazards"... (from RuleState.lapHazardLog; banned ones marked; a hazard that
+// was a lap's own before it became permanent is listed as permanent only), this lap's always, "None yet." if it has
+// none. The button counts them all. (v108; v107 had "Hazards this lap" and "Permanent hazards" under it, v106 the
+// permanent ones in a dark red block, and until v105 Endless had the one list of the run's hazards, without them.)
 function getRunHazardLines() {
   let ids = [...RuleState.runHazards, ...RuleState.bannedHazards.filter((id) => !RuleState.runHazards.includes(id))];
   return ids
-    .filter((id) => !isPermanentHazard(id))
     .map((id) => HazardLibrary.find((m) => m.id === id))
     .filter(Boolean)
     .map((h) => h.title + (RuleState.bannedHazards.includes(h.id) ? " (banned)" : ""));
 }
+// (Endless: the hazards list's two lists, each { heading, lines }; null in Classic and Vault Mode, which have the one)
+function getEndlessHazardLists() {
+  if (!isEndlessRun()) return null;
+  let perm = RuleState.permanentHazards || [];
+  let lists = perm.length ? [{ heading: "Permanent hazards", lines: perm.map(hazardTitle) }] : [];
+  let log = RuleState.lapHazardLog || {};
+  let thisLap = getLapOf(Math.max(1, RuleState.currentStage)) + 1;
+  const ownLines = (ids) => (ids || []).filter((id) => !perm.includes(id)).map(hazardTitleWithBan);
+  if (log.earlier && ownLines(log.earlier).length) lists.push({ heading: "Earlier laps", lines: ownLines(log.earlier) });
+  let laps = Object.keys(log).filter((k) => k !== "earlier").map(Number).filter((n) => n > 0 && n <= thisLap);
+  if (!laps.includes(thisLap)) laps.push(thisLap);
+  laps
+    .sort((a, b) => a - b)
+    .forEach((lap) => {
+      let lines = ownLines(log[lap]);
+      if (lines.length || lap === thisLap) lists.push({ heading: `Lap ${lap} hazards`, lines });
+    });
+  return lists;
+}
 function getRunHazardCount() {
-  return getRunHazardLines().length + (isEndlessRun() ? (RuleState.permanentHazards || []).length : 0);
+  let lists = getEndlessHazardLists();
+  return lists ? lists.reduce((n, l) => n + l.lines.length, 0) : getRunHazardLines().length;
 }
 function getBannedCardLines() {
   return RuleState.bannedCards
@@ -18700,59 +18760,53 @@ function showRunList(kind) {
     hazards: { title: "Hazards so far", head: THEME.red, lines: getRunHazardLines, none: "No hazards yet." }
   };
   const which = LISTS[kind] || LISTS.hazards;
-  let lines = which.lines();
+  // (Endless's hazards are two lists, each under its heading: see THE RUN'S LISTS)
+  const endless = which === LISTS.hazards ? getEndlessHazardLists() : null;
+  let headed = endless;
+  let lines = endless ? [] : which.lines();
   let previewed = which === LISTS.hazards ? getPreviewedVaultHazards() : null;
-  let permanent = which === LISTS.hazards ? permanentHazardsBlockHtml() : ""; // (Endless: see THE RUN'S LISTS)
+  if (previewed) headed = [...(headed || []), previewed];
   modal.querySelector("h3").textContent = which.title;
   modal.querySelector(".dev-menu-header").style.background = which.head;
   content.innerHTML = "";
-  if (lines.length === 0 && !permanent) {
+  // (a plain bulleted list)
+  const addList = (items, marginTop) => {
+    const list = document.createElement("ul");
+    list.style.cssText = `margin: ${marginTop} 0 0; padding-left: 20px; list-style: disc; text-align: left;`;
+    items.forEach((text, i) => {
+      const item = document.createElement("li");
+      item.style.cssText = `font-size: 15px; font-weight: 400; line-height: 1.3;${i ? " margin-top: 8px;" : ""}`;
+      item.textContent = text;
+      list.appendChild(item);
+    });
+    content.appendChild(list);
+  };
+  const addNote = (text, color) => {
+    const note = document.createElement("div");
+    note.style.cssText = `margin-top: 8px; font-size: 12px; color: ${color};`;
+    note.textContent = text;
+    content.appendChild(note);
+  };
+  // (nothing at all: say so. Classic and Vault Mode say it over an empty run list whatever follows, as before v107)
+  const isEmpty = endless ? !endless.some((h) => h.lines.length) : lines.length === 0;
+  if (isEmpty) {
     const none = document.createElement("div");
     none.style.cssText = `color: ${THEME.grey};`;
     none.textContent = which.none;
     content.appendChild(none);
   }
-  // (a plain bulleted list)
-  if (lines.length > 0) {
-    const list = document.createElement("ul");
-    list.style.cssText = "margin: 0; padding-left: 20px; list-style: disc; text-align: left;";
-    lines.forEach((text, i) => {
-      const item = document.createElement("li");
-      item.style.cssText = `font-size: 15px; font-weight: 400; line-height: 1.3;${i ? " margin-top: 8px;" : ""}`;
-      item.textContent = text;
-      list.appendChild(item);
+  if (!isEmpty || !endless) {
+    if (lines.length > 0) addList(lines, "0");
+    (headed || []).forEach((h, i) => {
+      const head = document.createElement("div");
+      head.className = "stats-heading";
+      head.style.marginTop = i || lines.length || isEmpty ? "14px" : "0";
+      head.textContent = h.heading;
+      content.appendChild(head);
+      if (h.lines.length) addList(h.lines, "6px");
+      else addNote("None yet.", THEME.grey);
+      if (h.note) addNote(h.note, THEME.grey);
     });
-    content.appendChild(list);
-  }
-  if (previewed) {
-    const head = document.createElement("div");
-    head.className = "stats-heading";
-    head.style.marginTop = "14px";
-    head.textContent = previewed.heading;
-    content.appendChild(head);
-    const list = document.createElement("ul");
-    list.style.cssText = "margin: 6px 0 0; padding-left: 20px; list-style: disc; text-align: left;";
-    previewed.lines.forEach((text, i) => {
-      const item = document.createElement("li");
-      item.style.cssText = `font-size: 15px; font-weight: 400; line-height: 1.3;${i ? " margin-top: 8px;" : ""}`;
-      item.textContent = text;
-      list.appendChild(item);
-    });
-    content.appendChild(list);
-    if (previewed.note) {
-      const note = document.createElement("div");
-      note.style.cssText = `margin-top: 8px; font-size: 12px; color: ${THEME.grey};`;
-      note.textContent = previewed.note;
-      content.appendChild(note);
-    }
-  }
-  if (permanent) {
-    const block = document.createElement("div");
-    block.innerHTML = permanent;
-    const box = block.firstElementChild;
-    box.style.marginTop = lines.length ? "14px" : "0";
-    box.style.textAlign = "left";
-    content.appendChild(box);
   }
   modalOverlay.style.display = "block";
   modal.style.display = "flex";
