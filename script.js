@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 101;
+const GAME_VERSION = 102;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -211,7 +211,8 @@ const GAME_CHANGELOG = [
   "v98: In Endless, only the shop's prices go up each lap: the Ban button and the Take button (under \"The Take button costs cash\") cost the same in every lap, as in Lap 1. The lap screens say \"Shop prices x2\", and How to play says so.",
   "v99: With \"Call your shots\" and \"Choose where the cue ball starts\" on the same table, you tap the cue ball's spot first, then the pocket (the pocket came first).",
   "v100: Endless tables need more targets: Lap 2's tables need 2 target balls sunk, Lap 3's 3, and so on (no cap), with that many reds dealt. Any target ball counts (a red, a baby split off one, the 8 ball, a blue that's a target), and \"Targets 1/3\" shows on the felt. Sunk targets stay sunk: a scratch or penalty costs the spare and resets the rest of the table (the targets of that shot come back). A shot that sinks a target is never a miss. Trick shots are judged on every shot that sinks a target, rewarded once a table. Trivia: every target answers until one's right (it pays at once, then the trivia goes). Monty Hall: the first target settles it, then every pocket opens again. Call your shots: a new call after each target. The 8 ball's reward comes with the win. Cards: \"Destroying all blue balls counts as sinking a target ball\" (once a table; it was \"Can also win by destroying all blue balls\"), \"Blue balls also act as target balls for the first shot\" (they're penalty balls after it). Fix: a target ball destroyed by an explosion no longer counts as sunk. A table keeps the number it was dealt for (one saved before v100 needs its one red), and a table with no target balls left is won by the shot that sank the last one.",
-  "v101: New hazard: \"Must destroy 10 blues this tier or cash is halved\". Blue balls destroyed on any table of the tier add up (a table's count joins once it's won; a reset table's blues don't count), the hazard's name counts down (\"Must destroy 4 blues this tier...\"), and if the tier ends short, half your cash goes."
+  "v101: New hazard: \"Must destroy 10 blues this tier or cash is halved\". Blue balls destroyed on any table of the tier add up (a table's count joins once it's won; a reset table's blues don't count), the hazard's name counts down (\"Must destroy 4 blues this tier...\"), and if the tier ends short, half your cash goes.",
+  "v102: Targets count the moment they drop, each with its own sound and rings (or the trick shot's, if it earns the table's): a shot that sinks a red and then scratches keeps the red and is a penalty, and the rest of the table resets. Only the target that wins the table lets what drops after it go. Multi-Ball is the second target of a shot. The Blues counter (for \"Destroying all blue balls counts as sinking a target ball\") goes once that's counted on the table."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -249,7 +250,7 @@ const PLAYLOG_LEGENDS = {
     "No spare shots after Lap 1 (Endless, v39+): the shop's spare pocket is out of stock, the 8 ball and The Hourglass offer none, and ban_for_shots / scrap_for_shots pay nothing; a table put back to its start still refunds the spares lost on it.",
     "Table size (v94+): not logged, it follows the table number: 100% on tables 1-10, then +5% each tier of the run (T11-20 105%, T51 125%, T101 150%), up to 250% from T301. Long-distance trick shots (Long) are measured against the table's height as it is. Before v94, a hz of table_larger meant that table was 150%, and Long was measured against the usual table's height.",
     "blue_quota=<destroyed>/<quota> (v101+): at the end of a tier with \"Must destroy 10 blues this tier or cash is halved\" in effect, the tier's blue balls destroyed (won tables only); under the quota, half the cash went.",
-    "TARGETS PER TABLE (Endless, v100+): Lap N's tables need N target balls (Lap 1, Classic, Vault: 1). tgt=<sunk>/<needed> = a shot that sank targets short of the number counted (they stay sunk through resets); the shot that reaches it is the win (w=...). A penalty shot's targets don't count. tr / Multi flags can come on any shot that sank a target, at most once a table. Extra reds are dealt as red_2, red_3...",
+    "TARGETS PER TABLE (Endless, v100+): Lap N's tables need N target balls (Lap 1, Classic, Vault: 1). tgt=<sunk>/<needed> = a target counted as it dropped, short of the number (v102+; v100-v101: at the end of a shot without a penalty); it stays sunk through resets; the target that reaches it is the win (w=...). A target dropping at the same moment as a penalty doesn't count. tr / Multi flags can come with any target, at most once a table. Extra reds are dealt as red_2, red_3...",
     "PERMANENT HAZARDS (Endless, v95+): each lap after the first adds one, on every table for the rest of the run, so hz= has them after the table's own (Lap 2: 1, Lap 3: 2...). perm_hazard=<hazard> = one added (at a lap's first table, from the lap screen). lap_offers=lap:<perk>+<hazard> (and start_offers / Keep going's Lap 2: start:<ability>+<perk>+<hazard>): each option's hazard is the permanent one it adds. From Lap 5 on: lap_late=$50, then lap_offers=perm:<hazard>+perm:<hazard>+perm:<hazard> and tier_pick=perm:<hazard>. They can't be banned (hzban= never names one), shuffled or soaked up. v50-v94 instead: every tier of a lap after the first had one extra hazard per lap after the first, drawn at random at the tier's start (Tier 1's from the lap screen: lap:<perk>+<hazard>&<hazard>..., or lap_late=<hazards>), for that tier only, in hz= after its own. A run that crossed into v95 kept the tier's extras as its permanent ones."
   ]
 };
@@ -4047,6 +4048,7 @@ const PhysicsState = {
   // ---- (Set during play; declared here so it's clear they exist and what they start as)
   shotOrigin: null,
   targetsSunkThisShot: 0,
+  altWinCountedThisShot: false, // (clearing the blues counted this shot: see TARGETS PER TABLE)
   movingReshotsUsed: 0, // shots taken this shot while the table was still moving (see canTakeShot)
   bluesDestroyedAtWin: 0,
   multiBallPocket: null,
@@ -7136,7 +7138,7 @@ function triggerMontyHall(pTarget, events, props) {
       if (checkCardActive("red_is_cue")) {
         RuleState.playerRoles = ["red"];
       }
-      clearShotTargets(); // (the shot's targets went back with the table: see TARGETS PER TABLE)
+      clearShotTargets(); // (the shot is taken again: the target it sank didn't count, see TARGETS PER TABLE)
 
       // The table starts again, so locked pockets lock again, as on any reset (see resetStage): they open once its first
       // shot is over (or the red touches a white). Monty's own closed pockets stay closed whatever happens.
@@ -8430,27 +8432,32 @@ function rollTierHazard(tier) {
   let localRandom = createPRNG(RuleState.runSeed + tier * 1234 + getLapOf(RuleState.currentStage) * 99991);
   return pool[Math.floor(localRandom() * pool.length)];
 }
-// ---- TARGETS PER TABLE (Endless, v100): every lap after the first adds TARGETS_PER_LAP more target balls to sink on
-// each of its tables: Lap 1 (and Classic, Vault Mode, the shop) 1, Lap 2 2, Lap 3 3... no cap. Each table is dealt that
-// many reds ("red", "red_2", "red_3"...: see generateBaseBallConfig). ANY target ball counts toward it: a red, a baby
-// split off one, the 8 ball, a blue with "Blue balls also act as target balls" (on the first shot), and destroying all
-// the blue balls under "Destroying all blue balls counts as sinking a target ball" (once a table). A target that's
-// destroyed (a bad pocket eats it, an explosion) never counts.
-// - A shot's targets count when the shot is over without a penalty (commitShotTargets): RuleState.targetsSunk, saved
-//   with the table. They're taken out of the table's starting point (the snapshot and the stored deal), so a scratch,
-//   a penalty, a ban or a reload puts the rest of the table back and leaves them sunk. A shot that scratches or sinks
-//   a penalty ball counts none of its own: they come back with the reset. A shot that sinks one is never a miss.
-// - The shot that reaches the number wins the table there and then, as sinking the red always did (any targets it sank
-//   before in the same shot count with it).
-// - Trick shots are judged on every shot that sinks a target, and rewarded once a table (see EVALUATE TRICK SHOT).
-//   Trivia: every target that goes in answers, until one is right (it pays at once, then the trivia goes). Monty
-//   Hall: the first target asks switch or stay and settles the prize; then every pocket opens again. Call your shots:
-//   a new call after each target. The 8 ball's reward comes when the table is won, if it went in (see THE 8 BALL).
+// ---- TARGETS PER TABLE (Endless, v100; v102: each counts as it drops): every lap after the first adds TARGETS_PER_LAP
+// more target balls to sink on each of its tables: Lap 1 (and Classic, Vault Mode, the shop) 1, Lap 2 2, Lap 3 3...
+// no cap. Each table is dealt that many reds ("red", "red_2", "red_3"...: see generateBaseBallConfig). ANY target ball
+// counts toward it: a red, a baby split off one, the 8 ball, a blue with "Blue balls also act as target balls" (on the
+// first shot), and destroying all the blue balls under "Destroying all blue balls counts as sinking a target ball"
+// (once a table). A target that's destroyed (a bad pocket eats it, an explosion) never counts.
+// The one rule: every ball counts the moment it drops, as it always did, until the table is won.
+// - A target that goes in counts at once (countTargetPot): RuleState.targetsSunk, saved with the table, with its own
+//   sound and rings (or, if it earns the table's trick shot, the trick's). It's taken out of the table's starting point
+//   (the snapshot and the stored deal), so a reset, a ban or a reload leaves it sunk.
+// - The target that makes the table's number wins the table there and then, as sinking the red always did: after that
+//   nothing that drops matters (the win's playout). That's the only grace.
+// - Until then a scratch or a penalty ball (or a target eaten by a bad pocket) is a penalty, as always: a spare goes
+//   and the rest of the table is reset, the targets sunk before it (this shot's too) staying sunk. A target that drops
+//   at the very same moment as the penalty doesn't count (the penalty wins the tie, as it always did), and nothing
+//   counts while the reset is coming. A shot that sinks a target is never a miss.
+// - Trick shots are judged on each target as it drops, and rewarded once a table (see EVALUATE TRICK SHOT); two or
+//   more targets in one shot is Multi-Ball. Trivia: each target answers, until one is right (it pays at once, then the
+//   trivia goes). Monty Hall: the first target asks switch or stay and settles the prize; then every pocket opens
+//   again. Call your shots: after a shot that sank a target, the next pocket is called. The 8 ball's reward comes when
+//   the table is won, if it went in (see THE 8 BALL).
 // - "Targets 1/3" is written near the top of the felt while more than one is needed (drawTargetsCount), and the lap
 //   and tier screens say how many each table needs.
 // - A table keeps the number it was dealt for (RuleState.tableTargets: { stage, needed }, saved with it), so a table
 //   from before v100, dealt with one red, still needs one (see migrateTableTargets); and as a safety net, a table that
-//   has no target balls left counts as won by the shot that sank the last of them, whatever the number says.
+//   has no target balls left is won by the target that was the last of them, whatever the number says.
 const TARGETS_PER_LAP = 1;
 function getTargetsNeeded(stage = RuleState.currentStage) {
   if (RuleState.isShopActive || UIState.isMainMenu || !isEndlessRun()) return 1;
@@ -8467,17 +8474,13 @@ function getTargetsForStage(stage) {
 function migrateTableTargets() {
   if (!RuleState.tableTargets) RuleState.tableTargets = { stage: RuleState.currentStage, needed: 1 };
 }
-// (sunk so far on this table, this shot's own included while it's still rolling)
 function getTargetsSunkSoFar() {
-  return (RuleState.targetsSunk || 0) + (PhysicsState.targetsSunkThisShot || 0) + (PhysicsState.altWinPendingThisShot ? 1 : 0);
+  return RuleState.targetsSunk || 0;
 }
 // (this shot's targets, forgotten: a new shot, or a table that was reset or started again)
 function clearShotTargets() {
   PhysicsState.targetsSunkThisShot = 0;
-  PhysicsState.targetIdsSunkThisShot = [];
-  PhysicsState.altWinPendingThisShot = false;
-  PhysicsState.eightBallSunkThisShot = false;
-  PhysicsState.pendingTrick = null;
+  PhysicsState.altWinCountedThisShot = false;
 }
 // (a new table: nothing sunk yet)
 function clearTableTargets() {
@@ -8487,6 +8490,70 @@ function clearTableTargets() {
   RuleState.triviaDoneThisTable = false;
   RuleState.montyHallResolved = false;
   clearShotTargets();
+}
+// A target that went in counts (see TARGETS PER TABLE): it's out of the table's starting point for good, the 8 ball's
+// reward is owed, and it answers the trivia and settles Monty Hall. Its sound and rings come after (see
+// celebrateTargetPots), or with the win if it made the number.
+function countTargetPot(body, pocket) {
+  RuleState.targetsSunk = (RuleState.targetsSunk || 0) + 1;
+  let id = body && body.configId;
+  if (id) {
+    PhysicsState.initialTableSnapshot = (PhysicsState.initialTableSnapshot || []).filter((c) => c.configId !== id);
+    let d = RuleState.startDeal;
+    if (d && RuleState.startDealStage === RuleState.currentStage) {
+      ["base", "afterHalf"].forEach((k) => {
+        if (Array.isArray(d[k])) d[k] = d[k].filter((c) => (c.id || c.configId) !== id);
+      });
+    }
+    if (id === "eight_ball") RuleState.eightBallSunkThisTable = true;
+  }
+  UIState.targetsPopAt = performance.now();
+  settleTargetPotExtras(pocket);
+}
+// "Destroying all blue balls counts as sinking a target ball": the moment the last one goes, once a table
+function countBluesCleared() {
+  RuleState.targetsSunk = (RuleState.targetsSunk || 0) + 1;
+  RuleState.altWinCountedThisTable = true;
+  PhysicsState.altWinCountedThisShot = true;
+  UIState.targetsPopAt = performance.now();
+}
+// Targets that counted just now, short of the table's number: the table's trick shot if this earned it (a trick, or a
+// second target in the same shot: Multi-Ball, Rule 5), with the trick's flood; otherwise each pot's sound and rings,
+// as a winning pot gets (see resolveWinningShot).
+function celebrateTargetPots(pockets, bluesCleared, trickShotResult) {
+  let cue = PhysicsState.balls.find((b) => RuleState.playerRoles.includes(b.label));
+  let pos = pockets[pockets.length - 1] || (cue ? { x: cue.position.x, y: cue.position.y } : { x: WIDTH / 2, y: HEIGHT / 2 });
+  PlayLog.event("tgt", `${RuleState.targetsSunk}/${getTargetsNeeded()}`);
+  let isTrick = !!(trickShotResult && (trickShotResult.redTrickShot || trickShotResult.blueTrickShot));
+  let isMulti = PhysicsState.targetsSunkThisShot > 1;
+  if (!RuleState.trickShotRewardedThisStage && (isTrick || isMulti)) {
+    if (!isTrick) {
+      PhysicsState.impactLog.push({
+        id: Date.now() + Math.random(),
+        bodyA: null,
+        bodyB: null,
+        isAWall: false,
+        isBWall: false,
+        type: "multiball",
+        isRelevant: true,
+        alpha: 0
+      });
+    }
+    RuleState.trickShotReasons = isTrick ? trickShotResult.reasons || [] : ["Multi"]; // (see TRICK SHOT NAMES)
+    applyTrickShotRewards(pos);
+    spawnWinRingsForShot(pockets[pockets.length - 1] || null, bluesCleared, true);
+    return;
+  }
+  AudioSys.win();
+  pockets.forEach((p) => spawnWinRings(p, false));
+  if (bluesCleared && !pockets.length) spawnWinRingsForShot(null, true, false);
+}
+// After a shot that sank a target (short of the win): under "Call your shots" the next pocket is called
+function callNextPocketIfDue() {
+  if (!DerivedState.isHazardActive("call_your_shot") || RuleState.callShotConsumedThisStage) return;
+  RuleState.calledPocket = null;
+  buildTableGeometry(); // (its pockets close again until the next call)
+  startCallShotIfDue();
 }
 // ---- PERMANENT HAZARDS (Endless, v95): every lap after the first adds one hazard for good, on every table for the rest
 // of the run (every tier of every lap), on top of the lap's own hazards, which keep Classic's schedule (none in Tier 1,
@@ -12327,6 +12394,7 @@ function processPocketedBallEffects(events) {
   let winningPocket = null;
   let winningTargetBody = null;
   let failReason = null;
+  let targetsIn = []; // (the target balls that went in, each with its pocket: see TARGETS PER TABLE)
 
   for (let e of events) {
     let b = e.body;
@@ -12363,10 +12431,7 @@ function processPocketedBallEffects(events) {
         winningTargetBody = b;
         PhysicsState.targetsSunkThisShot =
           (PhysicsState.targetsSunkThisShot || 0) + 1;
-        // (which ones, to take them out of the table's starting point once the shot counts: see TARGETS PER TABLE)
-        if (!PhysicsState.targetIdsSunkThisShot) PhysicsState.targetIdsSunkThisShot = [];
-        if (b.configId) PhysicsState.targetIdsSunkThisShot.push(b.configId);
-        if (b.configId === "eight_ball") PhysicsState.eightBallSunkThisShot = true;
+        targetsIn.push({ body: b, pocket: pocketPos });
         if (PhysicsState.isPocketSpray) {
           sprayBulletsFromPocket(pocketPos, p, b.strokeId);
         }
@@ -12389,7 +12454,7 @@ function processPocketedBallEffects(events) {
     }
   }
 
-  return { winningPocket, winningTargetBody, failReason };
+  return { winningPocket, winningTargetBody, failReason, targetsIn };
 }
 
 function applyWhiteResurrection(events) {
@@ -12697,42 +12762,44 @@ function evaluateWinLossState(
   events,
   winningPocket,
   winningTargetBody,
-  failReason
+  failReason,
+  targetsIn = []
 ) {
   let playerSunk = events.some((ev) => ev.causedPlayerSunk);
   let penaltySunk = events.some((ev) => ev.causedPenaltySunk);
-  // (potted: a target ball went in just now. targetSunk: the table is won, when that makes the table's number of
-  // targets, see TARGETS PER TABLE; the shop's exit, its one "target", as before)
+  // (potted: a target ball went in just now, or the shop's exit, its one "target")
   let potted = winningTargetBody !== null;
-  // (or the table has no target balls left: whatever the number says, it can't be played on, see TARGETS PER TABLE)
-  let noTargetsLeft = !PhysicsState.balls.some((b) => RuleState.targetRoles.includes(b.label) && !b.toDestroy);
-  let targetSunk = potted && (RuleState.isShopActive || getTargetsSunkSoFar() >= getTargetsNeeded() || noTargetsLeft);
 
   if (!playerSunk && !penaltySunk) {
     failReason = null;
   }
 
   // "Destroying all blue balls counts as sinking a target ball": once a table, the moment the last blue ball goes (not
-  // on a table with holes: no blue balls to destroy, see BLUE HOLES). altWinAchieved says it counted just now (for the
-  // trick shot rules); it wins the table if that makes the table's number. (v99 and before it always won the table.)
+  // on a table with holes: no blue balls to destroy, see BLUE HOLES). altWinAchieved: it counts just now (the trick
+  // shot rules judge it too). If the last blue went into a pocket, it's this, not a penalty, as it always was.
   let altWinAchieved = false;
   if (
     RuleState.isAltWinBlue &&
     !RuleState.isShopActive &&
     !RuleState.altWinCountedThisTable &&
-    !PhysicsState.altWinPendingThisShot &&
     !(RuleState.tableHoles && RuleState.tableHoles.length)
   ) {
     let blueBallsLeft = PhysicsState.balls.filter(
       (b) => b.configId && b.configId.startsWith("blue")
     ).length;
     if (blueBallsLeft === 0) {
-      PhysicsState.altWinPendingThisShot = true;
       altWinAchieved = true;
       penaltySunk = false;
-      if (getTargetsSunkSoFar() >= getTargetsNeeded()) targetSunk = true;
     }
   }
+
+  // targetSunk: the table is won just now, when what counts just now makes the table's number, or leaves it with no
+  // target balls at all (see TARGETS PER TABLE). The shop's exit leaves it, as before.
+  let countAfter = getTargetsSunkSoFar() + targetsIn.length + (altWinAchieved ? 1 : 0);
+  let noTargetsLeft = !PhysicsState.balls.some((b) => RuleState.targetRoles.includes(b.label) && !b.toDestroy);
+  let targetSunk = RuleState.isShopActive
+    ? potted
+    : (potted || altWinAchieved) && (countAfter >= getTargetsNeeded() || noTargetsLeft);
 
   let targetBallsLeft = PhysicsState.balls.filter((b) =>
     RuleState.targetRoles.includes(b.label)
@@ -12785,6 +12852,7 @@ function evaluateWinLossState(
   return {
     targetSunk,
     potted,
+    targetsIn,
     playerSunk,
     penaltySunk,
     altWinAchieved,
@@ -12819,9 +12887,10 @@ function evaluateWinLossState(
  *    counts as sinking a target ball") destroys more than one of them. (Until v99: the alternate win
  *    condition, by destroying more than one blue ball during the final winning shot.)
  *
- * TABLES WITH MORE THAN ONE TARGET (Endless, v100: see TARGETS PER TABLE): every shot that sinks a
- * target ball (or clears the blues) is judged by these rules, not only the one that wins the table,
- * and a table rewards at most one trick shot, whichever shot (and however many targets) did it.
+ * TABLES WITH MORE THAN ONE TARGET (Endless, v100: see TARGETS PER TABLE): each target ball is
+ * judged by these rules as it goes in (and clearing the blues as it happens), not only the one that
+ * wins the table, and a table rewards at most one trick shot, whichever target earned it. Multi-Ball
+ * is the second target of the same shot.
  *
  * If any of these rules could be violated by a new feature or tweak anywhere in the script, you MUST inform me before making your changes
  */
@@ -13173,59 +13242,6 @@ function resolveStageTransition(outcome, trickShots) {
   }
 }
 
-// ---- A shot that sank targets short of the table's number is over, with no penalty: they count (see TARGETS PER
-// TABLE). They come out of the table's starting point (the snapshot a reset puts back, and the stored deal a ban deals
-// again), so they stay sunk; the 8 ball's reward is owed for the win; a trick shot (or two targets at once: Multi-Ball)
-// is rewarded if the table hasn't had one; and under "Call your shots" the next pocket is called.
-function commitShotTargets() {
-  let n = PhysicsState.targetsSunkThisShot || 0;
-  let alt = !!PhysicsState.altWinPendingThisShot;
-  if (n === 0 && !alt) return;
-  RuleState.targetsSunk = (RuleState.targetsSunk || 0) + n + (alt ? 1 : 0);
-  if (alt) RuleState.altWinCountedThisTable = true;
-  if (PhysicsState.eightBallSunkThisShot) RuleState.eightBallSunkThisTable = true;
-  let ids = PhysicsState.targetIdsSunkThisShot || [];
-  if (ids.length) {
-    PhysicsState.initialTableSnapshot = (PhysicsState.initialTableSnapshot || []).filter((c) => !ids.includes(c.configId));
-    let d = RuleState.startDeal;
-    if (d && RuleState.startDealStage === RuleState.currentStage) {
-      ["base", "afterHalf"].forEach((k) => {
-        if (Array.isArray(d[k])) d[k] = d[k].filter((c) => !ids.includes(c.id || c.configId));
-      });
-    }
-  }
-  PlayLog.event("tgt", `${RuleState.targetsSunk}/${getTargetsNeeded()}`);
-  UIState.targetsPopAt = performance.now();
-  if (!RuleState.trickShotRewardedThisStage) {
-    let trick = PhysicsState.pendingTrick;
-    let pos = (trick && trick.pos) || PhysicsState.lastTargetPocketThisShot || { x: WIDTH / 2, y: HEIGHT / 2 };
-    if (trick || n > 1) {
-      if (!trick) {
-        // (Multi-Ball: two or more targets in one shot, Rule 5, as awardMultiBallIfEarned does for a win)
-        PhysicsState.impactLog.push({
-          id: Date.now() + Math.random(),
-          bodyA: null,
-          bodyB: null,
-          isAWall: false,
-          isBWall: false,
-          type: "multiball",
-          isRelevant: true,
-          alpha: 0
-        });
-      }
-      RuleState.trickShotReasons = trick ? trick.reasons || [] : ["Multi"]; // (see TRICK SHOT NAMES)
-      applyTrickShotRewards(pos);
-      spawnWinRings(pos, true);
-    }
-  }
-  clearShotTargets();
-  if (DerivedState.isHazardActive("call_your_shot") && !RuleState.callShotConsumedThisStage) {
-    RuleState.calledPocket = null;
-    buildTableGeometry(); // (its pockets close again until the next call)
-    startCallShotIfDue();
-  }
-}
-
 // A shot that sank a penalty ball or scratched: the spare shot goes (unless the first shot is free, or Insurance burns
 // the slot card instead), then the table resets (see resolveStageTransition)
 function resolvePenaltyShot(failReason, penaltySunk, playerSunk) {
@@ -13360,11 +13376,6 @@ function resolveWinningShot(winningPocket, altWinAchieved, redTrickShot, blueTri
     trickShotAchieved =
       (RuleState.winType === "red" && redTrickShot) ||
       (RuleState.winType === "blue" && blueTrickShot);
-    // (a target that went in earlier in this same shot with a trick of its own: see TARGETS PER TABLE)
-    if (!trickShotAchieved && PhysicsState.pendingTrick) {
-      trickShotAchieved = true;
-      trickReasons = PhysicsState.pendingTrick.reasons || [];
-    }
   }
 
   if (trickShotAchieved && !RuleState.trickShotRewardedThisStage) {
@@ -13538,31 +13549,37 @@ function processPocketingAndWinLoss(props, events) {
     events,
     effectsResult.winningPocket,
     effectsResult.winningTargetBody,
-    effectsResult.failReason
+    effectsResult.failReason,
+    effectsResult.targetsIn
   );
 
-  // (a target that went in, with no penalty this time: it answers the trivia and settles Monty Hall, see TARGETS PER
-  // TABLE. On a winning pot too, before the win, as these always came first.)
-  if (winLossState.potted && !winLossState.penaltySunk && !winLossState.playerSunk && !wasTableOver && !RuleState.isShopActive) {
-    settleTargetPotExtras(winLossState.winningPocket);
-    PhysicsState.lastTargetPocketThisShot = winLossState.winningPocket;
+  // ---- What went in just now counts, at once (see TARGETS PER TABLE): each target, and clearing the blues. Not once
+  // the table is over (won, or a penalty's reset coming), nor at the very moment of a penalty (it wins the tie).
+  const counts =
+    !wasTableOver &&
+    !RuleState.isShopActive &&
+    !winLossState.penaltySunk &&
+    !winLossState.playerSunk &&
+    (winLossState.targetsIn.length > 0 || winLossState.altWinAchieved);
+  if (counts) {
+    winLossState.targetsIn.forEach((t) => countTargetPot(t.body, t.pocket));
+    if (winLossState.altWinAchieved) countBluesCleared();
   }
 
-  // (judged on any target that went in, not only a winning one: see EVALUATE TRICK SHOT)
+  // (judged on each target as it goes in, not only a winning one: see EVALUATE TRICK SHOT)
   const trickShotResult = evaluateTrickShot(
     winLossState.potted || winLossState.targetSunk,
     winLossState.altWinAchieved,
     winLossState.winningTargetBody,
     winLossState.winningPocket
   );
-  // (a trick shot short of the table's number waits for the shot to count: see commitShotTargets)
-  if (
-    !winLossState.targetSunk &&
-    (winLossState.potted || winLossState.altWinAchieved) &&
-    (trickShotResult.redTrickShot || trickShotResult.blueTrickShot) &&
-    !PhysicsState.pendingTrick
-  ) {
-    PhysicsState.pendingTrick = { reasons: trickShotResult.reasons || [], pos: winLossState.winningPocket };
+  // (short of the win: their sound and rings now, or the table's trick shot; a winning pot's come with the win)
+  if (counts && !winLossState.targetSunk) {
+    celebrateTargetPots(
+      winLossState.targetsIn.map((t) => t.pocket).filter(Boolean),
+      winLossState.altWinAchieved,
+      trickShotResult
+    );
   }
 
   resolveStageTransition(winLossState, trickShotResult);
@@ -13576,12 +13593,13 @@ function processPocketingAndWinLoss(props, events) {
 
 // ---- THE 8 BALL (please read before changing anything about it)
 // The 8 ball is an ordinary target ball, exactly like the red (or a blue ball with "blue balls are targets"). It has
-// no rules of its own: sinking it wins the table, a scratch or a penalty ball in the same shot is a penalty, a "bad"
-// pocket eating it is a penalty, Monty Hall intercepts it, multi-ball counts it, and trick shots judge it the same
-// way. A table reset (penalty, Monty Hall switch) puts it back like any other ball.
-// Its ONLY difference is a bonus: when it was sunk in the shot that won the table, or in an earlier shot of it that
-// counted (Endless's tables need more than one target from Lap 2: see TARGETS PER TABLE; it counts as one of them, and
-// stays sunk like any other), the player picks a reward, once the table is won. The table is already won (over) when
+// no rules of its own: sinking it counts (and wins the table if that makes its number), a scratch or a penalty ball at
+// the same moment is a penalty, a "bad" pocket eating it is a penalty, Monty Hall intercepts it, multi-ball counts it,
+// and trick shots judge it the same way. A reset puts it back like any other ball, unless it already counted (a
+// Monty Hall switch means it never did).
+// Its ONLY difference is a bonus: when it went in on the table (it counts as it drops, and stays sunk like any other:
+// Endless's tables need more than one target from Lap 2, see TARGETS PER TABLE), the player picks a reward, once the
+// table is won. The table is already won (over) when
 // the reward menu opens. The menu just pauses the post-win playout while the player
 // chooses, so nothing about the reward can change how the table or the winning shot was judged. A card picked as the
 // reward joins the hand, but card effects only refresh once the playout has settled (see advanceWhenTableSettles).
@@ -13590,9 +13608,8 @@ function offerEightBallRewardIfWon(events) {
   let ebEvent = events.find(
     (e) => e.body && e.body.configId === "eight_ball" && e.pocket && e.pocket.isSafe !== false
   );
-  // (or it went in on an earlier shot of this table, or earlier in this one: see TARGETS PER TABLE)
-  let sunkBefore = RuleState.eightBallSunkThisTable || PhysicsState.eightBallSunkThisShot;
-  if ((!ebEvent && !sunkBefore) || RuleState.isShopActive) return;
+  // (or it went in earlier on this table: it counted then, see TARGETS PER TABLE)
+  if ((!ebEvent && !RuleState.eightBallSunkThisTable) || RuleState.isShopActive) return;
   openEightBallReward(ebEvent ? ebEvent.pocket : null);
 }
 function openEightBallReward(pocket) {
@@ -14009,7 +14026,7 @@ function evaluateShotCompletion() {
           !UIState.isTransitioning &&
           PhysicsState.bluesPocketedThisShot === 0 &&
           !(PhysicsState.targetsSunkThisShot > 0) && // (a shot that sank a target isn't a miss: see TARGETS PER TABLE)
-          !PhysicsState.altWinPendingThisShot
+          !PhysicsState.altWinCountedThisShot
         ) {
           if (!isFirstShotFreeActive && useInsuranceInsteadOfSpare()) {
             // (Insurance: the slot card burned instead of a spare)
@@ -14045,8 +14062,14 @@ function evaluateShotCompletion() {
         addNotification("The pockets are open");
       }
 
-      // (over without a win or a penalty: the targets it sank count now, see TARGETS PER TABLE)
-      if (!RuleState.isShopActive && !UIState.isPenaltyPending && !UIState.isTransitioning) commitShotTargets();
+      // (it sank a target, and the table's still in play: the next pocket is called, see TARGETS PER TABLE)
+      if (
+        !RuleState.isShopActive &&
+        !UIState.isTransitioning &&
+        (PhysicsState.targetsSunkThisShot > 0 || PhysicsState.altWinCountedThisShot)
+      ) {
+        callNextPocketIfDue();
+      }
 
       PhysicsState.shotInFlight = false;
       RuleState.redIsCueConsumed = true;
@@ -18848,8 +18871,10 @@ function updateHudRails() {
     maxBans: getMaxBans(),
     seenHazards: shop ? getRunHazardLines().length : 0,
     destroyed: shop ? getDestroyedCardLines().length : 0,
+    // (the blue balls left, for "Destroying all blue balls counts as sinking a target ball": only while that can still
+    // count on this table, v102)
     bluesLeft:
-      RuleState.isAltWinBlue && !shop
+      RuleState.isAltWinBlue && !shop && !RuleState.altWinCountedThisTable
         ? PhysicsState.balls.filter((b) => b.configId && b.configId.startsWith("blue")).length
         : null,
     trick: !!(UIState.isTransitioning && RuleState.trickShotRewardedThisStage),
