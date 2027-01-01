@@ -109,7 +109,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 104;
+const GAME_VERSION = 106;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -214,7 +214,9 @@ const GAME_CHANGELOG = [
   "v101: New hazard: \"Must destroy 10 blues this tier or cash is halved\". Blue balls destroyed on any table of the tier add up (a table's count joins once it's won; a reset table's blues don't count), the hazard's name counts down (\"Must destroy 4 blues this tier...\"), and if the tier ends short, half your cash goes.",
   "v102: Targets count the moment they drop, each with its own sound and rings (or the trick shot's, if it earns the table's): a shot that sinks a red and then scratches keeps the red and is a penalty, and the rest of the table resets. Only the target that wins the table lets what drops after it go. Multi-Ball is the second target of a shot. The Blues counter (for \"Destroying all blue balls counts as sinking a target ball\") goes once that's counted on the table.",
   "v103: The trick-shot badge shows the moment the table's trick shot is made (its duration and cash already came then), not only once the table is won, and a table's trick shot stays once a table through a penalty, a ban or a reload. The 8 ball's prize comes the moment it counts: a card picked on a table still in play joins the hand at the next table, and a card sold leaves when the table ends.",
-  "v104: The 8 ball's prize is back at the win (v102's way). Multi-Ball is judged ball by ball: each target that goes in after the first of its shot is a trick shot the moment it drops (no more waiting after the win), with its own sound. Only a table's first trick shot pays, but every one gets the trick's sound and rings, and the badge names it."
+  "v104: The 8 ball's prize is back at the win (v102's way). Multi-Ball is judged ball by ball: each target that goes in after the first of its shot is a trick shot the moment it drops (no more waiting after the win), with its own sound. Only a table's first trick shot pays, but every one gets the trick's sound and rings, and the badge names it.",
+  "v105: Bullets no longer set off \"Cue ball explodes on impact\": every bullet counted as the cue ball for it, so each one blew up on its first touch (every 3 seconds after), and the bullets circling the red blew up over every cushion they crossed. Only the cue ball itself explodes now. Bullets still count as the cue's for lightning, pocket missiles, unlocking locked pockets and the ban bounty.",
+  "v106: Bullets count as the cue ball's for one thing only, unlocking locked pockets when they touch a red: no longer lightning, pocket missiles or the ban bounty. The shop's Hazards list has Endless's permanent hazards, in their dark red block under the others, and its button's count includes them."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -9771,10 +9773,9 @@ Events.on(engine, "collisionActive", (event) => {
     if ((bodyA.isOrbitBullet && bodyB.label === "red") || (bodyB.isOrbitBullet && bodyA.label === "red")) continue;
     if ((bodyA.isWeaponBullet || bodyB.isWeaponBullet) && areBulletsGhosts()) continue;
 
-    let isACue =
-      RuleState.playerRoles.includes(bodyA.label) || bodyA.isWeaponBullet;
-    let isBCue =
-      RuleState.playerRoles.includes(bodyB.label) || bodyB.isWeaponBullet;
+    // (the cue ball itself: a bullet doesn't set them off, see BULLETS ARE NOT THE CUE BALL)
+    let isACue = RuleState.playerRoles.includes(bodyA.label);
+    let isBCue = RuleState.playerRoles.includes(bodyB.label);
     let isATarget = RuleState.targetRoles.includes(bodyA.label);
     let isBTarget = RuleState.targetRoles.includes(bodyB.label);
 
@@ -9810,15 +9811,21 @@ Events.on(engine, "collisionStart", (event) => {
     // (a ghost bullet touches nothing but the cushions: see GHOST BULLETS)
     if ((isABullet || isBBullet) && areBulletsGhosts() && !isBulletWallPair(bodyA, bodyB)) return;
 
-    const isAWhite = bodyA.label === "white" || isABullet;
-    const isBWhite = bodyB.label === "white" || isBBullet;
+    // (a bullet counts as a white for one thing only, unlocking locked pockets: see BULLETS ARE NOT THE CUE BALL)
+    const isAWhiteOrBullet = bodyA.label === "white" || isABullet;
+    const isBWhiteOrBullet = bodyB.label === "white" || isBBullet;
     const isARed = bodyA.label === "red";
     const isBRed = bodyB.label === "red";
     const isABlue = bodyA.label === "blue";
     const isBBlue = bodyB.label === "blue";
 
-    const isACue = RuleState.playerRoles.includes(bodyA.label) || isABullet;
-    const isBCue = RuleState.playerRoles.includes(bodyB.label) || isBBullet;
+    // ---- BULLETS ARE NOT THE CUE BALL (v106), in all but one thing: a bullet touching a red unlocks locked pockets, as
+    // the white does ("bullets count too", the hazard says: see handleUnlocksAndBounties). Nothing else a cue ball sets
+    // off by touching something goes off for a bullet: lightning and pocket missiles (a target touched), the ban
+    // bounty (the red touched), the exploding cue ball's blast, Impact brake. (Until v104 a bullet counted as the cue
+    // ball for all of these, so every bullet, orbit bullets too, set off the blast; v105 stopped the blast and braking.)
+    const isACue = RuleState.playerRoles.includes(bodyA.label);
+    const isBCue = RuleState.playerRoles.includes(bodyB.label);
     const isATarget = RuleState.targetRoles.includes(bodyA.label);
     const isBTarget = RuleState.targetRoles.includes(bodyB.label);
 
@@ -9826,14 +9833,10 @@ Events.on(engine, "collisionStart", (event) => {
     const isBWall = PhysicsState.walls.includes(bodyB) || bodyB.isSquare;
 
     handleMineTriggers(bodyA, bodyB, isAMine, isBMine);
-    handleUnlocksAndBounties(bodyA, bodyB, isAWhite, isBWhite, isARed, isBRed);
+    handleUnlocksAndBounties(bodyA, bodyB, isAWhiteOrBullet, isBWhiteOrBullet, isARed, isBRed);
     handleLightningAndMissiles(
       bodyA,
       bodyB,
-      isAWhite,
-      isBWhite,
-      isARed,
-      isBRed,
       isACue,
       isBCue,
       isATarget,
@@ -9844,6 +9847,8 @@ Events.on(engine, "collisionStart", (event) => {
 
     handleWallInteractions(bodyA, bodyB, isAWall, isBWall, collision);
 
+    // (the cue ball itself, never a bullet. Bullets are sensors, touching whatever they pass over, the cushions an orbit
+    // bullet crosses included: until v104 each of those touches set off the exploding cue ball's blast)
     const playerBody = isACue ? bodyA : isBCue ? bodyB : null;
     handleExplosiveAndBrake(bodyA, bodyB, isAWall, isBWall, playerBody, props);
 
@@ -9863,8 +9868,6 @@ Events.on(engine, "collisionStart", (event) => {
 
     const strictAWhite = bodyA.label === "white";
     const strictBWhite = bodyB.label === "white";
-    const strictACue = RuleState.playerRoles.includes(bodyA.label);
-    const strictBCue = RuleState.playerRoles.includes(bodyB.label);
 
     handleBlueAbsorption(
       bodyA,
@@ -9878,7 +9881,7 @@ Events.on(engine, "collisionStart", (event) => {
     handleCollisionNormalization(bodyA, bodyB, collision);
     handleFireSpread(bodyA, bodyB, isABullet, isBBullet);
 
-    handleSplitting(bodyA, bodyB, isAWall, isBWall, strictACue, strictBCue);
+    handleSplitting(bodyA, bodyB, isAWall, isBWall, isACue, isBCue);
 
     const speed = Math.max(bodyA.speed, bodyB.speed);
     handleTelemetryAndAudio(
@@ -9888,8 +9891,8 @@ Events.on(engine, "collisionStart", (event) => {
       isBWall,
       speed,
       props,
-      strictACue,
-      strictBCue,
+      isACue,
+      isBCue,
       isATarget,
       isBTarget
     );
@@ -10125,15 +10128,17 @@ function unlockLockedPockets() {
   setTimeout(() => AudioSys.playTone(990, "triangle", 0.14, 0.18), 90);
 }
 
+// A red touched by the white (or a bullet: the one thing a bullet counts as the cue's for, see BULLETS ARE NOT THE CUE
+// BALL) unlocks locked pockets; touched by the white itself, it claims the ban bounty ("The first time white hits red")
 function handleUnlocksAndBounties(
   bodyA,
   bodyB,
-  isAWhite,
-  isBWhite,
+  isAWhiteOrBullet,
+  isBWhiteOrBullet,
   isARed,
   isBRed
 ) {
-  if ((isAWhite && isBRed) || (isBWhite && isARed)) {
+  if ((isAWhiteOrBullet && isBRed) || (isBWhiteOrBullet && isARed)) {
     if (
       !PhysicsState.isTargetUnlocked &&
       DerivedState.isHazardActive("locked_pockets")
@@ -10142,7 +10147,8 @@ function handleUnlocksAndBounties(
     } else {
       PhysicsState.isTargetUnlocked = true;
     }
-
+  }
+  if ((bodyA.label === "white" && isBRed) || (bodyB.label === "white" && isARed)) {
     if (
       RuleState.isBanBountyActive &&
       !RuleState.banBountyClaimedThisStage &&
@@ -10163,10 +10169,6 @@ function handleUnlocksAndBounties(
 function handleLightningAndMissiles(
   bodyA,
   bodyB,
-  isAWhite,
-  isBWhite,
-  isARed,
-  isBRed,
   isACue,
   isBCue,
   isATarget,
@@ -10174,7 +10176,8 @@ function handleLightningAndMissiles(
   isLightningActive,
   isPocketMissilesActive
 ) {
-  // (by role, as the card says: the cue ball (or one of its bullets) hitting any target ball, whatever their colours)
+  // (by role, as the card says: the cue ball hitting any target ball, whatever their colours. Not a bullet: see BULLETS
+  // ARE NOT THE CUE BALL)
   let triggerLightning =
     isLightningActive && ((isACue && isBTarget) || (isBCue && isATarget));
   let triggerMissiles =
@@ -10916,7 +10919,7 @@ function handleExplosiveAndBrake(
     }
   }
 
-  if (PhysicsState.isImpactBrake && playerBody && !playerBody.isWeaponBullet) {
+  if (PhysicsState.isImpactBrake && playerBody) {
     let otherBody = playerBody === bodyA ? bodyB : bodyA;
     let isOtherWall = playerBody === bodyA ? isBWall : isAWall;
     if (!isOtherWall && !RuleState.ghostRoles.includes(otherBody.label)) {
@@ -12256,10 +12259,7 @@ function executeMissileImpact(blue, idx) {
 
 // hitBody: the ball the explosive cue ball hit, if any (its push waits for the hit: see TRUE BALL COLLISIONS)
 function processExplosion(originBody, props, hitBody = null) {
-  if (
-    RuleState.playerRoles.includes(originBody.label) ||
-    originBody.isWeaponBullet
-  ) {
+  if (RuleState.playerRoles.includes(originBody.label)) {
     originBody.nextExplosionTime = simNow() + 3000;
   } else if (originBody.label === "mine") {
     originBody.toDestroy = true;
@@ -18640,13 +18640,20 @@ document.addEventListener("click", (e) => {
 // ---- THE RUN'S LISTS: the hazards seen so far this run (banned ones stay on it, marked "(banned)"), the cards banned,
 // and the cards destroyed (by "Skipped cards are destroyed", The Shredder, The Breaker...). In the shop they're buttons
 // in the rails beside the table, "Hazards so far", "Destroyed cards" (once a card has been destroyed) and "Banned
-// cards" (see updateHudRails), each opening its list in the same box as a hazard's.
+// cards" (see updateHudRails), each opening its list in the same box as a hazard's. Endless's permanent hazards (see
+// PERMANENT HAZARDS) are listed on their own, under the others, in their dark red block as on the tier and lap screens
+// (and not in the list above it, even one that was a lap's own hazard before it became permanent); the button's count
+// has them too (getRunHazardCount). (v106; until v105 the list left them out.)
 function getRunHazardLines() {
   let ids = [...RuleState.runHazards, ...RuleState.bannedHazards.filter((id) => !RuleState.runHazards.includes(id))];
   return ids
+    .filter((id) => !isPermanentHazard(id))
     .map((id) => HazardLibrary.find((m) => m.id === id))
     .filter(Boolean)
     .map((h) => h.title + (RuleState.bannedHazards.includes(h.id) ? " (banned)" : ""));
+}
+function getRunHazardCount() {
+  return getRunHazardLines().length + (isEndlessRun() ? (RuleState.permanentHazards || []).length : 0);
 }
 function getBannedCardLines() {
   return RuleState.bannedCards
@@ -18695,10 +18702,11 @@ function showRunList(kind) {
   const which = LISTS[kind] || LISTS.hazards;
   let lines = which.lines();
   let previewed = which === LISTS.hazards ? getPreviewedVaultHazards() : null;
+  let permanent = which === LISTS.hazards ? permanentHazardsBlockHtml() : ""; // (Endless: see THE RUN'S LISTS)
   modal.querySelector("h3").textContent = which.title;
   modal.querySelector(".dev-menu-header").style.background = which.head;
   content.innerHTML = "";
-  if (lines.length === 0) {
+  if (lines.length === 0 && !permanent) {
     const none = document.createElement("div");
     none.style.cssText = `color: ${THEME.grey};`;
     none.textContent = which.none;
@@ -18737,6 +18745,14 @@ function showRunList(kind) {
       note.textContent = previewed.note;
       content.appendChild(note);
     }
+  }
+  if (permanent) {
+    const block = document.createElement("div");
+    block.innerHTML = permanent;
+    const box = block.firstElementChild;
+    box.style.marginTop = lines.length ? "14px" : "0";
+    box.style.textAlign = "left";
+    content.appendChild(box);
   }
   modalOverlay.style.display = "block";
   modal.style.display = "flex";
@@ -18854,7 +18870,7 @@ function updateHudRails() {
     mult: shop ? 1 : DerivedState.getIncomeMultiplier(),
     bans: RuleState.bannedCards.length,
     maxBans: getMaxBans(),
-    seenHazards: shop ? getRunHazardLines().length : 0,
+    seenHazards: shop ? getRunHazardCount() : 0, // (the permanent ones too: see THE RUN'S LISTS)
     destroyed: shop ? getDestroyedCardLines().length : 0,
     // (the blue balls left, for "Destroying all blue balls counts as sinking a target ball": only while that can still
     // count on this table, v102)
