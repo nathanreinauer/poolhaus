@@ -110,7 +110,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 112;
+const GAME_VERSION = 113;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -223,7 +223,8 @@ const GAME_CHANGELOG = [
   "v109: Fixes. Aiming: a touch the system interrupts (a system gesture, a call) drops the aim instead of taking the shot, and a second finger on the table during an aim does nothing (touching restarted the aim from there, and lifting any finger took the shot). 'Gain $X if this card is removed' pays what it says when it's banned as the New Card, income multiplier included (it left the multiplier out). Endless no longer shows the tips about Classic's tiers, tier rewards, Table 50 and final score. Trivia questions keep coming after a long break: an expired quiz token is replaced (no more came until a reload).",
   "v110: Fixes: reopening the game no longer changes what comes next. The card removed last, and the cards removed on a table, are saved, so the next cards offered stay the same (reopening forgot them, and they could be offered again). Where the cue ball and the red last started is saved too, so a table not dealt yet is dealt the same (it could be dealt differently). An Endless run reopened on its first screen keeps its one permanent hazard (it got a second one).",
   "v111: Fixes: what's happened on a table is kept when the game is reopened on it. The cash banked on it and the blue balls destroyed on it stay (they were lost, though the blues stayed gone), and so do those from a won table playing out, if the game is closed before the next table. 'You will be fined $1 for each empty slot' charges once a table (it charged again at every reopening). 'Red ball acts as cue for the first shot' and 'Blue balls also act as target balls for the first shot' stay used once that shot is taken (reopening gave them back), and a first shot cut off by closing the game uses them too.",
-  "v112: Two cards are weaker. The shuffle card gives 5 shuffles a tier, on any of its tables, starting over each new tier ('You may shuffle the table before starting, 5 times per tier'; it was 2 on every table). They belong to the tier: getting the card again doesn't refill them. 'Aiming line is enhanced': the lines it adds (the ball you hit, a rebound, and the same for a bullet) end after the length of the first table, corner to corner, whatever size the table has grown to (they never ended). Fixes: a table's first shot cut off by closing the game now opens locked pockets, and uses up the magic bullet, like any first shot."
+  "v112: Two cards are weaker. The shuffle card gives 5 shuffles a tier, on any of its tables, starting over each new tier ('You may shuffle the table before starting, 5 times per tier'; it was 2 on every table). They belong to the tier: getting the card again doesn't refill them. 'Aiming line is enhanced': the lines it adds (the ball you hit, a rebound, and the same for a bullet) end after the length of the first table, corner to corner, whatever size the table has grown to (they never ended). Fixes: a table's first shot cut off by closing the game now opens locked pockets, and uses up the magic bullet, like any first shot.",
+  "v113: 'Aiming line is enhanced': the lines it adds are half as long as in v112 (half the first table's length, corner to corner)."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -4960,7 +4961,7 @@ const CardLibrary = [
     id: "thick_aim",
     category: "utility",
     title: "Aiming line is enhanced",
-    description: "Some additional help lining up shots. The extra line is as long as the first table, corner to corner: it doesn't grow as the tables do.",
+    description: "Some additional help lining up shots. The extra line is half as long as the first table, corner to corner: it doesn't grow as the tables do.",
     execute: () => (RuleState.isThickAim = true)
   },
   {
@@ -21099,11 +21100,11 @@ function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
 }
 
 // ---- The Enhanced aim card's lines end (v112: they went on for ever): each line it adds after a hit or a rebound, the
-// cue ball's or a bullet's, is at most as long as a run's first table is from corner to corner. In table units, so unlike
-// the lines' thickness it doesn't grow with the table (see THE TABLE GROWS): on the first tiers it still reaches about
-// everywhere, and lap after lap it covers less of the table. (The aim line every shot has isn't the card's, and still
-// runs to what it hits. The dotted hint of the cue ball's own path has its own length: see getCuePathAfterImpact.)
-const ENHANCED_AIM_LENGTH = Math.hypot(BaseConfig.BASE_WIDTH, BaseConfig.BASE_HEIGHT);
+// cue ball's or a bullet's, is at most half as long as a run's first table is from corner to corner (v113: in v112 it was
+// the whole of it). In table units, so unlike the lines' thickness it doesn't grow with the table (see THE TABLE GROWS):
+// lap after lap it covers less of the table. (The aim line every shot has isn't the card's, and still runs to what it
+// hits. The dotted hint of the cue ball's own path has its own length: see getCuePathAfterImpact.)
+const ENHANCED_AIM_LENGTH = Math.hypot(BaseConfig.BASE_WIDTH, BaseConfig.BASE_HEIGHT) / 2;
 // (how much thicker and longer than usual, in table units, the aim lines and their dashes are drawn, so they look the same
 // on the screen however large the table is (v94, see THE TABLE GROWS); the power ring and the pull line do the same, see
 // drawDragVector. What sits at a ball stays the table's size, like the balls: the ghost ball, the red's hint marks, the
