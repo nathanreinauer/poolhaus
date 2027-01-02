@@ -48,7 +48,8 @@ const SAVE_VERSION = 3;
 const SAVE_KEY = "billiards_save";
 // Saved values the game no longer uses (removed features), tidied away from older saves on load
 // ("billiards_wrong_trivia": struck-through wrong trivia answers, never filled in, since any pot ends the table)
-const RETIRED_SAVE_KEYS = ["billiards_carried_filter", "billiards_last_save_time", "billiards_end_time", "billiards_wrong_trivia"];
+// ("billiards_shuffles_left": the shuffles left on a table, when they were counted by table: see shufflesRemaining)
+const RETIRED_SAVE_KEYS = ["billiards_carried_filter", "billiards_last_save_time", "billiards_end_time", "billiards_wrong_trivia", "billiards_shuffles_left"];
 const SaveStore = {
   data: null,
   load() {
@@ -109,7 +110,7 @@ function saveSettings() {
 // - When gameplay changes, bump GAME_VERSION and add a line to GAME_CHANGELOG, so runs from before and after the change
 //   can be told apart. When the log's own format changes, bump PLAYLOG_FORMAT and add a legend for the new format.
 // - Logging can never break the game: every entry point is wrapped, and it switches itself off if storage fails.
-const GAME_VERSION = 108;
+const GAME_VERSION = 112;
 const GAME_CHANGELOG = [
   "v1: First version with the play log (everything up to November 2026).",
   "v2: Multi-Ball trick shots also count target balls that roll in during the post-win playout. Earthquake: each ball can set it off once per shot (bullets together count as one), instead of once per shot in total. Impact Brake flashes when it engages; Alt Win shows how many blue balls are left. Saves: a table won just before closing the game, winning table 50, and losing the run to a penalty are now saved.",
@@ -218,7 +219,11 @@ const GAME_CHANGELOG = [
   "v105: Bullets no longer set off \"Cue ball explodes on impact\": every bullet counted as the cue ball for it, so each one blew up on its first touch (every 3 seconds after), and the bullets circling the red blew up over every cushion they crossed. Only the cue ball itself explodes now. Bullets still count as the cue's for lightning, pocket missiles, unlocking locked pockets and the ban bounty.",
   "v106: Bullets count as the cue ball's for one thing only, unlocking locked pockets when they touch a red: no longer lightning, pocket missiles or the ban bounty. The shop's Hazards list has Endless's permanent hazards, in their dark red block under the others, and its button's count includes them.",
   "v107: Endless's Hazards list in the shop is two plain lists, \"Hazards this lap\" (the lap's own, banned ones marked) and \"Permanent hazards\" (once there are any), and the button counts both. Classic and Vault Mode keep their one list of the run's hazards.",
-  "v108: Endless's Hazards list in the shop: \"Permanent hazards\" first, then each lap's own hazards under its own heading (\"Lap 1 hazards\", \"Lap 2 hazards\"...). A run saved before this has its laps' hazards rebuilt, three to a lap, or listed as \"Earlier laps\" if they don't add up."
+  "v108: Endless's Hazards list in the shop: \"Permanent hazards\" first, then each lap's own hazards under its own heading (\"Lap 1 hazards\", \"Lap 2 hazards\"...). A run saved before this has its laps' hazards rebuilt, three to a lap, or listed as \"Earlier laps\" if they don't add up.",
+  "v109: Fixes. Aiming: a touch the system interrupts (a system gesture, a call) drops the aim instead of taking the shot, and a second finger on the table during an aim does nothing (touching restarted the aim from there, and lifting any finger took the shot). 'Gain $X if this card is removed' pays what it says when it's banned as the New Card, income multiplier included (it left the multiplier out). Endless no longer shows the tips about Classic's tiers, tier rewards, Table 50 and final score. Trivia questions keep coming after a long break: an expired quiz token is replaced (no more came until a reload).",
+  "v110: Fixes: reopening the game no longer changes what comes next. The card removed last, and the cards removed on a table, are saved, so the next cards offered stay the same (reopening forgot them, and they could be offered again). Where the cue ball and the red last started is saved too, so a table not dealt yet is dealt the same (it could be dealt differently). An Endless run reopened on its first screen keeps its one permanent hazard (it got a second one).",
+  "v111: Fixes: what's happened on a table is kept when the game is reopened on it. The cash banked on it and the blue balls destroyed on it stay (they were lost, though the blues stayed gone), and so do those from a won table playing out, if the game is closed before the next table. 'You will be fined $1 for each empty slot' charges once a table (it charged again at every reopening). 'Red ball acts as cue for the first shot' and 'Blue balls also act as target balls for the first shot' stay used once that shot is taken (reopening gave them back), and a first shot cut off by closing the game uses them too.",
+  "v112: Two cards are weaker. The shuffle card gives 5 shuffles a tier, on any of its tables, starting over each new tier ('You may shuffle the table before starting, 5 times per tier'; it was 2 on every table). They belong to the tier: getting the card again doesn't refill them. 'Aiming line is enhanced': the lines it adds (the ball you hit, a rebound, and the same for a bullet) end after the length of the first table, corner to corner, whatever size the table has grown to (they never ended). Fixes: a table's first shot cut off by closing the game now opens locked pockets, and uses up the magic bullet, like any first shot."
 ];
 // Notes printed near the top of every export, for whoever (or whatever AI) reads the log. Edit them freely.
 const PLAYLOG_NOTES = [
@@ -279,7 +284,7 @@ const PLAYLOG_LEGENDS = {
 // - off_tier_music: AudioSys.playProceduralStageMusic (isOffTierActive).
 // - sticky_cue: PhysicsState.isSticky; processStickyCollision, updateStickyBalls, unstickBall, releaseStuckBall; the
 //   stuckTo checks in collectPocketingEvents, willRollIntoPocket, correctBallHits and the trick-shot scan; the carried
-//   weight in a shot (handlePointerEnd).
+//   weight in a shot (handlePointerUp).
 // - sticky_walls: PhysicsState.isStickyWalls (the end of the main collisionStart handler).
 // - chunky_up / chunky_down: RuleState.globalSizeClassOffset (ball size classes in instantiateTable, splitting and
 //   absorbing), syncBallSizesToCards and separateOverlappingBalls (resizing balls already on the table),
@@ -295,7 +300,7 @@ const PLAYLOG_LEGENDS = {
 // - The Shredder bonus slot ability (v70, not a card): shredCard (from processStageAdvancement) and its rip in
 //   advanceStageAfterRips, both checking getStashAbility() === "shredder".
 // - turret_white (v65): RuleState.isTurretWhite: the static cue ball (createEntity) and its legs (drawRoundBall,
-//   fillBallOverlays, drawBalls), the turret's bullet instead of a push (handlePointerEnd), its aim line of the bullet
+//   fillBallOverlays, drawBalls), the turret's bullet instead of a push (handlePointerUp), its aim line of the bullet
 //   alone (drawDragVector, drawBulletAim), and its checks in getActiveShooters, canTakeShot, isTableResting,
 //   applyWhiteResurrection, evaluateWinLossState and updateFireMechanics.
 // Cards that were removed from the game (still named in old logs)
@@ -323,7 +328,7 @@ const PLAYLOG_TUNABLES = [
   "CHAIN_LIGHTNING_RANGE", "WALL_HIT_CASH", "INTEREST_PERCENT", "CONSOLATION_PRIZE",
   "BLUE_BOUNTY_REWARD", "EXTRA_BAN_SLOTS", "START_DURATION_CAP", "DURATION_CAP_PICK", "WIN_SETTLE_MAX_MS",
   "POST_WIN_FAST_FORWARD", "SHOTGUN_BULLETS", "SHOTGUN_SPREAD_DEGREES", "BULLET_TRAIL_SPACING", "BULLET_TRAIL_MAX",
-  "FIRE_ZONE_SIZE", "FIRE_CARRY_CHANCE", "STARTING_SHOTS"
+  "FIRE_ZONE_SIZE", "FIRE_CARRY_CHANCE", "STARTING_SHOTS", "SHUFFLES_PER_TIER"
 ];
 
 const PlayLog = {
@@ -1254,7 +1259,8 @@ const BaseConfig = {
   FIRE_OPACITY: 1.0, // (the flat fire is solid; lower it to make fire see-through)
   SCORCH_OPACITY: 1.0, // (fire left on the table: its lit sequins are solid; lower it to make them see-through)
   // Enhanced aim line: max length of the cue-ball-after-impact hint
-  AIM_CUE_PATH_LENGTH: 70
+  AIM_CUE_PATH_LENGTH: 70,
+  SHUFFLES_PER_TIER: 5 // "You may shuffle the table" card: shuffles a tier, on any of its tables (v112: it was 2 a table)
 };
 
 // ---- TIERS: a run is tiers of TABLES_PER_TIER tables (tables 1-10 are the first tier, tier 0, 11-20 the next...), and
@@ -1440,7 +1446,7 @@ const VAULT_MODE_STARTING_SHOTS = 8; // (Classic starts with BaseConfig.STARTING
 // - finalStage: the run's last table (an endless run: Infinity; see hasFinalStage)
 // - startingShots: spare shots at the start
 // - startingHandSize, startingDurationCap: set by startRun when given. Classic and Vault Mode give none: their runs
-//   start from clearRunState's START_HAND_SIZE and START_DURATION_CAP, as they always have
+//   start from RUN_FIELDS' START_HAND_SIZE and START_DURATION_CAP, as they always have
 // - handSize, durationCap: right now (Classic's come from the tier picks; Vault Mode's from the tier)
 // - durationCapPick: what the "Duration cap +N" tier pick adds
 // - tierSpareReward: spare shots added as a tier starts (after its shop)
@@ -1671,15 +1677,23 @@ const GameTips = [
   "Bullets share some properties with cue & white balls, including the ability to trigger explosions and unlock pockets."
 ];
 
-// (Vault Mode leaves out the tips with these in them, which describe Classic's 5 tiers and their picks, and adds its
-// own: see drawTip)
+// (Vault Mode and Endless leave out the tips with these in them, which describe Classic's 5 tiers and their picks. Vault
+// Mode adds its own; Endless also leaves out the ones about the final score, which it doesn't have: see getModeTips)
 const CLASSIC_ONLY_TIP_WORDS = ["Tier 3", "Table 50", "final tier", "first four tiers", "Tier rewards", "Each tier adds"];
+const SCORE_TIP_WORDS = ["final score"];
 const VAULT_MODE_TIPS = [
   "A Vault Mode run is 3 tiers. You pick its hazards: none in the first tier, 1 of 2 in the second, then 2 of 3 in the last, both at once.",
   "In Vault Mode there are no tier rewards to pick: hand slots, the duration cap and blue balls go up by themselves.",
   `To win in Vault Mode, beat Table ${VAULT_MODE_FINAL_STAGE}.`,
   "A shop appears at the end of each of Vault Mode's first two tiers."
 ];
+// The tips that are true in this run's mode
+function getModeTips() {
+  const without = (words) => GameTips.filter((t) => !words.some((w) => t.includes(w)));
+  if (isVaultModeRun()) return without(CLASSIC_ONLY_TIP_WORDS).concat(VAULT_MODE_TIPS);
+  if (isEndlessRun()) return without([...CLASSIC_ONLY_TIP_WORDS, ...SCORE_TIP_WORDS]);
+  return GameTips;
+}
 
 function getBasePockets() {
   return [
@@ -2376,6 +2390,10 @@ const TriviaSys = {
         return this.fetchQuestions();
       }
 
+      // (3: the quiz has forgotten this token, which it does after 6 hours without a request. Dropped, so the retry below
+      // asks for a new one; until v109 it was sent again every time, and no more questions came until a reload)
+      if (data.response_code === 3) this.token = null;
+
       if (data.results) {
         let validBatch = data.results.filter((q) => this.isValid(q));
         this.questions.push(...validBatch);
@@ -2902,6 +2920,13 @@ function removeScrappedCard(mod) {
   if (mod === CardState.heldCard) CardState.heldCard = null;
   else CardState.activeCards = CardState.activeCards.filter((m) => m.id !== mod.id);
 }
+// "Gain $X if this card is removed" pays what its text says, income multiplier included, however it goes: sold, run out,
+// replaced, or banned as the New Card (v109: a ban left the multiplier out)
+function payInvestment(mod) {
+  let val = (mod.investmentValue || BaseConfig.INVESTMENT_BASE_VALUE) * DerivedState.getIncomeMultiplier();
+  addCash(val);
+  addNotification(`Gained $${val} from card removal`, "money");
+}
 function handleCardRemoval(mod, isManualScrap = false, silent = false) {
   if (!silent) {
     const modDef = CardLibrary.find((m) => m.id === mod.id);
@@ -2916,13 +2941,7 @@ function handleCardRemoval(mod, isManualScrap = false, silent = false) {
   if (!RuleState.modsScrappedThisStage) RuleState.modsScrappedThisStage = [];
   RuleState.modsScrappedThisStage.push(mod.id);
 
-  if (mod.id === "investment_mod") {
-    let mult = DerivedState.getIncomeMultiplier();
-    let baseVal = mod.investmentValue || BaseConfig.INVESTMENT_BASE_VALUE;
-    let val = baseVal * mult;
-    addCash(val);
-    addNotification(`Gained $${val} from card removal`, "money");
-  }
+  if (mod.id === "investment_mod") payInvestment(mod);
 
   if (mod.id === "crystal_mod" && isManualScrap) {
     if (RuleState.isCrystalGrowing) {
@@ -3722,101 +3741,249 @@ function ruleEffectDefaults() {
   
   };
 }
-const RuleState = {
-  ...ruleEffectDefaults(), // (the fields cards and hazards change each table: see ruleEffectDefaults)
-  // ---- (Set during play; declared here so it's clear they exist and what they start as)
-  bankedCurrency: 0, // cash earned on this table, paid out when it's won (lost on a penalty)
-  stageBluesDestroyed: 0,
-  // Spare shots lost on this table, given back when it's put back to its start with its spares (see
-  // refundSparesLostThisTable). Saved with the table.
-  sparesLostThisTable: parseInt(SaveStore.get("billiards_spares_lost_table"), 10) || 0,
-  modsScrappedThisStage: [],
-  lastRemovedModId: null,
-  replaceUsedThisStage: false,
-  banBountyClaimedThisStage: false,
-  hazardShuffledAnnouncedThisStage: false,
-  montyHallSwitched: false,
-  lastCuePos: null, // where the white / red last started (the next table keeps its own one away from there)
-  lastRedPos: null,
-  startDeal: null, // this table's starting layout, for a ban's re-deal (see redealAfterBan)
-  dealCueSpots: null, // the cue ball's starting spots the last deal kept open (see generateBaseBallConfig)
-  startDealStage: null,
-  startFire: null, // the fire this table started with (see FIRE CARRIES OVER)
-  currentStage: parseInt(SaveStore.get("billiards_stage"), 10) || 1,
-  shots: parseInt(SaveStore.get("billiards_strokes"), 10) || 0,
-  shotsRemaining:
-    SaveStore.get("billiards_shots_remaining") !== null
-      ? parseInt(SaveStore.get("billiards_shots_remaining"), 10)
-      : getStartingShots(SaveStore.get("billiards_run_mode")),
-  runEnded: SaveStore.get("billiards_run_ended") === "true",
-  runWon: SaveStore.get("billiards_run_won") === "true",
-  // (the time actually played, see RUN TIME; a run saved before this was counted starts from the old estimate)
-  runPlayMs:
-    SaveStore.get("billiards_play_time") !== null && SaveStore.get("billiards_play_time") !== undefined
-      ? parseInt(SaveStore.get("billiards_play_time"), 10) || 0
-      : Math.max(0, Date.now() - parseInt(SaveStore.get("billiards_start_time") || Date.now().toString(), 10)),
-  runSeed:
-    parseInt(SaveStore.get("billiards_run_seed"), 10) ||
-    Math.floor(Math.random() * 9999999),
-  modUsageTracker: safeParse("billiards_mod_usage", {}),
-  currentRunModTicks: safeParse("billiards_run_mod_ticks", {}),
-  tierRatioHistory: safeParse("billiards_tier_ratio_history", []),
+// ---- THE RUN'S VALUES, ONE LIST (v110): every value that belongs to a run has one line in RUN_FIELDS (or CARD_FIELDS, for
+// its cards): what a new run starts it as, and the name it's saved under, if it's saved. The rest works from those lines:
+// RuleState and CardState load from them, saveProgress and startRun save from them, and clearRunState puts a new run's
+// values back from them. (Until v109 those were four lists kept in step by hand, and values had been left out of some.)
+// - unsaved(fresh): back to fresh when the game is reopened. For what's worked out again then, or no longer matters. A
+//   value that changes what's offered, dealt or paid has to be saved, or reopening the game changes it.
+// - savedNumber, savedFlag, savedText, savedJson: saved too, under the name given.
+// fresh is a value, or a function: for a list (so every run gets its own), or a value worked out at the time.
+// Where a value needs more than that, it says so with:
+// - missing: what a save without it gets, where that isn't what a new run gets. Usually null, "not known, work it out"
+//   (see the migrate... functions): not the same thing as a new run's empty list, "none yet".
+// - neverZero: a 0 can't be right, so it counts as missing. (Everywhere else 0 is a real value: no spare shots, no cash.)
+// - toSave: what's saved, where that isn't the field itself. load: its own way of reading it.
+// Anything that can't be read counts as missing, and so does a saved null.
+function unsaved(fresh) {
+  return { fresh };
+}
+function savedNumber(key, fresh, options = {}) {
+  const read = (text) => {
+    const n = parseInt(text, 10);
+    return isNaN(n) || (options.neverZero && n === 0) ? undefined : n;
+  };
+  return { key, fresh, read, write: String, ...options };
+}
+function savedFlag(key, options = {}) {
+  return { key, fresh: false, read: (text) => text === "true", write: (v) => String(!!v), ...options };
+}
+function savedText(key, fresh, options = {}) {
+  return { key, fresh, read: (text) => text || undefined, write: (v) => v || "", ...options };
+}
+function savedJson(key, fresh, options = {}) {
+  return { key, fresh, read: () => safeParse(key, null) ?? undefined, write: (v) => JSON.stringify(v ?? null), ...options };
+}
+function valueOrResult(v) {
+  return typeof v === "function" ? v() : v;
+}
+function loadField(field) {
+  if (field.load) return field.load();
+  const text = field.key ? SaveStore.get(field.key) : null;
+  const value = text === null ? undefined : field.read(text);
+  return value !== undefined ? value : valueOrResult("missing" in field ? field.missing : field.fresh);
+}
+// What a state object starts as when the game opens: as saved, or as a new run's
+function loadFields(fields) {
+  return Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, loadField(field)]));
+}
+// A new run's values
+function freshFields(fields) {
+  return Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, valueOrResult(field.fresh)]));
+}
+// { "billiards_stage": "3", ... }: a state object's saved values, for SaveStore.writeAll
+function getFieldsToSave(fields, state) {
+  const out = {};
+  Object.entries(fields).forEach(([name, field]) => {
+    if (field.key) out[field.key] = field.write(field.toSave ? field.toSave() : state[name]);
+  });
+  return out;
+}
+// Everything saved about the run itself (the table on it is saved with it: see saveProgress)
+function getRunValuesToSave() {
+  return { ...getFieldsToSave(RUN_FIELDS, RuleState), ...getFieldsToSave(CARD_FIELDS, CardState) };
+}
 
-  totalBluesSunk: parseInt(SaveStore.get("billiards_blues"), 10) || 0,
-  blueCurrency: (() => {
-    let savedCurrency = parseInt(SaveStore.get("billiards_currency"), 10);
-    return isNaN(savedCurrency) ? BaseConfig.STARTING_CURRENCY : savedCurrency;
-  })(),
-  currencyEarnedThisRun:
-    parseInt(SaveStore.get("billiards_currency_earned"), 10) || 0,
-  currentNoScratchStreak:
-    parseInt(SaveStore.get("billiards_no_scratch_cur"), 10) || 0,
-  longestNoScratchStreak:
-    parseInt(SaveStore.get("billiards_no_scratch_max"), 10) || 0,
-  currentHoleInOneStreak:
-    parseInt(SaveStore.get("billiards_hio_cur"), 10) || 0,
-  longestHoleInOneStreak:
-    parseInt(SaveStore.get("billiards_hio_max"), 10) || 0,
-  triviaCorrectTotal:
-    parseInt(SaveStore.get("billiards_trivia_correct"), 10) || 0,
-  triviaWrongTotal:
-    parseInt(SaveStore.get("billiards_trivia_wrong"), 10) || 0,
-  bannedCards: safeParse("billiards_banned_cards", []),
+const RUN_FIELDS = {
+  // ---- The run
+  // The run's game mode, "classic" or "vault", and Vault Mode's card (see GAME MODES). Runs from before game modes are
+  // Classic.
+  runMode: savedText("billiards_run_mode", "classic"),
+  vaultModeCard: savedText("billiards_vault_card", null),
+  progression: savedText("billiards_progression", "picks", { missing: SAVED_PROGRESSION }),
+  runSeed: savedNumber("billiards_run_seed", () => Math.floor(Math.random() * 9999999), { neverZero: true }),
+  currentStage: savedNumber("billiards_stage", 1, { neverZero: true }),
+  runEnded: savedFlag("billiards_run_ended"),
+  runWon: savedFlag("billiards_run_won"),
+  finalScore: savedNumber("billiards_final_score", 0),
+  // (the time actually played, see RUN TIME; a run saved before this was counted starts from the old estimate)
+  runPlayMs: savedNumber("billiards_play_time", 0, {
+    missing: () => Math.max(0, Date.now() - parseInt(SaveStore.get("billiards_start_time") || Date.now().toString(), 10)),
+    toSave: () => Math.round(getRunPlayMs())
+  }),
+  shots: savedNumber("billiards_strokes", 0),
+  shotsRemaining: savedNumber("billiards_shots_remaining", () => BaseConfig.STARTING_SHOTS, {
+    missing: () => getStartingShots(SaveStore.get("billiards_run_mode"))
+  }),
+  // (a save from before this was kept: whether it has fewer spare shots than it started with)
+  hasLostSpareThisRun: savedFlag("billiards_lost_spare", {
+    missing: () => loadField(RUN_FIELDS.shotsRemaining) < getStartingShots(SaveStore.get("billiards_run_mode"))
+  }),
+  modUsageTracker: savedJson("billiards_mod_usage", () => ({})),
+  currentRunModTicks: savedJson("billiards_run_mod_ticks", () => ({})),
+  tierRatioHistory: savedJson("billiards_tier_ratio_history", () => []),
+  currentNoScratchStreak: savedNumber("billiards_no_scratch_cur", 0),
+  longestNoScratchStreak: savedNumber("billiards_no_scratch_max", 0),
+  currentHoleInOneStreak: savedNumber("billiards_hio_cur", 0),
+  longestHoleInOneStreak: savedNumber("billiards_hio_max", 0),
+  triviaCorrectTotal: savedNumber("billiards_trivia_correct", 0),
+  triviaWrongTotal: savedNumber("billiards_trivia_wrong", 0),
+  totalBluesSunk: savedNumber("billiards_blues", 0),
+  tierBluesDestroyed: savedNumber("billiards_tier_blues", 0), // (see BLUE BALL QUOTA)
+  // The shuffles left this tier ("You may shuffle the table"). They're the tier's, not the card's: selling the card and
+  // getting it again doesn't refill them. (A new name since v112, when they became the tier's: a save from before counted
+  // what was left on its table, and starts with a full tier's.)
+  shufflesRemaining: savedNumber("billiards_tier_shuffles", () => BaseConfig.SHUFFLES_PER_TIER),
+
+  // ---- Cash, and what the hand can hold
+  blueCurrency: savedNumber("billiards_currency", () => BaseConfig.STARTING_CURRENCY),
+  currencyEarnedThisRun: savedNumber("billiards_currency_earned", 0),
+  // what the "raise your cash cap" Ban Me card added to the cash cap this run (see ban_for_cash_cap, getCashCap)
+  cashCapBonus: savedNumber("billiards_cash_cap_bonus", 0),
+  handSize: savedNumber("billiards_hand_size", () => BaseConfig.START_HAND_SIZE, {
+    missing: SAVED_PROGRESSION === "legacy" ? 5 : BaseConfig.START_HAND_SIZE,
+    neverZero: true
+  }),
+  durationCap: savedNumber("billiards_duration_cap", () => BaseConfig.START_DURATION_CAP, { neverZero: true }),
+  // ("none": the slot is still locked until the Tier 3 pick, see STASH ABILITIES. Runs from before tier picks have the
+  // old, unlocked Stash.)
+  stashAbility: savedText("billiards_stash_ability", "none", { missing: SAVED_PROGRESSION === "legacy" ? "stash" : "none" }),
+  // The tier rewards left in the bag, a copy per entry (null: a full bag). See THE TIER REWARD BAG.
+  tierOfferBag: savedJson("billiards_tier_offer_bag", null),
+  // The Sponge's claim on a tier: { tier, cardId } of the card that first soaked up a table this tier (see isSpongeSoaking)
+  spongeClaim: savedJson("billiards_sponge_claim", null),
+
+  // ---- Cards that left, and what cards count up over the run
+  bannedCards: savedJson("billiards_banned_cards", () => []),
+  // What "Ban this to gain $X" paid out when it was banned, shown in the banned-cards list (by card id)
+  bannedCardValues: savedJson("billiards_banned_card_values", () => ({})),
   // Destroyed cards (see DESTROYED CARDS): skipped New Cards under the "Skipped cards are destroyed" hazard, and the
   // cards The Shredder destroyed. Like banned cards, they are GONE:
   // no card pool may ever offer them again (New Card draws, choose-a-card menus, the shop, the 8 ball's reward, the
   // card-shuffle hazard, "replace your hand"...). "Skipped" means ONLY the New Card left undecided when the table
   // ends (the "Skip & destroy" button); the cards you don't pick from a choose-a-card menu are not skipped.
-  deletedMods: safeParse("billiards_deleted_mods", []),
+  deletedMods: savedJson("billiards_deleted_mods", () => []),
+  // The card removed last, and every card removed on this table: not offered again straight away. (Saved since v110:
+  // reopening the game forgot them, which changed the cards offered next.)
+  lastRemovedModId: savedText("billiards_last_removed_card", null),
+  modsScrappedThisStage: savedJson("billiards_removed_this_table", () => []),
+  extraBanSlots: savedNumber("billiards_extra_ban_slots", 0),
+  banForMoneyGlobalValue: savedNumber("billiards_ban_money_val", () => BaseConfig.BAN_FOR_MONEY_BASE_VALUE, { neverZero: true }),
+  isCrystalGrowing: savedFlag("billiards_crystal_growing"),
+  crystalValue: savedNumber("billiards_crystal_value", 0),
+  crystalSize: savedNumber("billiards_crystal_size", () => BaseConfig.CRYSTAL_MIN_SIZE, { neverZero: true }),
 
-  runHazards: safeParse("billiards_run_hazards", []),
-  bannedHazards: safeParse("billiards_banned_hazards", []),
+  // ---- Hazards
+  runHazards: savedJson("billiards_run_hazards", () => []),
+  bannedHazards: savedJson("billiards_banned_hazards", () => []),
   // Every hazard rolled this run, in order, banned ones included (bans don't take them off this list). The final tier
   // draws from it, so each of its slots keeps its hazard after a ban and shows as "(banned)". (Older saves: rebuilt
   // from the run's hazards plus the banned ones.)
-  rolledHazards: safeParse("billiards_rolled_hazards", null),
+  rolledHazards: savedJson("billiards_rolled_hazards", () => [], { missing: null }),
   // Each lap's own hazards, as they were rolled: { [lap number]: [ids] } (Classic and Vault Mode: all Lap 1's), for the
   // shop's Hazards list in Endless (see THE RUN'S LISTS). v108; older saves: rebuilt, see migrateLapHazardLog.
-  lapHazardLog: safeParse("billiards_lap_hazard_log", null),
-  // This table's holes ("Blue balls become holes"): [{ x, y, radius, isSquare }]. Made when the table is dealt, kept
-  // for the rest of the table (resets included), saved with the table. See BLUE HOLES.
-  tableHoles: safeParse("billiards_table_holes", []),
+  lapHazardLog: savedJson("billiards_lap_hazard_log", () => ({}), { missing: null }),
   // Hazards whose slot on this table is empty because they're banned, shown as "Hazard: <name> (banned)": for the rest
   // of the tier in tiers 2-4, per table in the final tier
-  bannedHazardSlots: safeParse("billiards_banned_hazard_slots", []),
-  tableHazards: loadTableHazards(), // (the table's hazard slots: see THE TABLE'S HAZARDS)
-  previewedNextHazards: safeParse("billiards_preview_hazards", null),
+  bannedHazardSlots: savedJson("billiards_banned_hazard_slots", () => []),
+  // (the table's hazard slots: see THE TABLE'S HAZARDS)
+  tableHazards: savedJson("billiards_table_hazards", () => padTableHazards([]), { load: loadTableHazards, toSave: getRolledHazards }),
+  previewedNextHazards: savedJson("billiards_preview_hazards", null),
+  previewedNextHazard: savedText("billiards_preview_hazard", null),
   // (Vault Mode: the hazards this tier's screen offers to pick from. Not saved: rolled again the same, see
   // getVaultHazardOffers)
-  vaultHazardOffers: [],
-  hazardShuffle: safeParse("billiards_hazard_shuffle", null),
-  previewedNextHazard: SaveStore.get("billiards_preview_hazard") || null,
-  eightBallTableForTier: SaveStore.get("billiards_eight_ball_table")
-    ? parseInt(SaveStore.get("billiards_eight_ball_table"), 10)
-    : null,
+  vaultHazardOffers: unsaved(() => []),
+  hazardShuffle: savedJson("billiards_hazard_shuffle", null),
+  lastActiveHazardId: savedText("billiards_last_hazard", null),
+  lastActiveHazardIds: savedJson("billiards_last_hazards", () => [], { missing: null }), // (null: see getLastHazards)
+  // (a new run's colour is rolled from the run's seed, once it has one: see rollColorTaxColor)
+  colorTaxHazardColor: savedText("billiards_color_tax", null),
+  // Endless: the run's permanent hazards, oldest first, on every table (see PERMANENT HAZARDS). Null until worked out for
+  // a save from before them (see migratePermanentHazards).
+  permanentHazards: savedJson("billiards_permanent_hazards", () => [], { missing: null }),
 
-  currentStageShots:
-    parseInt(SaveStore.get("billiards_stage_shots"), 10) || 0,
+  // ---- Endless (see ENDLESS): the lap perks picked so far (an id per pick), whether a drawback disabled the bonus slot
+  // (v40-v49 had drawbacks: a run from then can still have it), where this lap's hazards start in rolledHazards, the
+  // lap start already started (see startNewLap), the Endless best from before the run (the left rail's "Best" and the
+  // end screen's "New best!")
+  lapPerks: savedJson("billiards_lap_perks", () => []),
+  bonusSlotDisabled: savedFlag("billiards_bonus_disabled"),
+  lapHazardStart: savedNumber("billiards_lap_hazard_start", 0),
+  lapStartedAt: savedNumber("billiards_lap_started", 0),
+  endlessBestAtStart: savedNumber("billiards_endless_best_start", 0),
+  // A won Classic run carried on with "Keep going" (its Lap 1 was that Classic run), and the play time it had when it
+  // did, already counted in the lifetime stats (see keepGoingIntoEndless)
+  endlessFromClassic: savedFlag("billiards_endless_from_classic"),
+  keepGoingPlayMs: savedNumber("billiards_keep_going_ms", 0),
+
+  // ---- The shop, and the tier's 8 ball
+  isShopActive: savedFlag("billiards_shop_active"),
+  isShopNext: savedFlag("billiards_shop_next"),
+  eightBallTableForTier: savedNumber("billiards_eight_ball_table", null),
+
+  // ---- This table: what's been done on it so far
+  currentStageShots: savedNumber("billiards_stage_shots", 0),
+  // Cash earned on this table, paid out when it's won (lost on a penalty), and the blue balls destroyed on it. (Saved since
+  // v111: reopening the game lost them, with the blues still gone from the table.)
+  bankedCurrency: savedNumber("billiards_banked_cash", 0),
+  stageBluesDestroyed: savedNumber("billiards_table_blues", 0),
+  // Spare shots lost on this table, given back when it's put back to its start with its spares (see
+  // refundSparesLostThisTable)
+  sparesLostThisTable: savedNumber("billiards_spares_lost_table", 0),
+  freeShotUsedThisStage: savedFlag("billiards_free_shot_used"),
+  hasTakenFirstShotThisStage: savedFlag("billiards_first_shot_taken"),
+  // ("Red ball acts as cue" and "Blue balls also act as target balls": the table's first shot is over, see
+  // endFirstShotRoles)
+  redIsCueConsumed: savedFlag("billiards_red_is_cue_consumed"),
+  // ("The first time white hits red, earn $X": paid on this table. What it paid is in bankedCurrency, so the two are saved
+  // and cleared together: one without the other would pay it twice, or never.)
+  banBountyClaimedThisStage: savedFlag("billiards_bounty_claimed"),
+  // (the fine for empty slots has been charged for this table. A save from before v111 doesn't say, but a table it's
+  // saved on was charged as it was dealt.)
+  slotTaxAppliedThisStage: savedFlag("billiards_slot_fine_charged", {
+    missing: () => SaveStore.get("billiards_saved_state_exists") === "true"
+  }),
+  // (Magic bullet card: it's been fired on this attempt at the table, see fireMagicBullet)
+  magicBulletFired: savedFlag("billiards_magic_bullet_fired"),
+  // (Orbit bullets card: lanes whose bullet a mine used up on this attempt at the table, see ORBIT BULLETS)
+  orbitLanesUsed: savedJson("billiards_orbit_lanes_used", () => []),
+  // Ball in hand card: the cue ball has been placed on one of the spots this table (see isCuePlacementPending)
+  cueBallPlacedThisStage: savedFlag("billiards_cue_placed"),
+  // Locked pockets: they're open on this attempt at the table (its first shot is over, see the hazard). During play
+  // PhysicsState.isTargetUnlocked says so; this is what was saved of it.
+  pocketsUnlocked: savedFlag("billiards_pockets_unlocked", { toSave: () => PhysicsState.isTargetUnlocked }),
+  // (this table's trick shot has been rewarded: once a table, whatever resets it, saved with it. trickShotReasons: what
+  // made it one, named under the HUD's trick badge, see TRICK SHOT NAMES)
+  trickShotRewardedThisStage: savedFlag("billiards_trick_done"),
+  trickShotReasons: savedJson("billiards_trick_why", () => []),
+  calledPocket: savedJson("billiards_called_pocket", null),
+  callShotConsumedThisStage: savedFlag("billiards_call_shot_consumed"),
+  // (this table's targets sunk so far, and what's been settled: see TARGETS PER TABLE)
+  targetsSunk: savedNumber("billiards_targets_sunk", 0),
+  tableTargets: savedJson("billiards_table_targets", null), // ({ stage, needed }: see TARGETS PER TABLE)
+  altWinCountedThisTable: savedFlag("billiards_alt_win_counted"),
+  eightBallSunkThisTable: savedFlag("billiards_eight_sunk"),
+  triviaDoneThisTable: savedFlag("billiards_trivia_done"),
+  montyHallResolved: savedFlag("billiards_monty_done"),
+  montyHallSwitched: unsaved(false),
+  currentTrivia: savedJson("billiards_current_trivia", null),
+  winType: unsaved(null),
+  currentTip: unsaved(null),
+  replaceUsedThisStage: unsaved(false),
+  scrapUsedThisStage: unsaved(false),
+  pauseUsedThisStage: unsaved(false),
+  hazardShuffledAnnouncedThisStage: unsaved(false),
+  pendingMissBlues: unsaved(0),
   // ---- COLOR vs ROLE (read before checking a ball's color). A ball's label ("white", "red", "blue", "black") is its
   // BODY COLOR; its ROLE is what it does on this table: the cue (playerRoles), a target (targetRoles), or a penalty
   // ball (penaltyRoles). Cards like "Red ball acts as cue" and "Blue balls also act as target balls" move roles between
@@ -3824,121 +3991,30 @@ const RuleState = {
   // (as wall cards, ball in hand, lightning, heavy balls and repulsion do); only when it names a COLOR ("White ball is
   // a turret", "Red ball is tied to a clothesline", "a red ball must touch a white ball") check b.label. On screen,
   // roles are the marks inside the balls (see drawRoleMark), never their color.
-  penaltyRoles: ["blue"],
-  // (this table's trick shot has been rewarded: once a table, whatever resets it, saved with it. trickShotReasons: what
-  // made it one, named under the HUD's trick badge, see TRICK SHOT NAMES)
-  trickShotRewardedThisStage: SaveStore.get("billiards_trick_done") === "true",
-  trickShotReasons: safeParse("billiards_trick_why", []),
-  winType: null,
-  currentTip: null,
+  // (worked out each time cards are applied, see applyCardEffects; the other two are in ruleEffectDefaults)
+  penaltyRoles: unsaved(() => ["blue"]),
 
-  isShopActive: SaveStore.get("billiards_shop_active") === "true",
-  isShopNext: SaveStore.get("billiards_shop_next") === "true",
-  hasLostSpareThisRun:
-    SaveStore.get("billiards_lost_spare") !== null
-      ? SaveStore.get("billiards_lost_spare") === "true"
-      : (SaveStore.get("billiards_shots_remaining") !== null
-          ? parseInt(SaveStore.get("billiards_shots_remaining"), 10)
-          : getStartingShots(SaveStore.get("billiards_run_mode"))) < getStartingShots(SaveStore.get("billiards_run_mode")),
+  // ---- This table: how it was dealt
+  // This table's holes ("Blue balls become holes"): [{ x, y, radius, isSquare }]. Made when the table is dealt, kept
+  // for the rest of the table (resets included), saved with the table. See BLUE HOLES.
+  tableHoles: savedJson("billiards_table_holes", () => []),
+  // Where the white / red last started (the next table keeps its own one away from there). (Saved since v110: reopening
+  // the game before a table was dealt could deal it differently.)
+  lastCuePos: savedJson("billiards_last_cue_pos", null),
+  lastRedPos: savedJson("billiards_last_red_pos", null),
+  carriedFire: savedJson("billiards_carried_scorch", null), // (see FIRE CARRIES OVER and FIRE SEQUINS)
+  // (these three are saved together, as "billiards_start_deal", and put back with the table: see saveProgress)
+  startDeal: unsaved(null), // this table's starting layout, for a ban's re-deal (see redealAfterBan)
+  startDealStage: unsaved(null),
+  startFire: unsaved(null), // the fire this table started with (see FIRE CARRIES OVER)
+  dealCueSpots: unsaved(null) // the cue ball's starting spots the last deal kept open (see generateBaseBallConfig)
+};
 
-  scrapUsedThisStage: false,
-  freeShotUsedThisStage:
-    SaveStore.get("billiards_free_shot_used") === "true",
-  shufflesRemaining: (() => {
-    let savedShuffles = parseInt(
-      SaveStore.get("billiards_shuffles_left"),
-      10
-    );
-    return isNaN(savedShuffles) ? 2 : savedShuffles;
-  })(),
-  hasTakenFirstShotThisStage:
-    SaveStore.get("billiards_first_shot_taken") === "true",
-  // (Magic bullet card: it's been fired on this attempt at the table, see fireMagicBullet)
-  magicBulletFired: SaveStore.get("billiards_magic_bullet_fired") === "true",
-  // (Orbit bullets card: lanes whose bullet a mine used up on this attempt at the table, see ORBIT BULLETS)
-  orbitLanesUsed: safeParse("billiards_orbit_lanes_used", []),
-  progression: SAVED_PROGRESSION,
-  handSize:
-    parseInt(SaveStore.get("billiards_hand_size"), 10) ||
-    (SAVED_PROGRESSION === "legacy" ? 5 : 3),
-  durationCap: parseInt(SaveStore.get("billiards_duration_cap"), 10) || 5,
-  // The run's game mode, "classic" or "vault", and Vault Mode's card (see GAME MODES). Runs from before game modes are
-  // Classic.
-  runMode: SaveStore.get("billiards_run_mode") || "classic",
-  vaultModeCard: SaveStore.get("billiards_vault_card") || null,
-  // ("none": the slot is still locked, see STASH ABILITIES. Runs from before tier picks have the old, unlocked Stash.)
-  stashAbility:
-    SaveStore.get("billiards_stash_ability") || (SAVED_PROGRESSION === "legacy" ? "stash" : "none"),
-  // The tier rewards left in the bag, a copy per entry (null: a full bag). See THE TIER REWARD BAG.
-  tierOfferBag: safeParse("billiards_tier_offer_bag", null),
-  // The Sponge's claim on a tier: { tier, cardId } of the card that first soaked up a table this tier (see isSpongeSoaking)
-  spongeClaim: safeParse("billiards_sponge_claim", null),
-  // ---- Endless (see ENDLESS): the lap perks picked so far (an id per pick), whether a drawback disabled the bonus slot
-  // (v40-v49 had drawbacks: a run from then can still have it), where this lap's hazards start in rolledHazards, the
-  // lap start already started (see startNewLap), the Endless best from before the run (the left rail's "Best" and the
-  // end screen's "New best!")
-  lapPerks: safeParse("billiards_lap_perks", []),
-  bonusSlotDisabled: SaveStore.get("billiards_bonus_disabled") === "true",
-  lapHazardStart: parseInt(SaveStore.get("billiards_lap_hazard_start"), 10) || 0,
-  lapStartedAt: parseInt(SaveStore.get("billiards_lap_started"), 10) || 0,
-  endlessBestAtStart: parseInt(SaveStore.get("billiards_endless_best_start"), 10) || 0,
-  // A won Classic run carried on with "Keep going" (its Lap 1 was that Classic run), and the play time it had when it
-  // did, already counted in the lifetime stats (see keepGoingIntoEndless)
-  endlessFromClassic: SaveStore.get("billiards_endless_from_classic") === "true",
-  keepGoingPlayMs: parseInt(SaveStore.get("billiards_keep_going_ms"), 10) || 0,
-  // Endless: the run's permanent hazards, oldest first, on every table (see PERMANENT HAZARDS). Null until worked out for
-  // a save from before them (see migratePermanentHazards).
-  permanentHazards: safeParse("billiards_permanent_hazards", null),
+const RuleState = {
+  ...ruleEffectDefaults(), // (the fields cards and hazards change each table: see ruleEffectDefaults)
+  ...loadFields(RUN_FIELDS), // (everything else about the run: see THE RUN'S VALUES, ONE LIST)
   // (v50-v94's per-tier extra hazards: only read, to turn them into permanent ones, see migratePermanentHazards)
-  tierExtraHazards: safeParse("billiards_tier_extra_hazards", null),
-  // Locked pockets: they're open on this attempt at the table (its first shot is over, see the hazard)
-  pocketsUnlocked: SaveStore.get("billiards_pockets_unlocked") === "true",
-  // Ball in hand card: the cue ball has been placed on one of the spots this table (see isCuePlacementPending)
-  cueBallPlacedThisStage: SaveStore.get("billiards_cue_placed") === "true",
-  pauseUsedThisStage: false,
-
-  isCrystalGrowing:
-    SaveStore.get("billiards_crystal_growing") === "true",
-  crystalValue:
-    parseInt(SaveStore.get("billiards_crystal_value"), 10) || 0,
-  crystalSize:
-    parseInt(SaveStore.get("billiards_crystal_size"), 10) ||
-    BaseConfig.CRYSTAL_MIN_SIZE,
-
-  banForMoneyGlobalValue:
-    parseInt(SaveStore.get("billiards_ban_money_val"), 10) ||
-    BaseConfig.BAN_FOR_MONEY_BASE_VALUE,
-  // What "Ban this to gain $X" paid out when it was banned, shown in the banned-cards list (by card id)
-  bannedCardValues: safeParse("billiards_banned_card_values", {}),
-
-  redIsCueConsumed:
-    SaveStore.get("billiards_red_is_cue_consumed") === "true",
-
-  lastActiveHazardId: SaveStore.get("billiards_last_hazard") || null,
-  lastActiveHazardIds: safeParse("billiards_last_hazards", null),
-
-  finalScore: parseInt(SaveStore.get("billiards_final_score"), 10) || 0,
-  calledPocket: safeParse("billiards_called_pocket", null),
-  // (this table's targets sunk so far, and what's been settled: see TARGETS PER TABLE)
-  targetsSunk: parseInt(SaveStore.get("billiards_targets_sunk"), 10) || 0,
-  tierBluesDestroyed: parseInt(SaveStore.get("billiards_tier_blues"), 10) || 0, // (see BLUE BALL QUOTA)
-  tableTargets: safeParse("billiards_table_targets", null), // ({ stage, needed }: see TARGETS PER TABLE)
-  altWinCountedThisTable: SaveStore.get("billiards_alt_win_counted") === "true",
-  eightBallSunkThisTable: SaveStore.get("billiards_eight_sunk") === "true",
-  triviaDoneThisTable: SaveStore.get("billiards_trivia_done") === "true",
-  montyHallResolved: SaveStore.get("billiards_monty_done") === "true",
-  callShotConsumedThisStage:
-    SaveStore.get("billiards_call_shot_consumed") === "true",
-  slotTaxAppliedThisStage: false,
-  currentTrivia: safeParse("billiards_current_trivia", null),
-  carriedFire: safeParse("billiards_carried_scorch", null), // (see FIRE CARRIES OVER and FIRE SEQUINS)
-  // (a new run's colour is rolled just below, from the run's seed: see rollColorTaxColor)
-  colorTaxHazardColor: SaveStore.get("billiards_color_tax") || null,
-  extraBanSlots:
-    parseInt(SaveStore.get("billiards_extra_ban_slots"), 10) || 0,
-  // what the "raise your cash cap" Ban Me card added to the cash cap this run (see ban_for_cash_cap, getCashCap)
-  cashCapBonus: parseInt(SaveStore.get("billiards_cash_cap_bonus"), 10) || 0,
-  pendingMissBlues: 0
+  tierExtraHazards: safeParse("billiards_tier_extra_hazards", null)
 };
 // ---- The "Must have a <colour> card or cash is halved" hazard's colour: one of every card colour, white (Ban Me)
 // included, rolled once per run from the run's seed, so it's the same however often the game is reopened. The one place
@@ -3971,6 +4047,7 @@ const UIState = {
   dragHistory: [],
   smoothedDragPos: { x: 0, y: 0 },
   isPointerDown: false,
+  tablePointerId: null, // the finger on the table (see ONE FINGER AT A TIME), null when there's none
   hasStarted: false,
   isTableFrozen: true,
   isTransitioning: false,
@@ -4077,19 +4154,24 @@ const PhysicsState = {
 };
 
 
+// The run's cards (see THE RUN'S VALUES, ONE LIST)
+const CARD_FIELDS = {
+  activeCards: savedJson("billiards_active_mods", () => []),
+  pendingCards: savedJson("billiards_pending_mods", () => []),
+  proposedCard: savedJson("billiards_proposed_mod", null),
+  heldCard: savedJson("billiards_held_mod", null),
+  shopMods: savedJson("billiards_shop_mods", () => []),
+  // (a card choice earned by the winning trick shot, given when the next table's card is drawn)
+  comboChoicePending: savedFlag("billiards_combo_choice_pending"),
+  pendingMutation: unsaved(null), // the card-shuffle hazard's pending change, shown on the table setup screen
+  lingeringCategoryFilter: unsaved(null),
+  lingeringMaxNewMods: unsaved(false),
+  lingeringEmptySlotChoices: unsaved(false),
+  lingeringNewColorFilter: unsaved(false)
+};
 const CardState = {
-  pendingMutation: null, // the card-shuffle hazard's pending change, shown on the table setup screen
-  activeCards: safeParse("billiards_active_mods", []),
-  pendingCards: safeParse("billiards_pending_mods", []),
-  proposedCard: safeParse("billiards_proposed_mod", null),
-  heldCard: safeParse("billiards_held_mod", null),
-  shopMods: safeParse("billiards_shop_mods", []),
-  comboChoicePending: SaveStore.get("billiards_combo_choice_pending") === "true",
-  isRestored: SaveStore.get("billiards_saved_state_exists") === "true",
-  lingeringCategoryFilter: null,
-  lingeringMaxNewMods: false,
-  lingeringEmptySlotChoices: false,
-  lingeringNewColorFilter: false
+  ...loadFields(CARD_FIELDS),
+  isRestored: SaveStore.get("billiards_saved_state_exists") === "true" // (the game was reopened on a saved table, until it's rebuilt)
 };
 
 function checkCardActive(modId, options = {}) {
@@ -4536,14 +4618,7 @@ const CardLibrary = [
       // The table goes back to its starting point only if it's still in play (performBan re-deals it, with the new
       // hand's effects); spare shots used on it come back with it. A ban after the table is won changes nothing on
       // the table, so nothing comes back.
-      if (isTableInPlay()) {
-        refundSparesLostThisTable();
-        RuleState.currentStageShots = 0;
-        RuleState.bankedCurrency = 0;
-        RuleState.stageBluesDestroyed = 0;
-        RuleState.banBountyClaimedThisStage = false;
-        RuleState.redIsCueConsumed = false;
-      }
+      if (isTableInPlay()) returnTableShots(); // (the rest is performBan's reset: see STARTING A TABLE OVER)
 
       PhysicsState.shotInFlight = false;
 
@@ -4749,8 +4824,8 @@ const CardLibrary = [
   {
     id: "table_reshuffle",
     category: "utility",
-    title: "You may shuffle the table layout before starting",
-    description: "Adds a button which allows you to reshuffle the positions of everything up to 2 times before your first shot.",
+    title: `You may shuffle the table before starting, ${BaseConfig.SHUFFLES_PER_TIER} times per tier`,
+    description: `Adds a button which reshuffles the positions of everything before your first shot. You get ${BaseConfig.SHUFFLES_PER_TIER} shuffles for the whole tier, to use on any of its tables. The count starts over every new tier.`,
     execute: () => {}
   },
   {
@@ -4885,7 +4960,7 @@ const CardLibrary = [
     id: "thick_aim",
     category: "utility",
     title: "Aiming line is enhanced",
-    description: "Some additional help lining up shots.",
+    description: "Some additional help lining up shots. The extra line is as long as the first table, corner to corner: it doesn't grow as the tables do.",
     execute: () => (RuleState.isThickAim = true)
   },
   {
@@ -6112,272 +6187,26 @@ function saveProgress(force = false) {
   if (UIState.isMainMenu) return;
 
   try {
-    // Everything is collected here and written in one step at the end (see SaveStore)
-    const out = {};
+    // Everything is collected here and written in one step at the end (see SaveStore): the run's values (see THE RUN'S
+    // VALUES, ONE LIST), then the table
+    const out = getRunValuesToSave();
     const put = (key, value) => {
-      out[key] = String(value);
+      out[key] = JSON.stringify(value);
     };
-    put("billiards_banned_card_values", JSON.stringify(RuleState.bannedCardValues || {}));
-    put("billiards_rolled_hazards", JSON.stringify(RuleState.rolledHazards || null));
-    put("billiards_lap_hazard_log", JSON.stringify(RuleState.lapHazardLog || null));
-    put("billiards_table_holes", JSON.stringify(RuleState.tableHoles || []));
-    put("billiards_banned_hazard_slots", JSON.stringify(RuleState.bannedHazardSlots || []));
+    put("billiards_saved_state_exists", true); // (there's a table to go back to)
 
-    put("billiards_stage", RuleState.currentStage.toString());
-    put("billiards_strokes", RuleState.shots.toString());
-    put(
-      "billiards_stage_shots",
-      (RuleState.currentStageShots || 0).toString()
-    );
-    put(
-      "billiards_free_shot_used",
-      (!!RuleState.freeShotUsedThisStage).toString()
-    );
-    put(
-      "billiards_shuffles_left",
-      (RuleState.shufflesRemaining ?? 2).toString()
-    );
-    put(
-      "billiards_first_shot_taken",
-      (!!RuleState.hasTakenFirstShotThisStage).toString()
-    );
-    put("billiards_magic_bullet_fired", (!!RuleState.magicBulletFired).toString());
-    put("billiards_orbit_lanes_used", JSON.stringify(RuleState.orbitLanesUsed || []));
-    put("billiards_cue_placed", (!!RuleState.cueBallPlacedThisStage).toString());
-    put("billiards_targets_sunk", String(RuleState.targetsSunk || 0)); // (see TARGETS PER TABLE)
-    put("billiards_tier_blues", String(RuleState.tierBluesDestroyed || 0)); // (see BLUE BALL QUOTA)
-    put("billiards_table_targets", JSON.stringify(RuleState.tableTargets || null));
-    put("billiards_alt_win_counted", (!!RuleState.altWinCountedThisTable).toString());
-    put("billiards_eight_sunk", (!!RuleState.eightBallSunkThisTable).toString());
-    put("billiards_trivia_done", (!!RuleState.triviaDoneThisTable).toString());
-    put("billiards_trick_done", (!!RuleState.trickShotRewardedThisStage).toString()); // (once a table: see TRICK SHOT)
-    put("billiards_trick_why", JSON.stringify(RuleState.trickShotReasons || []));
-    put("billiards_monty_done", (!!RuleState.montyHallResolved).toString());
-    put("billiards_progression", RuleState.progression);
-    put("billiards_run_mode", RuleState.runMode || "classic");
-    put("billiards_vault_card", RuleState.vaultModeCard || "");
-    put("billiards_hand_size", String(RuleState.handSize));
-    put("billiards_duration_cap", String(RuleState.durationCap));
-    put("billiards_stash_ability", RuleState.stashAbility || "none");
-    put("billiards_tier_offer_bag", JSON.stringify(RuleState.tierOfferBag || null));
-    put("billiards_sponge_claim", JSON.stringify(RuleState.spongeClaim || null));
-    put("billiards_lap_perks", JSON.stringify(RuleState.lapPerks || []));
-    put("billiards_bonus_disabled", String(!!RuleState.bonusSlotDisabled));
-    put("billiards_lap_hazard_start", String(RuleState.lapHazardStart || 0));
-    put("billiards_lap_started", String(RuleState.lapStartedAt || 0));
-    put("billiards_endless_best_start", String(RuleState.endlessBestAtStart || 0));
-    put("billiards_endless_from_classic", String(!!RuleState.endlessFromClassic));
-    put("billiards_keep_going_ms", String(RuleState.keepGoingPlayMs || 0));
-    put("billiards_permanent_hazards", JSON.stringify(RuleState.permanentHazards || []));
-    put("billiards_pockets_unlocked", String(!!PhysicsState.isTargetUnlocked));
-    put(
-      "billiards_extra_ban_slots",
-      (RuleState.extraBanSlots || 0).toString()
-    );
-    put("billiards_cash_cap_bonus", String(RuleState.cashCapBonus || 0));
-    put(
-      "billiards_shots_remaining",
-      RuleState.shotsRemaining.toString()
-    );
-    put("billiards_run_ended", RuleState.runEnded.toString());
-    put("billiards_run_won", RuleState.runWon.toString());
-    put("billiards_run_seed", RuleState.runSeed.toString());
-    put("billiards_play_time", Math.round(getRunPlayMs()).toString());
-    put("billiards_spares_lost_table", String(RuleState.sparesLostThisTable || 0));
-    put(
-      "billiards_mod_usage",
-      JSON.stringify(RuleState.modUsageTracker) || "{}"
-    );
-    put(
-      "billiards_run_mod_ticks",
-      JSON.stringify(RuleState.currentRunModTicks) || "{}"
-    );
-    put(
-      "billiards_tier_ratio_history",
-      JSON.stringify(RuleState.tierRatioHistory) || "[]"
-    );
-    put(
-      "billiards_blues",
-      RuleState.totalBluesSunk.toString()
-    );
-    put(
-      "billiards_currency",
-      RuleState.blueCurrency.toString()
-    );
-    put(
-      "billiards_currency_earned",
-      RuleState.currencyEarnedThisRun.toString()
-    );
-    put(
-      "billiards_no_scratch_cur",
-      RuleState.currentNoScratchStreak.toString()
-    );
-    put(
-      "billiards_no_scratch_max",
-      RuleState.longestNoScratchStreak.toString()
-    );
-    put(
-      "billiards_hio_cur",
-      RuleState.currentHoleInOneStreak.toString()
-    );
-    put(
-      "billiards_hio_max",
-      RuleState.longestHoleInOneStreak.toString()
-    );
-    put(
-      "billiards_trivia_correct",
-      RuleState.triviaCorrectTotal.toString()
-    );
-    put(
-      "billiards_trivia_wrong",
-      RuleState.triviaWrongTotal.toString()
-    );
-    put(
-      "billiards_banned_cards",
-      JSON.stringify(RuleState.bannedCards)
-    );
-    put(
-      "billiards_deleted_mods",
-      JSON.stringify(RuleState.deletedMods)
-    );
-
-    put(
-      "billiards_active_mods",
-      JSON.stringify(CardState.activeCards) || "[]"
-    );
-    put(
-      "billiards_pending_mods",
-      JSON.stringify(CardState.pendingCards) || "[]"
-    );
-    put(
-      "billiards_proposed_mod",
-      JSON.stringify(CardState.proposedCard) || "null"
-    );
-    put(
-      "billiards_held_mod",
-      JSON.stringify(CardState.heldCard) || "null"
-    );
-    // (a card choice earned by the winning trick shot, given when the next table's card is drawn)
-    put(
-      "billiards_combo_choice_pending",
-      CardState.comboChoicePending ? "true" : "false"
-    );
-    put(
-      "billiards_shop_mods",
-      JSON.stringify(CardState.shopMods) || "[]"
-    );
-    put(
-      "billiards_shop_next",
-      RuleState.isShopNext.toString()
-    );
-    put(
-      "billiards_shop_active",
-      RuleState.isShopActive.toString()
-    );
-    put(
-      "billiards_lost_spare",
-      RuleState.hasLostSpareThisRun.toString()
-    );
-    put("billiards_saved_state_exists", "true");
-
-    put(
-      "billiards_run_hazards",
-      JSON.stringify(RuleState.runHazards)
-    );
-    put(
-      "billiards_banned_hazards",
-      JSON.stringify(RuleState.bannedHazards)
-    );
-    put("billiards_table_hazards", JSON.stringify(getRolledHazards())); // (see loadTableHazards)
-    put("billiards_preview_hazards", JSON.stringify(RuleState.previewedNextHazards || null));
-    put("billiards_hazard_shuffle", JSON.stringify(RuleState.hazardShuffle || null));
-    put(
-      "billiards_preview_hazard",
-      RuleState.previewedNextHazard || ""
-    );
-    put(
-      "billiards_eight_ball_table",
-      RuleState.eightBallTableForTier === null
-        ? ""
-        : RuleState.eightBallTableForTier.toString()
-    );
-
-    put(
-      "billiards_crystal_growing",
-      RuleState.isCrystalGrowing.toString()
-    );
-    put(
-      "billiards_crystal_value",
-      RuleState.crystalValue.toString()
-    );
-    put(
-      "billiards_crystal_size",
-      RuleState.crystalSize.toString()
-    );
-    put(
-      "billiards_ban_money_val",
-      RuleState.banForMoneyGlobalValue.toString()
-    );
-    put(
-      "billiards_color_tax",
-      RuleState.colorTaxHazardColor || ""
-    );
-
-    put(
-      "billiards_red_is_cue_consumed",
-      RuleState.redIsCueConsumed.toString()
-    );
-
-    put(
-      "billiards_last_hazard",
-      RuleState.lastActiveHazardId || ""
-    );
-    put("billiards_last_hazards", JSON.stringify(RuleState.lastActiveHazardIds || []));
-
-    put(
-      "billiards_final_score",
-      RuleState.finalScore.toString()
-    );
-
-    put(
-      "billiards_called_pocket",
-      JSON.stringify(RuleState.calledPocket)
-    );
-    put(
-      "billiards_call_shot_consumed",
-      RuleState.callShotConsumedThisStage.toString()
-    );
-    put(
-      "billiards_current_trivia",
-      JSON.stringify(RuleState.currentTrivia) || "null"
-    );
-
-    // (the table's fire, and fire carried towards the next table: which sequins are lit, see FIRE SEQUINS)
-    put("billiards_scorch_nodes", JSON.stringify(getFireSnapshot()));
-    put("billiards_carried_scorch", JSON.stringify(RuleState.carriedFire || null));
-
-    const ballData = createTableSnapshot(PhysicsState.balls);
-
+    // (the table's fire: which sequins are lit, see FIRE SEQUINS)
+    put("billiards_scorch_nodes", getFireSnapshot());
     if (!UIState.isTransitioning || RuleState.winType === null) {
-      put("billiards_table_state", JSON.stringify(ballData));
+      put("billiards_table_state", createTableSnapshot(PhysicsState.balls));
     }
-
-    put(
-      "billiards_initial_table_state",
-      JSON.stringify(PhysicsState.initialTableSnapshot)
-    );
-    put(
-      "billiards_start_deal",
-      JSON.stringify({
-        stage: RuleState.startDealStage,
-        deal: RuleState.startDeal || null,
-        scorch: RuleState.startFire || null
-      })
-    );
-    put(
-      "billiards_pockets_state",
-      JSON.stringify(PhysicsState.activePockets)
-    );
+    put("billiards_initial_table_state", PhysicsState.initialTableSnapshot);
+    put("billiards_start_deal", {
+      stage: RuleState.startDealStage,
+      deal: RuleState.startDeal || null,
+      scorch: RuleState.startFire || null
+    });
+    put("billiards_pockets_state", PhysicsState.activePockets);
     SaveStore.writeAll(out);
     UIState.lastSaveShownAt = performance.now(); // (the save icon: see drawSaveIndicator)
     // Saved with no shot in flight: the last shot's outcome is in this save, so it no longer needs charging on a
@@ -7144,12 +6973,8 @@ function triggerMontyHall(pTarget, events, props) {
 
       pTarget.isMontyTested = true;
 
-      refundSparesLostThisTable();
-      RuleState.currentStageShots = 0;
-      RuleState.bankedCurrency = 0;
-      RuleState.stageBluesDestroyed = 0;
-      RuleState.banBountyClaimedThisStage = false;
-      RuleState.redIsCueConsumed = false;
+      returnTableShots(); // (see STARTING A TABLE OVER)
+      clearTableTakings();
 
       if (checkCardActive("red_is_cue")) {
         RuleState.playerRoles = ["red"];
@@ -8251,34 +8076,29 @@ function generateStage() {
     RuleState.trickShotReasons = [];
   }
   RuleState.winType = null;
-  RuleState.bankedCurrency = 0;
-  RuleState.stageBluesDestroyed = 0;
   RuleState.scrapUsedThisStage = false;
   RuleState.replaceUsedThisStage = false;
-  RuleState.modsScrappedThisStage = [];
   RuleState.pauseUsedThisStage = false;
-  RuleState.banBountyClaimedThisStage = false;
   RuleState.hazardShuffledAnnouncedThisStage = false;
   if (!CardState.isRestored) {
+    clearTableTakings(); // (see STARTING A TABLE OVER. A reopened table keeps them, since v111)
+    RuleState.slotTaxAppliedThisStage = false;
+    RuleState.modsScrappedThisStage = [];
     RuleState.sparesLostThisTable = 0; // (see refundSparesLostThisTable)
     RuleState.freeShotUsedThisStage = false;
-    RuleState.shufflesRemaining = 2;
     RuleState.hasTakenFirstShotThisStage = false;
     RuleState.cueBallPlacedThisStage = false;
     RuleState.magicBulletFired = false;
     RuleState.orbitLanesUsed = [];
     clearTableTargets(); // (see TARGETS PER TABLE)
-    // (a new tier: its blue balls destroyed start from none, see BLUE BALL QUOTA)
-    if (!RuleState.isShopActive && isTierStart(RuleState.currentStage)) RuleState.tierBluesDestroyed = 0;
-  }
-  RuleState.redIsCueConsumed = false;
-
-  if (!CardState.isRestored) {
+    if (!RuleState.isShopActive && isTierStart(RuleState.currentStage)) {
+      RuleState.tierBluesDestroyed = 0; // (a new tier: its blue balls destroyed start from none, see BLUE BALL QUOTA)
+      RuleState.shufflesRemaining = BaseConfig.SHUFFLES_PER_TIER; // (and its shuffles are all there)
+    }
     RuleState.calledPocket = null;
     RuleState.callShotConsumedThisStage = false;
   }
   UIState.isCallingShot = false;
-  RuleState.slotTaxAppliedThisStage = false;
   RuleState.pendingMissBlues = 0;
   UIState.ballInHandSpots = null;
 
@@ -8845,6 +8665,7 @@ async function setupStagePhase2(isRestoring) {
       return;
     } else {
       isRestoring = false;
+      clearTableTakings(); // (the saved table can't be rebuilt: it's dealt again, so nothing's been done on it yet)
     }
   }
 
@@ -9104,6 +8925,28 @@ function setupStagePhase1(isRestoring = false) {
   }
 }
 
+// ---- STARTING A TABLE OVER: every way it happens clears the same few things, in clearTableTakings. The rest differs on
+// purpose, so each keeps its own:
+// - a new table (generateStage): everything about the last table goes too. A saved table is reopened through there as
+//   well, and keeps what's cleared only when it isn't being reopened (CardState.isRestored).
+// - a penalty's reset (resetStage): the spare shots lost on the table stay lost, its shots stay counted, and the streaks
+//   end. Monty Hall can ask again.
+// - a ban's reset (resetStage, fromBan): the same, but the table is dealt again, and the called pocket stays.
+// - "Ban this to replace your hand": a ban's reset that gives back the table's shots as well (returnTableShots).
+// - Monty Hall's Switch: gives back the table's shots too. It isn't a penalty, so the streaks go on, Monty's closed
+//   pockets stay closed, and he doesn't ask twice.
+function clearTableTakings() {
+  RuleState.bankedCurrency = 0;
+  RuleState.stageBluesDestroyed = 0;
+  RuleState.banBountyClaimedThisStage = false; // (it can be earned again)
+  RuleState.redIsCueConsumed = false; // (the next shot is the table's first again: see "Red ball acts as cue")
+}
+// The table's shots never happened: the spare shots lost on it come back, and it has none on its count
+function returnTableShots() {
+  refundSparesLostThisTable();
+  RuleState.currentStageShots = 0;
+}
+
 function resetStage(opts = {}) {
   // fromBan: a ban on a table still in play puts it back to its starting point (see redealAfterBan)
   const fromBan = !!opts.fromBan;
@@ -9112,8 +8955,7 @@ function resetStage(opts = {}) {
   // Cash banked on the table is lost with it, including any banked during a penalty's pause (the balls keep moving),
   // so it goes before the play log writes the attempt's last line: that line's cash is what's actually left (it used to
   // count the lost cash too, and could show more than the $99 the bank can hold)
-  RuleState.bankedCurrency = 0;
-  RuleState.stageBluesDestroyed = 0;
+  clearTableTakings(); // (see STARTING A TABLE OVER)
   if (fromBan) PlayLog.noteBanReset();
   PlayLog.onReset();
   // ---- A RESET ENDS THE SHOT: whatever shot was still going on the old table is over, and the reset table starts with
@@ -9145,8 +8987,6 @@ function resetStage(opts = {}) {
     RuleState.montyHallTriggered = false;
     RuleState.montyHallSwitched = false;
   }
-  RuleState.banBountyClaimedThisStage = false;
-  RuleState.redIsCueConsumed = false;
   clearShotTargets(); // (the table's targets sunk so far stay: see TARGETS PER TABLE)
 
   if (!fromBan) {
@@ -9203,126 +9043,19 @@ function clearRunState() {
   PlayLog.closeOpenRun("reset");
   saveGlobalStats();
 
-  RuleState.currentTip = null;
-  RuleState.currentStage = 1;
-  RuleState.shots = 0;
-  RuleState.shotsRemaining = BaseConfig.STARTING_SHOTS;
-  RuleState.runEnded = false;
-  RuleState.runWon = false;
-  RuleState.runPlayMs = 0;
-  RuleState.runSeed = Math.floor(Math.random() * 9999999); // (rolled again, and saved, when a run starts: see startRun)
-  RuleState.runMode = "classic";
-  RuleState.vaultModeCard = null;
-  RuleState.lapPerks = []; // (Endless: see ENDLESS)
-  RuleState.bonusSlotDisabled = false;
-  RuleState.lapHazardStart = 0;
-  RuleState.lapStartedAt = 0;
-  RuleState.endlessBestAtStart = 0;
-  RuleState.endlessFromClassic = false;
-  RuleState.keepGoingPlayMs = 0;
-  RuleState.permanentHazards = [];
-  RuleState.pocketsUnlocked = false;
-  RuleState.winType = null;
-  RuleState.modUsageTracker = {};
-  RuleState.currentRunModTicks = {};
-  RuleState.tierRatioHistory = [];
-  RuleState.totalBluesSunk = 0;
-  RuleState.blueCurrency = BaseConfig.STARTING_CURRENCY;
-  RuleState.currencyEarnedThisRun = 0;
-  RuleState.currentNoScratchStreak = 0;
-  RuleState.longestNoScratchStreak = 0;
-  RuleState.currentHoleInOneStreak = 0;
-  RuleState.longestHoleInOneStreak = 0;
-  RuleState.triviaCorrectTotal = 0;
-  RuleState.triviaWrongTotal = 0;
-  RuleState.bannedCards = [];
-  RuleState.deletedMods = [];
-  RuleState.bankedCurrency = 0;
-  RuleState.stageBluesDestroyed = 0;
-  RuleState.currentStageShots = 0;
-  RuleState.sparesLostThisTable = 0;
-  RuleState.isShopNext = false;
-  RuleState.isShopActive = false;
-  RuleState.hasLostSpareThisRun = false;
-  RuleState.scrapUsedThisStage = false;
-  RuleState.freeShotUsedThisStage = false;
-  RuleState.pauseUsedThisStage = false;
-  RuleState.montyHallTriggered = false;
-  RuleState.montyHallSwitched = false;
-  RuleState.modsScrappedThisStage = [];
-  RuleState.runHazards = [];
-  RuleState.bannedHazards = [];
-  RuleState.rolledHazards = [];
-  RuleState.lapHazardLog = {};
-  RuleState.bannedHazardSlots = [];
-  RuleState.tableHoles = [];
-  RuleState.progression = "picks";
-  RuleState.handSize = BaseConfig.START_HAND_SIZE;
-  RuleState.durationCap = BaseConfig.START_DURATION_CAP;
-  RuleState.stashAbility = "none"; // (locked until the Tier 3 pick)
-  RuleState.tierOfferBag = null; // (a fresh round of tier rewards)
-  RuleState.spongeClaim = null;
-  clearTableHazards();
-  RuleState.previewedNextHazards = null;
-  RuleState.hazardShuffle = null;
-  RuleState.previewedNextHazard = null;
-  RuleState.eightBallTableForTier = null;
-  RuleState.shufflesRemaining = 2;
-  RuleState.hasTakenFirstShotThisStage = false;
-  RuleState.cueBallPlacedThisStage = false;
-  RuleState.magicBulletFired = false;
-  RuleState.orbitLanesUsed = [];
-  RuleState.redIsCueConsumed = false;
-
-  RuleState.calledPocket = null;
-  RuleState.callShotConsumedThisStage = false;
-  UIState.isCallingShot = false;
-  RuleState.slotTaxAppliedThisStage = false;
-  clearTableTargets(); // (see TARGETS PER TABLE)
-  RuleState.tierBluesDestroyed = 0; // (see BLUE BALL QUOTA)
-
-  RuleState.isCrystalGrowing = false;
-  RuleState.crystalValue = 0;
-  RuleState.crystalSize = BaseConfig.CRYSTAL_MIN_SIZE;
-
-  RuleState.banForMoneyGlobalValue = BaseConfig.BAN_FOR_MONEY_BASE_VALUE;
-  RuleState.bannedCardValues = {};
-  RuleState.extraBanSlots = 0;
-  RuleState.cashCapBonus = 0;
-  RuleState.pendingMissBlues = 0;
-
-  RuleState.startDeal = null;
-  RuleState.startDealStage = null;
-  RuleState.startFire = null;
+  Object.assign(RuleState, ruleEffectDefaults(), freshFields(RUN_FIELDS)); // (see THE RUN'S VALUES, ONE LIST)
+  Object.assign(CardState, freshFields(CARD_FIELDS), { isRestored: false });
+  // (the seed is rolled again, and saved, when a run starts, and the colour with it: see startRun)
   RuleState.colorTaxHazardColor = rollColorTaxColor(RuleState.runSeed); // (see COLOR_TAX_COLORS)
 
-  RuleState.lastActiveHazardId = null;
-  RuleState.lastActiveHazardIds = [];
-  RuleState.finalScore = 0;
-
-  RuleState.currentTrivia = null;
-
-  RuleState.carriedFire = null;
+  clearShotTargets(); // (see TARGETS PER TABLE)
   clearFireGrid();
   UIState.endScreenShownAt = 0; // (the next run's end screen gets its own tap delay)
   UIState.endScreenButtons = null;
   UIState.isPenaltyPending = false;
   UIState.isEightBallRewardOpen = false;
   UIState.cardsChangedAfterWin = false;
-
-  CardState.activeCards = [];
-  CardState.pendingCards = [];
-  CardState.proposedCard = null;
-  CardState.heldCard = null;
-  CardState.shopMods = [];
-  CardState.isRestored = false;
-  CardState.comboChoicePending = false;
-
-  CardState.lingeringCategoryFilter = null;
-  CardState.lingeringMaxNewMods = false;
-  CardState.lingeringEmptySlotChoices = false;
-  CardState.lingeringNewColorFilter = false;
-  CardState.pendingMutation = null;
+  UIState.isCallingShot = false;
   UIState.isTransitioning = false;
   UIState.isPostWinPlayout = false;
   UIState.pendingProgressionCallback = null;
@@ -9415,7 +9148,7 @@ function reshuffleTable() {
   // with the shuffle unused, so shuffles could be rerolled without end)
   saveProgress();
 
-  addNotification(`Table reshuffled! ${RuleState.shufflesRemaining} left`);
+  addNotification(`Table reshuffled! ${RuleState.shufflesRemaining} left this tier`);
   renderUI();
 }
 
@@ -13988,6 +13721,48 @@ function updateFireMechanics() {
   spawnFireCellFlames();
 }
 
+// "Pockets are locked for the first shot": a shot is over, so they open, if they haven't yet
+function openPocketsAfterFirstShot() {
+  if (PhysicsState.isTargetUnlocked || !DerivedState.isHazardActive("locked_pockets")) return;
+  unlockLockedPockets();
+  addNotification("The pockets are open");
+}
+// A shot is over, so the table's first one is: the cards that are only for it have had their shot. ("Red ball acts as
+// cue": the white ball is the cue again. "Blue balls also act as target balls": they're penalty balls again.) Until the
+// table starts over, see clearTableTakings.
+function endFirstShotRoles() {
+  RuleState.redIsCueConsumed = true;
+  // ("Blue balls also act as target balls for the first shot": after it, they're penalty balls again, v100)
+  if (RuleState.targetRoles.includes("blue") && checkCardActive("blues_are_targets")) {
+    RuleState.targetRoles = RuleState.targetRoles.filter((r) => r !== "blue");
+    if (!RuleState.penaltyRoles.includes("blue") && !RuleState.playerRoles.includes("blue")) {
+      RuleState.penaltyRoles.push("blue");
+    }
+  }
+
+  if (
+    RuleState.playerRoles.includes("red") &&
+    checkCardActive("red_is_cue")
+  ) {
+    RuleState.playerRoles = RuleState.playerRoles.filter(
+      (r) => r !== "red"
+    );
+    if (!RuleState.playerRoles.includes("white")) {
+      RuleState.playerRoles.push("white");
+    }
+
+    PhysicsState.balls.forEach((b) => {
+      if (b.label === "red" || b.label === "white") {
+        let appliedDensity = 0.001;
+        if (!RuleState.playerRoles.includes(b.label)) {
+          appliedDensity *= PhysicsState.ballDensityMultiplier;
+        }
+        Body.setDensity(b, appliedDensity);
+        b.originalMass = b.mass;
+      }
+    });
+  }
+}
 function evaluateShotCompletion() {
   let activePlayers = DerivedState.getActiveShooters();
   let validTargets = PhysicsState.balls.filter((b) =>
@@ -14075,12 +13850,9 @@ function evaluateShotCompletion() {
       if (
         !RuleState.isShopActive &&
         !UIState.isPenaltyPending &&
-        !UIState.isTransitioning && // (not on a won table)
-        !PhysicsState.isTargetUnlocked &&
-        DerivedState.isHazardActive("locked_pockets")
+        !UIState.isTransitioning // (not on a won table)
       ) {
-        unlockLockedPockets();
-        addNotification("The pockets are open");
+        openPocketsAfterFirstShot();
       }
 
       // (it sank a target, and the table's still in play: the next pocket is called, see TARGETS PER TABLE)
@@ -14093,37 +13865,7 @@ function evaluateShotCompletion() {
       }
 
       PhysicsState.shotInFlight = false;
-      RuleState.redIsCueConsumed = true;
-      // ("Blue balls also act as target balls for the first shot": after it, they're penalty balls again, v100)
-      if (RuleState.targetRoles.includes("blue") && checkCardActive("blues_are_targets")) {
-        RuleState.targetRoles = RuleState.targetRoles.filter((r) => r !== "blue");
-        if (!RuleState.penaltyRoles.includes("blue") && !RuleState.playerRoles.includes("blue")) {
-          RuleState.penaltyRoles.push("blue");
-        }
-      }
-
-      if (
-        RuleState.playerRoles.includes("red") &&
-        checkCardActive("red_is_cue")
-      ) {
-        RuleState.playerRoles = RuleState.playerRoles.filter(
-          (r) => r !== "red"
-        );
-        if (!RuleState.playerRoles.includes("white")) {
-          RuleState.playerRoles.push("white");
-        }
-
-        PhysicsState.balls.forEach((b) => {
-          if (b.label === "red" || b.label === "white") {
-            let appliedDensity = 0.001;
-            if (!RuleState.playerRoles.includes(b.label)) {
-              appliedDensity *= PhysicsState.ballDensityMultiplier;
-            }
-            Body.setDensity(b, appliedDensity);
-            b.originalMass = b.mass;
-          }
-        });
-      }
+      endFirstShotRoles();
 
       PhysicsState.earthquakeTriggeredThisShot = false;
       PlayLog.endShot();
@@ -14677,6 +14419,7 @@ function chargeInterruptedShot() {
   PlayLog.flag("interrupted");
   if (marker.penalty) {
     // The shot had already given a penalty: finish it the way the penalty would have (see resolveStageTransition)
+    clearTableTakings(); // (its cash goes at once, as it did then: if this ends the run, no reset comes to clear it)
     if (marker.free) {
       RuleState.freeShotUsedThisStage = true;
     } else if (!useInsuranceInsteadOfSpare()) {
@@ -14714,6 +14457,11 @@ function chargeInterruptedShot() {
     onSpareShotLost(false);
     addNotification("Your last shot was cut off when the game closed, so it counted as a miss.", "bad");
   }
+  // (it counted as a shot, so what's only for the table's first one is over, as after any shot: the first-shot cards, the
+  // magic bullet, which it fired if the card was in play, and the locked pockets)
+  endFirstShotRoles();
+  if (PhysicsState.isMagicBullet) RuleState.magicBulletFired = true;
+  openPocketsAfterFirstShot();
   PlayLog.endShot(); // (the cut-off shot's log line ends here, flagged "interrupted", not with the next shot)
   saveProgress();
 }
@@ -14861,6 +14609,10 @@ function isTableSettledAfterWin() {
 }
 // Cash banked after the winning shot (blue balls destroyed, wall hits...) is paid out before the next table loads
 function payOutPostWinCash() {
+  // (saved first, not paid yet: nothing else is saved until the next table is dealt, so if the game closes before then,
+  // it's paid from this when it's reopened. Until v111 it was lost.)
+  const owed = RuleState.bankedCurrency > 0 || RuleState.stageBluesDestroyed > 0;
+  if (owed && RuleState.winType !== null && !RuleState.isShopActive) savePendingWin();
   if (RuleState.bankedCurrency > 0) {
     let cash = RuleState.bankedCurrency;
     addCash(cash);
@@ -18425,10 +18177,7 @@ function drawTip(zs, baseY) {
   if (RuleState.isShopActive || RuleState.isShowInfoActive) return;
 
   if (!RuleState.currentTip) {
-    // (Vault Mode: the tips about Classic's tiers are left out, and its own are added, see GAME MODES)
-    let tips = isVaultModeRun()
-      ? GameTips.filter((t) => !CLASSIC_ONLY_TIP_WORDS.some((w) => t.includes(w))).concat(VAULT_MODE_TIPS)
-      : GameTips;
+    let tips = getModeTips();
     let selectedTip = tips[Math.floor(Math.random() * tips.length)];
 
     let metaCount = CardLibrary.filter((m) => m.category === "meta").length;
@@ -19438,24 +19187,11 @@ function startRun(mode, vaultCardId = null) {
     saveGlobalStats();
   }
   // Saved before the first table, so reopening the game on the run's first screens (the Tier 1 pick, the first New
-  // Card) starts this same run again: same seed, mode and card (see hasRunInProgress)
+  // Card) starts this same run again: same seed, mode and card (see hasRunInProgress). All of the run's values, but no
+  // table: there's none yet to go back to. (Until v109 only some were saved, and Endless reopened there took the rest for
+  // an older save's and gave the run a permanent hazard too many.)
   try {
-    SaveStore.writeAll({
-      billiards_run_mode: RuleState.runMode,
-      billiards_vault_card: RuleState.vaultModeCard || "",
-      billiards_endless_best_start: String(RuleState.endlessBestAtStart || 0),
-      billiards_run_seed: String(RuleState.runSeed),
-      billiards_shots_remaining: String(RuleState.shotsRemaining),
-      // (Endless starts at Lap 2 with its own cash, hand slots and duration cap: see ENDLESS_START)
-      billiards_stage: String(RuleState.currentStage),
-      billiards_currency: String(RuleState.blueCurrency),
-      billiards_hand_size: String(RuleState.handSize),
-      billiards_duration_cap: String(RuleState.durationCap),
-      billiards_color_tax: RuleState.colorTaxHazardColor,
-      billiards_stash_ability: RuleState.stashAbility,
-      billiards_held_mod: JSON.stringify(CardState.heldCard),
-      billiards_mod_usage: JSON.stringify(RuleState.modUsageTracker)
-    });
+    SaveStore.writeAll(getRunValuesToSave());
   } catch (err) {}
   // (the menu's table goes; the run's first table is dealt once its first screens are done)
   instantiateTable([]);
@@ -21330,7 +21066,9 @@ function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
     let isBlueSquare = b && b.isSquare && b.label === "blue" && !RuleState.ghostRoles.includes("blue");
     let isPushed = hit.isBall && !b.isStatic && (b.label === "red" || b.configId === "eight_ball");
     // (the ball it pushes goes off along the line from where it's touched through its centre)
-    if (isPushed) dotted(b.position.x, b.position.y, b.position.x + hit.nx * 2000, b.position.y + hit.ny * 2000);
+    if (isPushed) {
+      dotted(b.position.x, b.position.y, b.position.x + hit.nx * ENHANCED_AIM_LENGTH, b.position.y + hit.ny * ENHANCED_AIM_LENGTH);
+    }
     if (
       b &&
       !hit.isBall &&
@@ -21343,7 +21081,7 @@ function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
       let dot = dirX * hit.normal.x + dirY * hit.normal.y;
       let rx = dirX - 2 * dot * hit.normal.x;
       let ry = dirY - 2 * dot * hit.normal.y;
-      dotted(hit.x, hit.y, hit.x + rx * 2000, hit.y + ry * 2000);
+      dotted(hit.x, hit.y, hit.x + rx * ENHANCED_AIM_LENGTH, hit.y + ry * ENHANCED_AIM_LENGTH);
     }
   }
 
@@ -21360,6 +21098,12 @@ function drawBulletAim(player, dirX, dirY, aimInk, lineFrom, isMagic) {
   ctx.restore();
 }
 
+// ---- The Enhanced aim card's lines end (v112: they went on for ever): each line it adds after a hit or a rebound, the
+// cue ball's or a bullet's, is at most as long as a run's first table is from corner to corner. In table units, so unlike
+// the lines' thickness it doesn't grow with the table (see THE TABLE GROWS): on the first tiers it still reaches about
+// everywhere, and lap after lap it covers less of the table. (The aim line every shot has isn't the card's, and still
+// runs to what it hits. The dotted hint of the cue ball's own path has its own length: see getCuePathAfterImpact.)
+const ENHANCED_AIM_LENGTH = Math.hypot(BaseConfig.BASE_WIDTH, BaseConfig.BASE_HEIGHT);
 // (how much thicker and longer than usual, in table units, the aim lines and their dashes are drawn, so they look the same
 // on the screen however large the table is (v94, see THE TABLE GROWS); the power ring and the pull line do the same, see
 // drawDragVector. What sits at a ball stays the table's size, like the balls: the ghost ball, the red's hint marks, the
@@ -21465,7 +21209,6 @@ function drawAimLines(shooters, dirX, dirY, aimInk) {
       if (tDist > 0) {
         let tDirX = tx / tDist;
         let tDirY = ty / tDist;
-        let trajLength = 2000;
 
         ctx.save();
         ctx.lineWidth = 3.5 * u; // (the aim lines: thick enough to notice)
@@ -21474,8 +21217,8 @@ function drawAimLines(shooters, dirX, dirY, aimInk) {
         ctx.beginPath();
         ctx.moveTo(hitBody.position.x, hitBody.position.y);
         ctx.lineTo(
-          hitBody.position.x + tDirX * trajLength,
-          hitBody.position.y + tDirY * trajLength
+          hitBody.position.x + tDirX * ENHANCED_AIM_LENGTH,
+          hitBody.position.y + tDirY * ENHANCED_AIM_LENGTH
         );
         ctx.stroke();
         ctx.restore();
@@ -21515,7 +21258,6 @@ function drawAimLines(shooters, dirX, dirY, aimInk) {
       let dot = dirX * hitNormal.x + dirY * hitNormal.y;
       let rx = dirX - 2 * dot * hitNormal.x;
       let ry = dirY - 2 * dot * hitNormal.y;
-      let trajLength = 2000;
 
       ctx.save();
       ctx.lineWidth = 3.5 * u; // (the aim lines: thick enough to notice)
@@ -21524,8 +21266,8 @@ function drawAimLines(shooters, dirX, dirY, aimInk) {
       ctx.beginPath();
       ctx.moveTo(centerEndX, centerEndY);
       ctx.lineTo(
-        centerEndX + rx * trajLength,
-        centerEndY + ry * trajLength
+        centerEndX + rx * ENHANCED_AIM_LENGTH,
+        centerEndY + ry * ENHANCED_AIM_LENGTH
       );
       ctx.stroke();
       ctx.restore();
@@ -22850,8 +22592,12 @@ canvas.addEventListener("pointerdown", (e) => {
   // Ignore those taps so they can't unfreeze or shoot the table underneath.
   if (isModalUIOpen()) return;
 
+  // (another finger during an aim does nothing: see ONE FINGER AT A TIME)
+  if (UIState.isDragging && AimInput.isValid && e.pointerId !== UIState.tablePointerId && !e.isPrimary) return;
+
   // During a won table's playout, holding the table fast-forwards it
   if (UIState.isPostWinPlayout) {
+    UIState.tablePointerId = e.pointerId;
     UIState.isFastForwarding = true;
     return;
   }
@@ -22860,6 +22606,7 @@ canvas.addEventListener("pointerdown", (e) => {
   // Ball in hand card: tapping a marked spot starts the cue ball there (once: see tryPlaceBallInHand)
   if (tryPlaceBallInHand(pos)) return;
 
+  UIState.tablePointerId = e.pointerId;
   UIState.isPointerDown = true;
 
   let shooters = DerivedState.getActiveShooters();
@@ -22886,7 +22633,7 @@ canvas.addEventListener("pointerdown", (e) => {
         time: now
       }
     ];
-    AimInput.begin(pos, now, e.pointerId);
+    AimInput.begin(pos, now);
     AimAfterglow.clear(); // (the last shot's lines give way to the new aim)
   }
 });
@@ -22985,9 +22732,8 @@ const AimInput = {
   lastFingerAngle: null,
   stillSince: null,
   shown: [], // (the shown aim over the last moment, for RELEASE AIM: { angle, or null inside the deadzone, time })
-  pointerId: null,
 
-  begin(pos, time, pointerId) {
+  begin(pos, time) {
     this.filter = { x: pos.x, y: pos.y, vx: 0, vy: 0, t: time };
     this.isValid = false;
     this.fineness = 0;
@@ -22998,7 +22744,6 @@ const AimInput = {
     this.lastFingerAngle = null;
     this.stillSince = null;
     this.shown = [];
-    this.pointerId = pointerId === undefined ? null : pointerId;
   },
 
   addSample(pos, time) {
@@ -23140,10 +22885,29 @@ const AimInput = {
   }
 };
 
-function handlePointerEnd() {
+// ---- ONE FINGER AT A TIME (v109): the table follows one finger (UIState.tablePointerId), the one aiming, holding to stop
+// the balls or holding to fast-forward, until it lifts. Once an aim is pulled (past the deadzone), any other finger does
+// nothing on the table: it can't restart the aim, move it, or shoot by lifting. (Until v109 a second finger's touch
+// started the aim again from there, and any finger lifting took the shot.) Before that the newest finger takes over, so a
+// thumb resting on the table's edge doesn't stop the other hand aiming; and a first finger (isPrimary) always does, so a
+// lift the browser never reported can't leave the table deaf.
+// Only lifting shoots. A touch the system takes away (pointercancel: a system gesture, a call...) drops the aim, as
+// hiding the game does (see dropTableTouch); until v109 it took the shot.
+function endTableTouch() {
   AudioSys.stopDrag();
+  UIState.tablePointerId = null;
   UIState.isPointerDown = false;
   UIState.isFastForwarding = false;
+}
+// The touch on the table is over without a shot: an aim in progress is dropped
+function dropTableTouch() {
+  endTableTouch();
+  UIState.isDragging = false;
+  UIState.dragHistory = [];
+}
+function handlePointerUp(e) {
+  if (e.pointerId !== UIState.tablePointerId) return;
+  endTableTouch();
 
   if (!UIState.isDragging) return;
 
@@ -23313,8 +23077,10 @@ function handlePointerEnd() {
   }
 }
 
-window.addEventListener("pointerup", handlePointerEnd);
-window.addEventListener("pointercancel", handlePointerEnd);
+window.addEventListener("pointerup", handlePointerUp);
+window.addEventListener("pointercancel", (e) => {
+  if (e.pointerId === UIState.tablePointerId) dropTableTouch();
+});
 
 const devMenu = document.getElementById("dev-mod-menu");
 const devModList = document.getElementById("dev-mod-list");
@@ -25836,8 +25602,7 @@ function getCanvasPos(e) {
 
 window.addEventListener("pointermove", (e) => {
   if (!UIState.isDragging) return;
-  // (only the finger that started the aim moves it: see AIM INPUT)
-  if (e.pointerId !== undefined && AimInput.pointerId !== null && e.pointerId !== AimInput.pointerId) return;
+  if (e.pointerId !== UIState.tablePointerId) return; // (only the finger that started the aim: see ONE FINGER AT A TIME)
   let now = performance.now();
   // (every touch position since the last event: a 120Hz screen reports more of them than events)
   let samples = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : null;
@@ -25910,11 +25675,7 @@ if (banBtn) {
         modDef.onBan(CardState.proposedCard);
       }
 
-      if (modDef.id === "investment_mod") {
-        let val = CardState.proposedCard.investmentValue || 2;
-        addCash(val);
-        addNotification(`Gained $${val} from card removal`, "money");
-      }
+      if (modDef.id === "investment_mod") payInvestment(CardState.proposedCard);
 
       if (resetsTable) {
         // A ban on a table still in play puts it back to its starting point
@@ -26177,16 +25938,9 @@ function rememberLeaveTime() {
 }
 window.addEventListener("pagehide", rememberLeaveTime);
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") rememberLeaveTime();
-});
-
-document.addEventListener("visibilitychange", () => {
-  // (an aim in progress is dropped when the game is hidden)
-  if (document.hidden && UIState.isDragging) {
-    AudioSys.stopDrag();
-    UIState.isDragging = false;
-    UIState.isPointerDown = false;
-  }
+  if (!document.hidden) return;
+  rememberLeaveTime();
+  dropTableTouch(); // (an aim in progress is dropped when the game is hidden: see ONE FINGER AT A TIME)
 });
 
 const decisionContinueBtn = document.getElementById("decision-continue-btn");
